@@ -70,39 +70,50 @@ export function Workspace({
     }
   }, [w]);
 
-  const startDrag = useCallback((which: "rail" | "chat") => setDragging(which), []);
+  /**
+   * Pointer capture, not a window listener attached from an effect.
+   *
+   * The effect version only attaches after React has committed the state
+   * change, so any movement in that gap is dropped — invisible during a normal
+   * hand-drag, but it makes the divider miss short, fast drags entirely.
+   * Capturing on pointerdown means this element receives every subsequent move
+   * for that pointer, including ones outside its own 5px hit box.
+   */
+  const startDrag = useCallback(
+    (which: "rail" | "chat") => (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const el = e.currentTarget;
+      el.setPointerCapture(e.pointerId);
+      setDragging(which);
 
-  useEffect(() => {
-    if (!dragging) return;
+      const move = (ev: PointerEvent) => {
+        const box = rootRef.current?.getBoundingClientRect();
+        if (!box) return;
+        setW((prev) =>
+          which === "rail"
+            ? { ...prev, rail: clamp(ev.clientX - box.left, LIMITS.rail.min, LIMITS.rail.max) }
+            : { ...prev, chat: clamp(box.right - ev.clientX, LIMITS.chat.min, LIMITS.chat.max) },
+        );
+      };
+      const stop = () => {
+        el.releasePointerCapture?.(e.pointerId);
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", stop);
+        el.removeEventListener("pointercancel", stop);
+        document.body.style.userSelect = "";
+        document.body.style.cursor = "";
+        setDragging(null);
+      };
 
-    const onMove = (e: PointerEvent) => {
-      const box = rootRef.current?.getBoundingClientRect();
-      if (!box) return;
-      setW((prev) =>
-        dragging === "rail"
-          ? { ...prev, rail: clamp(e.clientX - box.left, LIMITS.rail.min, LIMITS.rail.max) }
-          : { ...prev, chat: clamp(box.right - e.clientX, LIMITS.chat.min, LIMITS.chat.max) },
-      );
-    };
-    const stop = () => setDragging(null);
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-    // Without this the drag selects text across both panels.
-    const prevSelect = document.body.style.userSelect;
-    const prevCursor = document.body.style.cursor;
-    document.body.style.userSelect = "none";
-    document.body.style.cursor = "col-resize";
-
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-      document.body.style.userSelect = prevSelect;
-      document.body.style.cursor = prevCursor;
-    };
-  }, [dragging]);
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", stop);
+      el.addEventListener("pointercancel", stop);
+      // Without this the drag selects text across both panels.
+      document.body.style.userSelect = "none";
+      document.body.style.cursor = "col-resize";
+    },
+    [],
+  );
 
   /** A divider you cannot use without a mouse is a divider half the users lose. */
   const onKey = (which: "rail" | "chat") => (e: React.KeyboardEvent) => {
@@ -128,10 +139,7 @@ export function Workspace({
       aria-valuemax={LIMITS[which].max}
       tabIndex={0}
       data-dragging={dragging === which}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        startDrag(which);
-      }}
+      onPointerDown={startDrag(which)}
       onDoubleClick={() =>
         setW((prev) => ({ ...prev, [which]: LIMITS[which].initial }))
       }

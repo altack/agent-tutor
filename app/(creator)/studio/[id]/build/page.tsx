@@ -58,7 +58,9 @@ export default async function BuildPage({
         {course.description}
       </p>
       <div className="row-wrap" style={{ margin: "12px 0 28px" }}>
-        <span className="tag">v{course.currentVersion ?? "not built"}</span>
+        <span className="tag">
+          {course.currentVersion ? `v${course.currentVersion}` : "not built"}
+        </span>
         <span className="tag">{course.totalLessons} lessons</span>
         <span className="tag">{course.totalPhases} phases</span>
         <span className="tag">{course.difficulty}</span>

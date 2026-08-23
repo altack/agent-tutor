@@ -337,9 +337,21 @@ async function writeLesson(
   });
 
   const out = forcedInput(res, "submitLesson");
-  const ex = out.exercise as
-    | { title: string; instructions: string; starterCode?: string; hints: string[] }
-    | undefined;
+
+  // A forced tool call guarantees the tool was called, NOT that every nested
+  // required field arrived — `exercise` is an optional object, and a partial
+  // one is a normal thing for a model to emit. Treat it as present only when
+  // it actually carries what a learner would need.
+  const raw = out.exercise as Partial<{
+    title: string;
+    instructions: string;
+    starterCode: string;
+    hints: string[];
+  }> | undefined;
+  const ex =
+    raw && typeof raw.title === "string" && typeof raw.instructions === "string"
+      ? raw
+      : undefined;
 
   return {
     id: lessonId,
@@ -350,19 +362,20 @@ async function writeLesson(
     sources: sources.map((s) => s.uri),
     exercise: ex
       ? {
-          id: `l${lessonId}-${slug(ex.title)}`,
-          title: ex.title,
-          instructions: ex.instructions,
+          id: `l${lessonId}-${slug(ex.title!)}`,
+          title: ex.title!,
+          instructions: ex.instructions!,
           starterCode: ex.starterCode,
-          hints: ex.hints ?? [],
+          hints: Array.isArray(ex.hints) ? ex.hints : [],
           timeout: 30_000,
         }
       : undefined,
   };
 }
 
-const slug = (s: string) =>
-  s
+/** Never throws on a missing value — model output is not a guarantee. */
+const slug = (s: string | undefined | null) =>
+  String(s ?? "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")

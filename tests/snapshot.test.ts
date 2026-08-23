@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { SnapshotError, __test } from "@/lib/course/snapshot";
+
+const { versionDir, compareVersions } = __test;
+
+describe("snapshot path resolution", () => {
+  it("resolves a legitimate course and version", () => {
+    const dir = versionDir("c0ffee", "1.2.0");
+    expect(dir).toMatch(/c0ffee/);
+    expect(dir).toMatch(/1\.2\.0$/);
+  });
+
+  it("refuses traversal in either segment", () => {
+    // Both reach here from user input, and a traversal reads arbitrary server
+    // files straight into a prompt.
+    for (const bad of ["../etc", "a/b", "..", "a\\b", ""]) {
+      expect(() => versionDir(bad, "1.0.0")).toThrow(SnapshotError);
+      expect(() => versionDir("course", bad)).toThrow(SnapshotError);
+    }
+  });
+
+  it("refuses absolute paths", () => {
+    expect(() => versionDir("/etc/passwd", "1.0.0")).toThrow(SnapshotError);
+    expect(() => versionDir("C:/Windows", "1.0.0")).toThrow(SnapshotError);
+  });
+});
+
+describe("version ordering", () => {
+  it("orders numerically, not lexically", () => {
+    const sorted = ["1.0.0", "1.10.0", "1.2.0", "2.0.0"].sort(compareVersions);
+    expect(sorted).toEqual(["1.0.0", "1.2.0", "1.10.0", "2.0.0"]);
+  });
+
+  it("tolerates a v prefix and short versions", () => {
+    expect(compareVersions("v2", "v10")).toBeLessThan(0);
+    expect(compareVersions("1.0", "1.0.1")).toBeLessThan(0);
+  });
+});

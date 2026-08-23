@@ -1,0 +1,71 @@
+/**
+ * GraderSandbox — many short runs, network denied, learner code only.
+ *
+ * Replaces half of §9.2's single `Sandbox` port. That port had `write` / `exec`
+ * / `dispose`, which is a *session* shape, and a session-shaped port invites a
+ * session-shaped implementation — which is how a grading job ended up specified
+ * on a Kubernetes cluster platform. Grading and course building have almost
+ * nothing in common:
+ *
+ *              | grading                  | building
+ *   frequency  | thousands/day            | once per publish
+ *   duration   | seconds                  | minutes
+ *   authority  | one pinned harness       | broad: reads, writes, fetches
+ *   input      | learner code (authed)    | creator PDFs/URLs (injection surface)
+ *   network    | none                     | allowlisted egress
+ *
+ * So this is deliberately a one-shot call, not write/exec/dispose.
+ */
+
+export interface GradeInput {
+  /**
+   * The learner's tutor session. The adapter keeps ONE warm box per session and
+   * reuses it across submissions.
+   *
+   * This is not an optimisation bolted on later — it is the measured design.
+   * On the reference hardware a Boxlite box costs 602ms to boot warm and 7ms to
+   * exec into once running. Booting per submission pays 602ms every time the
+   * learner hits Run; booting per session pays it once. The boundary that has
+   * to hold is between *learners*, not between one learner's own attempts, so
+   * nothing about isolation is given up.
+   */
+  sessionId: string;
+  /** Learner submission ONLY. The harness itself lives in the image. */
+  files: Record<string, string>;
+  /** OCI image pinned to the course snapshot — bakes node_modules + the harness. */
+  harnessImage: string;
+  /** Command the harness runs. Defaults to the image's own test entrypoint. */
+  command?: string;
+  timeoutMs: number;
+}
+
+export interface GradeResult {
+  outcome: "passed" | "failed" | "timeout" | "oom" | "crash";
+  tests: { name: string; passed: boolean; message?: string }[];
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}
+
+export interface GraderSandbox {
+  grade(input: GradeInput): Promise<GradeResult>;
+  /**
+   * Drop the warm box for a session. Called when the tutor session ends, and by
+   * the idle reaper. Safe to call for a session that never graded anything.
+   */
+  release(sessionId: string): Promise<void>;
+}
+
+/** Per-workload configuration. Tight, and enforced by the adapter. */
+export const GRADER_LIMITS = {
+  memoryMb: 512,
+  cpus: 1,
+  /** No egress. Learner code has nothing legitimate to reach. */
+  network: "none" as const,
+  /** Files are injected into tmpfs; no host path is ever mounted. */
+  mounts: [] as const,
+  /** Hard ceiling regardless of what the exercise asks for. */
+  maxTimeoutMs: 60_000,
+  /** A session's box is torn down after this long with no submissions. */
+  idleTtlMs: 15 * 60_000,
+};

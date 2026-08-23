@@ -8,6 +8,13 @@
       "when": 1787487256940,
       "tag": "0000_jittery_dragon_lord",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1787524333244,
+      "tag": "0001_nappy_boom_boom",
+      "breakpoints": true
     }
   ]
 }

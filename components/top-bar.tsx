@@ -1,42 +1,48 @@
 import Link from "next/link";
 import { getUser } from "@/lib/auth";
 import { signOut } from "@/app/actions/auth";
+import { NavLinks } from "@/components/nav-links";
 
-export async function TopBar({ variant }: { variant?: "creator" }) {
+export async function TopBar() {
   const user = await getUser();
+
+  const links = [{ href: "/courses", label: "Browse" }];
+  if (user) {
+    links.push({ href: "/dashboard", label: "Learning" });
+    links.push({ href: "/studio", label: "Studio" });
+  }
 
   return (
     <header className="topbar">
-      <Link href="/" className="brand">
+      <Link href={user ? "/dashboard" : "/"} className="brand">
+        <span className="mark">A</span>
         AgentTutor
       </Link>
-      <Link href="/courses" className="small muted">
-        Browse
-      </Link>
-      {user && (
-        <Link href="/dashboard" className="small muted">
-          Dashboard
-        </Link>
-      )}
-      {user && (
-        <Link href="/studio" className="small muted">
-          {variant === "creator" ? "My courses" : "Create"}
-        </Link>
-      )}
+
+      <NavLinks links={links} />
+
       <span className="spacer" />
+
       {user ? (
-        <>
-          <span className="small muted">{user.email}</span>
+        <div className="row">
+          <span className="xs faint" style={{ marginRight: 4 }}>
+            {user.email}
+          </span>
           <form action={signOut}>
-            <button className="small" type="submit">
+            <button className="btn-sm btn-ghost" type="submit">
               Sign out
             </button>
           </form>
-        </>
+        </div>
       ) : (
-        <Link href="/login" className="button small">
-          Sign in
-        </Link>
+        <div className="row">
+          <Link href="/login" className="navlink">
+            Sign in
+          </Link>
+          <Link href="/login?mode=signup" className="btn btn-sm btn-primary">
+            Get started
+          </Link>
+        </div>
       )}
     </header>
   );

@@ -4,8 +4,6 @@ import { db } from "@/lib/db";
 import { courses } from "@/lib/db/schema";
 
 // The marketplace half is ordinary Next: a server component reading Postgres.
-// It is the boring part, and Next being good at the boring part is most of why
-// it is here.
 //
 // Dynamic rather than revalidated, because the shared layout reads the session
 // cookie. Caching this properly means splitting the signed-in chrome out of the
@@ -21,25 +19,39 @@ export default async function CoursesPage() {
 
   return (
     <>
-      <h1>Courses</h1>
+      <div className="eyebrow">Marketplace</div>
+      <h1 style={{ marginTop: 6 }}>Courses</h1>
+      <p className="lead" style={{ maxWidth: 560, marginBottom: 34 }}>
+        Every one of these was built by an agent from source material, and is
+        taught by one that adapts to you.
+      </p>
+
       {rows.length === 0 ? (
-        <div className="notice">
-          Nothing published yet. Run <code>pnpm seed:course</code> then{" "}
-          <code>pnpm seed:db</code> to load the NgRx SignalStore seed course.
+        <div className="empty">
+          <strong>Nothing published yet</strong>
+          <span className="small">
+            Build one in the <Link href="/studio">Studio</Link>, or run{" "}
+            <code>pnpm seed:course</code> for the NgRx SignalStore seed.
+          </span>
         </div>
       ) : (
-        <div className="grid" style={{ marginTop: 20 }}>
+        <div className="grid">
           {rows.map((c) => (
             <Link key={c.id} href={`/courses/${c.slug}`} className="card">
-              <h3 style={{ margin: "0 0 6px" }}>{c.name}</h3>
-              <p className="muted small" style={{ margin: "0 0 12px" }}>
+              <h3 style={{ marginBottom: 6 }}>{c.name}</h3>
+              <p className="small muted" style={{ marginBottom: 14 }}>
                 {c.description}
               </p>
-              <span className="tag">{c.difficulty}</span>
-              <span className="tag">{c.totalLessons} lessons</span>
-              <span className="tag">
-                {c.price === 0 ? "free" : `$${(c.price / 100).toFixed(0)}`}
-              </span>
+              <div className="row-wrap">
+                <span className="tag">{c.difficulty}</span>
+                <span className="tag">{c.totalLessons} lessons</span>
+                {c.estimatedHours ? (
+                  <span className="tag">~{c.estimatedHours}h</span>
+                ) : null}
+                <span className={c.price === 0 ? "tag tag-ok" : "tag tag-accent"}>
+                  {c.price === 0 ? "Free" : `$${(c.price / 100).toFixed(0)}`}
+                </span>
+              </div>
             </Link>
           ))}
         </div>

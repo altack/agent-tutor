@@ -1,15 +1,24 @@
 "use client";
 
+export interface RailPhase {
+  id: string;
+  title: string;
+  lessons: { id: number; title: string }[];
+}
+
 export interface ProgressRailProps {
   courseName: string;
   snapshotVersion: string;
-  phases: { id: string; title: string; lessons: { id: number; title: string }[] }[];
+  phases: RailPhase[];
   progress: {
     currentLesson: number;
     currentPhase: number;
     completedLessons: number[];
     runningExample: string | null;
   };
+  /** Lesson currently open in the reading pane — not necessarily the taught one. */
+  viewingLesson: number;
+  onSelect: (lessonId: number) => void;
 }
 
 export function ProgressRail({
@@ -17,6 +26,8 @@ export function ProgressRail({
   snapshotVersion,
   phases,
   progress,
+  viewingLesson,
+  onSelect,
 }: ProgressRailProps) {
   const total = phases.reduce((n, p) => n + p.lessons.length, 0);
   const done = progress.completedLessons.length;
@@ -24,47 +35,49 @@ export function ProgressRail({
   const completed = new Set(progress.completedLessons);
 
   return (
-    <aside className="rail">
-      <h3>Course</h3>
-      <p style={{ margin: "0 0 2px", fontWeight: 600 }}>{courseName}</p>
+    <nav className="rail" aria-label="Curriculum">
+      <div className="course-name">{courseName}</div>
       {/* Pinned for the life of the session — a refresh mid-course would swap
           the curriculum under the learner and miss the whole prompt cache. */}
-      <p className="muted small" style={{ margin: "0 0 10px" }}>
+      <div className="xs faint" style={{ marginBottom: 14 }}>
         v{snapshotVersion} · pinned
-      </p>
+      </div>
 
-      <h3>Progress</h3>
-      <div className="bar">
+      <div className="bar" style={{ marginBottom: 7 }}>
         <span style={{ width: `${pct}%` }} />
       </div>
-      <p className="muted small" style={{ marginTop: -12 }}>
-        {done} of {total} lessons
-        {progress.runningExample ? ` · ${progress.runningExample}` : ""}
-      </p>
+      <div className="xs muted" style={{ marginBottom: 4 }}>
+        {done} of {total} lessons · {pct}%
+      </div>
+      {progress.runningExample && (
+        <div className="xs faint">Running example: {progress.runningExample}</div>
+      )}
 
       {phases.map((phase) => (
-        <div key={phase.id}>
-          <h3>
+        <div className="phase" key={phase.id}>
+          <div className="phase-title">
             Phase {phase.id} — {phase.title}
-          </h3>
+          </div>
           <ol>
             {phase.lessons.map((l) => (
-              <li
-                key={l.id}
-                className={[
-                  completed.has(l.id) ? "done" : "",
-                  l.id === progress.currentLesson ? "current" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                title={l.title}
-              >
-                {l.id}. {l.title}
+              <li key={l.id}>
+                <button
+                  className="lesson"
+                  data-current={l.id === viewingLesson}
+                  data-done={completed.has(l.id)}
+                  aria-current={l.id === viewingLesson ? "true" : undefined}
+                  onClick={() => onSelect(l.id)}
+                >
+                  <span className="n">
+                    {completed.has(l.id) ? "✓" : l.id}
+                  </span>
+                  <span>{l.title}</span>
+                </button>
               </li>
             ))}
           </ol>
         </div>
       ))}
-    </aside>
+    </nav>
   );
 }

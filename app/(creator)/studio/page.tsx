@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { courses, courseSnapshots } from "@/lib/db/schema";
+import { courses } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
+import { NewCourseForm } from "@/components/new-course-form";
 
 /**
  * Creator's courses.
@@ -16,56 +17,55 @@ export const dynamic = "force-dynamic";
 
 export default async function StudioPage() {
   const user = await requireUser();
-
   const rows = await db.query.courses.findMany({
     where: eq(courses.creatorId, user.id),
     orderBy: desc(courses.updatedAt),
   });
 
-  const versions = rows.length
-    ? await db.query.courseSnapshots.findMany({
-        orderBy: desc(courseSnapshots.createdAt),
-        limit: 100,
-      })
-    : [];
-
   return (
     <>
-      <h1>Your courses</h1>
-      <p className="muted">
-        Bring your sources — Claude builds the course. Publishing writes a new
-        immutable snapshot and flips the pointer; sessions already running stay
-        on the version they started with.
+      <div className="eyebrow">Studio</div>
+      <h1 style={{ marginTop: 6 }}>Your courses</h1>
+      <p className="lead" style={{ maxWidth: 620, marginBottom: 32 }}>
+        You don&apos;t write the course. Bring the source material — docs, notes,
+        a spec, a transcript — and the builder turns it into a curriculum an
+        agent can teach.
       </p>
 
-      {rows.length === 0 ? (
-        <div className="notice" style={{ marginTop: 20 }}>
-          No courses yet. Phase 0 seeds one from the <code>learn-signal-store</code>{" "}
-          repo: <code>pnpm seed:course</code>, then <code>pnpm seed:db</code>.
-        </div>
-      ) : (
-        <div className="grid" style={{ marginTop: 20 }}>
-          {rows.map((c) => {
-            const mine = versions.filter((v) => v.courseId === c.id);
-            return (
-              <div key={c.id} className="card">
-                <h3 style={{ margin: "0 0 4px" }}>{c.name}</h3>
-                <p className="muted small" style={{ margin: "0 0 10px" }}>
-                  {c.published ? "published" : "draft"} · v
-                  {c.currentVersion ?? "—"} · {mine.length} snapshot
-                  {mine.length === 1 ? "" : "s"}
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <div className="stack">
+          {rows.length === 0 ? (
+            <div className="empty">
+              <strong>No courses yet</strong>
+              <span className="small">Create one to get started.</span>
+            </div>
+          ) : (
+            rows.map((c) => (
+              <Link key={c.id} href={`/studio/${c.id}/build`} className="card">
+                <div
+                  className="row"
+                  style={{ justifyContent: "space-between", marginBottom: 6 }}
+                >
+                  <h3 style={{ margin: 0 }}>{c.name}</h3>
+                  <span className={c.published ? "tag tag-ok" : "tag"}>
+                    {c.published ? "published" : "draft"}
+                  </span>
+                </div>
+                <p className="small muted" style={{ marginBottom: 12 }}>
+                  {c.description}
                 </p>
-                <Link href={`/studio/${c.id}/build`} className="button small">
-                  Build
-                </Link>{" "}
-                <Link href={`/studio/${c.id}/analytics`} className="button small">
-                  Analytics
-                </Link>
-              </div>
-            );
-          })}
+                <div className="row-wrap">
+                  <span className="tag">v{c.currentVersion ?? "—"}</span>
+                  <span className="tag">{c.totalLessons} lessons</span>
+                  <span className="tag">{c.difficulty}</span>
+                </div>
+              </Link>
+            ))
+          )}
         </div>
-      )}
+
+        <NewCourseForm />
+      </div>
     </>
   );
 }

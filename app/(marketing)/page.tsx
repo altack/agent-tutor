@@ -1,52 +1,107 @@
 import Link from "next/link";
+import { desc, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { courses } from "@/lib/db/schema";
 
-export default function LandingPage() {
+export const dynamic = "force-dynamic";
+
+const PILLARS = [
+  {
+    icon: "◆",
+    title: "It writes the lesson for you",
+    body: "Not a video you scrub through. When you misread how computed() re-evaluates, the tutor builds a live widget showing exactly the dependency you got wrong — for you, at that moment.",
+  },
+  {
+    icon: "▮",
+    title: "It watches what you do",
+    body: "Drag a slider to the boundary case and stop, and the tutor has learned something a chat message would never have told it. The next explanation changes.",
+  },
+  {
+    icon: "▲",
+    title: "It runs your code for real",
+    body: "Exercises execute in a hardware-isolated microVM with no network. Not a syntax check — the actual test suite, with the actual failure.",
+  },
+];
+
+export default async function LandingPage() {
+  const published = await db.query.courses.findMany({
+    where: eq(courses.published, true),
+    orderBy: desc(courses.publishedAt),
+    limit: 3,
+  });
+
   return (
     <>
-      <h1 style={{ fontSize: 40, lineHeight: 1.15, margin: "12px 0 16px", letterSpacing: "-0.02em" }}>
-        Lessons are programs the agent writes,
-        <br />
-        not documents it retrieves.
-      </h1>
-      <p className="muted" style={{ fontSize: 18, maxWidth: 640 }}>
-        Bring your sources — docs, PDFs, a repo, a URL. Claude builds the course,
-        then teaches it: one concept at a time, code first, adapting to what the
-        learner actually does.
-      </p>
+      <section className="hero">
+        <div className="eyebrow" style={{ marginBottom: 18 }}>
+          AI-native learning
+        </div>
+        <h1>
+          Lessons are programs
+          <br />
+          the agent <span className="grad">writes</span>, not
+          <br />
+          documents it retrieves.
+        </h1>
+        <p className="lead">
+          Bring your sources — docs, a PDF, a repo, a URL. Claude builds the
+          course, then teaches it: one concept at a time, code first, adapting to
+          what you actually do.
+        </p>
+        <div className="row-wrap" style={{ marginTop: 30 }}>
+          <Link href="/courses" className="btn btn-lg btn-primary">
+            Start learning
+          </Link>
+          <Link href="/studio" className="btn btn-lg">
+            Build a course
+          </Link>
+        </div>
+      </section>
 
-      <div style={{ display: "flex", gap: 10, margin: "28px 0 48px" }}>
-        <Link href="/courses" className="button">
-          Browse courses
-        </Link>
-        <Link href="/studio" className="button">
-          Build a course
-        </Link>
-      </div>
+      <div className="divider" />
 
-      <div className="grid">
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Plasticity</h3>
-          <p className="muted small">
-            When a learner misreads a concept, the tutor builds a widget for that
-            learner, at that moment, showing exactly the dependency they got
-            wrong — then watches how they use it.
-          </p>
-        </div>
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Pinned snapshots</h3>
-          <p className="muted small">
-            A course you start on v1.0.0 stays on v1.0.0 for the session. No
-            content shifting under your feet mid-lesson.
-          </p>
-        </div>
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Real execution</h3>
-          <p className="muted small">
-            Exercises run in a hardware-isolated microVM with no network egress —
-            one warm box per session, so a submission costs milliseconds.
-          </p>
-        </div>
-      </div>
+      <section className="grid" style={{ marginBottom: 56 }}>
+        {PILLARS.map((p) => (
+          <div className="card card-pad-lg" key={p.title}>
+            <div className="feature-icon">{p.icon}</div>
+            <h3>{p.title}</h3>
+            <p className="small muted" style={{ margin: 0 }}>
+              {p.body}
+            </p>
+          </div>
+        ))}
+      </section>
+
+      {published.length > 0 && (
+        <section>
+          <div
+            className="row"
+            style={{ justifyContent: "space-between", marginBottom: 16 }}
+          >
+            <h2 style={{ margin: 0 }}>Courses</h2>
+            <Link href="/courses" className="small muted">
+              Browse all →
+            </Link>
+          </div>
+          <div className="grid">
+            {published.map((c) => (
+              <Link key={c.id} href={`/courses/${c.slug}`} className="card">
+                <h3 style={{ marginBottom: 6 }}>{c.name}</h3>
+                <p className="small muted" style={{ marginBottom: 14 }}>
+                  {c.description}
+                </p>
+                <div className="row-wrap">
+                  <span className="tag">{c.difficulty}</span>
+                  <span className="tag">{c.totalLessons} lessons</span>
+                  <span className={c.price === 0 ? "tag tag-ok" : "tag tag-accent"}>
+                    {c.price === 0 ? "Free" : `$${(c.price / 100).toFixed(0)}`}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </>
   );
 }

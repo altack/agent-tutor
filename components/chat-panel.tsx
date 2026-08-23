@@ -27,9 +27,7 @@ function renderContent(content: ChatMessage["content"]): string {
         case "text":
           return block.text;
         case "tool_use":
-          return `_called \`${(block as Anthropic.ToolUseBlockParam).name}\`_`;
-        case "tool_result":
-          return "";
+          return `\`${(block as Anthropic.ToolUseBlockParam).name}\``;
         default:
           return "";
       }
@@ -41,10 +39,22 @@ function renderContent(content: ChatMessage["content"]): string {
 export function ChatPanel(props: ChatPanelProps) {
   const [draft, setDraft] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
-  }, [props.messages.length, props.streaming]);
+    logRef.current?.scrollTo({
+      top: logRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [props.messages.length, props.streaming, props.activeTool]);
+
+  // Grow with the draft instead of scrolling a two-line box.
+  useEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`;
+  }, [draft]);
 
   const submit = () => {
     const text = draft.trim();
@@ -54,16 +64,28 @@ export function ChatPanel(props: ChatPanelProps) {
   };
 
   return (
-    <section className="chat">
+    <>
+      <div className="chat-head">
+        <span className="dot" />
+        <strong style={{ fontSize: 13.5 }}>Tutor</strong>
+        <span className="spacer" style={{ flex: 1 }} />
+        <span className="xs faint">{props.busy ? "working…" : "ready"}</span>
+      </div>
+
       <div className="commands">
         {props.commands.slice(0, 8).map((c) => (
-          <button key={c} onClick={() => props.onCommand(c)} disabled={props.busy}>
+          <button
+            key={c}
+            className="btn-sm btn-ghost"
+            onClick={() => props.onCommand(c)}
+            disabled={props.busy}
+          >
             {c}
           </button>
         ))}
       </div>
 
-      <div className="log" ref={logRef}>
+      <div className="log panel-scroll" ref={logRef}>
         {props.messages.map((m) => {
           const body = renderContent(m.content);
           if (!body) return null;
@@ -75,18 +97,16 @@ export function ChatPanel(props: ChatPanelProps) {
           );
         })}
 
-        {props.thinking && !props.streaming && (
-          <div className="msg tool">thinking…</div>
-        )}
-        {props.activeTool && (
-          <div className="msg tool">running {props.activeTool}…</div>
-        )}
+        {props.thinking && !props.streaming && <div className="msg tool">thinking</div>}
+        {props.activeTool && <div className="msg tool">{props.activeTool}</div>}
+
         {props.streaming && (
           <div className="msg assistant">
             <span className="who">Tutor</span>
             <Markdown>{props.streaming}</Markdown>
           </div>
         )}
+
         {props.error && (
           <div className="notice bad small" role="alert">
             {props.error}
@@ -96,7 +116,8 @@ export function ChatPanel(props: ChatPanelProps) {
 
       <div className="composer">
         <textarea
-          rows={2}
+          ref={taRef}
+          rows={1}
           value={draft}
           placeholder="Ask the tutor…"
           onChange={(e) => setDraft(e.target.value)}
@@ -117,6 +138,6 @@ export function ChatPanel(props: ChatPanelProps) {
           </button>
         )}
       </div>
-    </section>
+    </>
   );
 }

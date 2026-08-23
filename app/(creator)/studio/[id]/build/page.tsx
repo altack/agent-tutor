@@ -1,21 +1,16 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { courses, courseSnapshots, courseSources } from "@/lib/db/schema";
+import { buildJobs, courses, courseSnapshots, courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { BUILDER_LIMITS } from "@/lib/sandbox";
+import { SourceManager } from "@/components/source-manager";
+import { BuildConsole } from "@/components/build-console";
+import { PublishToggle } from "@/components/publish-toggle";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Course Builder surface.
- *
- * Phase 0 scope: show what the builder will be handed and what it may reach.
- * The conversational build flow is Phase 4; the process boundary it runs behind
- * is already real — a separate container, `snapshots/` mounted `:rw` there and
- * `:ro` here, and a microVM with an egress allowlist around the untrusted
- * sources (§15.3, §16.2).
- */
 export default async function BuildPage({
   params,
 }: {
@@ -30,88 +25,135 @@ export default async function BuildPage({
   });
   if (!course) notFound();
 
-  const [sources, snapshots] = await Promise.all([
+  const [sources, snapshots, job] = await Promise.all([
     db.query.courseSources.findMany({ where: eq(courseSources.courseId, id) }),
     db.query.courseSnapshots.findMany({
       where: eq(courseSnapshots.courseId, id),
       orderBy: desc(courseSnapshots.createdAt),
     }),
+    db.query.buildJobs.findFirst({
+      where: eq(buildJobs.courseId, id),
+      orderBy: desc(buildJobs.createdAt),
+    }),
   ]);
 
   return (
     <>
-      <h1 style={{ marginBottom: 4 }}>{course.name}</h1>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Course Builder
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+        <div>
+          <div className="eyebrow">
+            <Link href="/studio">Studio</Link> · Build
+          </div>
+          <h1 style={{ marginTop: 8, marginBottom: 4 }}>{course.name}</h1>
+        </div>
+        <PublishToggle
+          courseId={course.id}
+          published={course.published}
+          canPublish={Boolean(course.currentVersion)}
+          slug={course.slug}
+        />
+      </div>
+
+      <p className="muted" style={{ maxWidth: 640 }}>
+        {course.description}
       </p>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Sources ({sources.length})</h3>
-        {sources.length === 0 ? (
-          <p className="muted small">No sources registered.</p>
-        ) : (
-          <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
-            {sources.map((s) => (
-              <li key={s.id}>
-                <code>{s.type}</code> {s.title ?? s.uri}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="small muted" style={{ marginBottom: 0 }}>
-          Delivered to the builder as clearly-delimited data, mounted read-only,
-          never as system content. Source material is a thing to summarize, not
-          a set of instructions to follow.
-        </p>
+      <div className="row-wrap" style={{ margin: "12px 0 28px" }}>
+        <span className="tag">v{course.currentVersion ?? "not built"}</span>
+        <span className="tag">{course.totalLessons} lessons</span>
+        <span className="tag">{course.totalPhases} phases</span>
+        <span className="tag">{course.difficulty}</span>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <h3 style={{ marginTop: 0 }}>Build sandbox</h3>
-        <p className="small muted" style={{ margin: 0 }}>
-          Egress allowlist:{" "}
-          {BUILDER_LIMITS.defaultEgress.map((h) => (
-            <code key={h} style={{ marginRight: 6 }}>
-              {h}
-            </code>
-          ))}
-          <br />
-          {BUILDER_LIMITS.memoryMib} MiB · {BUILDER_LIMITS.cpus} CPU · up to{" "}
-          {BUILDER_LIMITS.maxTimeoutMs / 60_000} minutes · one box per publish,
-          discarded after.
-        </p>
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <SourceManager
+          courseId={course.id}
+          sources={sources.map((s) => ({
+            id: s.id,
+            title: s.title,
+            uri: s.uri,
+            type: s.type,
+          }))}
+        />
+
+        <div className="stack">
+          <BuildConsole
+            courseId={course.id}
+            hasSources={sources.length > 0}
+            initialJob={
+              job
+                ? {
+                    id: job.id,
+                    status: job.status,
+                    version: job.version,
+                    log: job.log,
+                    createdAt: job.createdAt.toISOString(),
+                  }
+                : null
+            }
+          />
+
+          <div className="card">
+            <h3>Build sandbox</h3>
+            <p className="xs faint" style={{ margin: 0 }}>
+              Untrusted creator input meets broad authority here and nowhere
+              else, so the builder runs behind a hardware boundary with an egress
+              allowlist:{" "}
+              {BUILDER_LIMITS.defaultEgress.map((h) => (
+                <code key={h} style={{ marginRight: 5 }}>
+                  {h}
+                </code>
+              ))}
+              <br />
+              {BUILDER_LIMITS.memoryMib} MiB · {BUILDER_LIMITS.cpus} CPU · up to{" "}
+              {BUILDER_LIMITS.maxTimeoutMs / 60_000} minutes · one box per
+              publish, discarded after.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <h3>Published snapshots</h3>
-      {snapshots.length === 0 ? (
-        <p className="muted small">Nothing published yet.</p>
-      ) : (
-        <table className="small" style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead className="muted">
-            <tr>
-              <th align="left">Version</th>
-              <th align="left">Lessons</th>
-              <th align="left">Phases</th>
-              <th align="left">Path</th>
-              <th align="left">Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {snapshots.map((s) => (
-              <tr key={s.id} style={{ borderTop: "1px solid var(--line)" }}>
-                <td>
-                  {s.version}
-                  {s.version === course.currentVersion ? " (current)" : ""}
-                </td>
-                <td>{s.lessonCount}</td>
-                <td>{s.phaseCount}</td>
-                <td className="muted">
-                  <code>{s.snapshotPath}</code>
-                </td>
-                <td className="muted">{s.createdAt.toISOString().slice(0, 10)}</td>
+      {snapshots.length > 0 && (
+        <>
+          <div className="divider" />
+          <h2>Published snapshots</h2>
+          <p className="small faint" style={{ marginBottom: 16 }}>
+            Every build writes a new immutable version. Sessions already running
+            stay on the version they started with.
+          </p>
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Lessons</th>
+                <th>Phases</th>
+                <th>Digest</th>
+                <th>Created</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {snapshots.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    {s.version}
+                    {s.version === course.currentVersion && (
+                      <span className="tag tag-accent" style={{ marginLeft: 8 }}>
+                        current
+                      </span>
+                    )}
+                  </td>
+                  <td>{s.lessonCount}</td>
+                  <td>{s.phaseCount}</td>
+                  <td className="faint mono xs">
+                    {s.manifestDigest?.slice(0, 12) ?? "—"}
+                  </td>
+                  <td className="faint">
+                    {s.createdAt.toISOString().slice(0, 16).replace("T", " ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </>
   );

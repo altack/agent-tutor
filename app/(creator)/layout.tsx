@@ -11,7 +11,7 @@ export default async function CreatorLayout({
   if (!user) redirect("/login");
   return (
     <>
-      <TopBar variant="creator" />
+      <TopBar />
       <main className="wrap">{children}</main>
     </>
   );

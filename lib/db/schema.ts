@@ -50,6 +50,13 @@ export const enrollmentStatusEnum = pgEnum("enrollment_status", [
   "dropped",
 ]);
 
+export const buildStatusEnum = pgEnum("build_status", [
+  "queued",
+  "running",
+  "succeeded",
+  "failed",
+]);
+
 export const messageRoleEnum = pgEnum("message_role", [
   "user",
   "assistant",
@@ -159,6 +166,42 @@ export const courseSnapshots = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("course_snapshots_version_idx").on(t.courseId, t.version)],
+);
+
+// --- Build jobs -------------------------------------------------------------
+
+/**
+ * The handoff between the app and the builder.
+ *
+ * The app cannot build a course itself: it mounts `snapshots/` read-only, and
+ * that asymmetry is the whole isolation invariant (§8.5, §16.2). So publishing
+ * is a request, not a call — the app enqueues here and the builder process,
+ * which is the only thing with write access, picks the row up.
+ *
+ * That also means a build survives an app restart, and a runaway build cannot
+ * take a web request down with it.
+ */
+export const buildJobs = pgTable(
+  "build_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    requestedBy: uuid("requested_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: buildStatusEnum("status").notNull().default("queued"),
+    /** Version the build produced, once it has one. */
+    version: varchar("version", { length: 50 }),
+    log: text("log"),
+    /** Free-text steer from the creator, folded into the builder's prompt. */
+    instructions: text("instructions"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    startedAt: timestamp("started_at"),
+    finishedAt: timestamp("finished_at"),
+  },
+  (t) => [index("build_jobs_status_idx").on(t.status, t.createdAt)],
 );
 
 // --- Enrollments ------------------------------------------------------------

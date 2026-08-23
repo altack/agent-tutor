@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
 import type Anthropic from "@anthropic-ai/sdk";
 import { sendTurn } from "@/lib/client/turn";
 import type { TurnInput, TutorEvent } from "@/lib/tutor/events";
 import type { WidgetEvent } from "@/components/arrow-island";
 import { ChatPanel } from "@/components/chat-panel";
-import { ProgressRail } from "@/components/progress-rail";
+import { ProgressRail, type RailPhase } from "@/components/progress-rail";
 import { LessonPane } from "@/components/lesson-pane";
+import { Workspace } from "@/components/workspace";
 
 export interface ChatMessage {
   id: string;
@@ -27,13 +28,9 @@ export interface SessionShellProps {
   courseId: string;
   courseName: string;
   snapshotVersion: string;
-  phases: { id: string; title: string; lessons: { id: number; title: string }[] }[];
+  phases: RailPhase[];
   commands: string[];
   initialMessages: ChatMessage[];
-  /**
-   * The last widget the tutor emitted, rehydrated from history. Widgets arrive
-   * as stream events, so without this a reload would empty the lesson pane.
-   */
   initialWidget: Omit<WidgetMount, "key"> | null;
   initialProgress: {
     currentLesson: number;
@@ -51,12 +48,17 @@ interface State {
   activeTool: string | null;
   widget: WidgetMount | null;
   progress: SessionShellProps["initialProgress"];
+  /** What the reading pane shows. Follows the tutor unless the learner browses. */
+  viewingLesson: number;
+  /** True once the learner navigates by hand — after that we stop following. */
+  browsing: boolean;
   error: string | null;
 }
 
 type Action =
   | { type: "send"; text: string }
   | { type: "event"; event: TutorEvent }
+  | { type: "view"; lessonId: number; manual: boolean }
   | { type: "done" }
   | { type: "fail"; message: string };
 
@@ -72,6 +74,13 @@ function reducer(state: State, action: Action): State {
           ...state.messages,
           { id: `local-${Date.now()}`, role: "user", content: action.text },
         ],
+      };
+
+    case "view":
+      return {
+        ...state,
+        viewingLesson: action.lessonId,
+        browsing: action.manual ? true : state.browsing,
       };
 
     case "event": {
@@ -101,6 +110,8 @@ function reducer(state: State, action: Action): State {
               currentLesson: e.currentLesson,
               currentPhase: e.currentPhase,
             },
+            // Follow the tutor only while the learner hasn't taken the wheel.
+            viewingLesson: state.browsing ? state.viewingLesson : e.currentLesson,
           };
         case "message":
           return {
@@ -149,10 +160,16 @@ export function SessionShell(props: SessionShellProps) {
     // timestamp, so the first one after load always differs and remounts.
     widget: props.initialWidget ? { key: 0, ...props.initialWidget } : null,
     progress: props.initialProgress,
+    viewingLesson: props.initialProgress.currentLesson,
+    browsing: false,
     error: null,
   });
 
   const abortRef = useRef<AbortController | null>(null);
+
+  // Abort any in-flight turn if the learner navigates away mid-answer, so we
+  // stop paying for tokens nobody will read.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const run = useCallback(
     async (input: TurnInput, echo: string) => {
@@ -180,18 +197,20 @@ export function SessionShell(props: SessionShellProps) {
   );
 
   const send = useCallback((text: string) => run({ kind: "message", text }, text), [run]);
-
   const command = useCallback(
     (cmd: string) => run({ kind: "command", command: cmd }, `/${cmd}`),
     [run],
   );
-
   const stop = useCallback(() => abortRef.current?.abort(), []);
+  const view = useCallback(
+    (lessonId: number) => dispatch({ type: "view", lessonId, manual: true }),
+    [],
+  );
 
   /**
-   * The plasticity feedback loop (§10.3): the tutor emits a widget, watches how
-   * the learner uses it, and adapts. Sent as `widget_interaction`, not as
-   * prose — a widget must not be able to speak as the learner.
+   * The plasticity feedback loop: the tutor emits a widget, watches how the
+   * learner uses it, and adapts. Sent as `widget_interaction`, not as prose —
+   * a widget must not be able to speak as the learner.
    */
   const onWidgetEvent = useCallback(
     (event: WidgetEvent) => {
@@ -213,32 +232,42 @@ export function SessionShell(props: SessionShellProps) {
   );
 
   return (
-    <div className="session">
-      <ProgressRail
-        courseName={props.courseName}
-        snapshotVersion={props.snapshotVersion}
-        phases={props.phases}
-        progress={state.progress}
-      />
-
-      <LessonPane
-        widget={state.widget}
-        onWidgetEvent={onWidgetEvent}
-        courseName={props.courseName}
-      />
-
-      <ChatPanel
-        messages={state.messages}
-        streaming={state.streaming}
-        thinking={state.thinking}
-        busy={state.busy}
-        activeTool={state.activeTool}
-        error={state.error}
-        commands={props.commands}
-        onSend={send}
-        onCommand={command}
-        onStop={stop}
-      />
-    </div>
+    <Workspace
+      rail={
+        <ProgressRail
+          courseName={props.courseName}
+          snapshotVersion={props.snapshotVersion}
+          phases={props.phases}
+          progress={state.progress}
+          viewingLesson={state.viewingLesson}
+          onSelect={view}
+        />
+      }
+      center={
+        <LessonPane
+          courseId={props.courseId}
+          courseName={props.courseName}
+          lessonId={state.viewingLesson}
+          widget={state.widget}
+          onWidgetEvent={onWidgetEvent}
+          onNavigate={view}
+          onAskTutor={send}
+        />
+      }
+      chat={
+        <ChatPanel
+          messages={state.messages}
+          streaming={state.streaming}
+          thinking={state.thinking}
+          busy={state.busy}
+          activeTool={state.activeTool}
+          error={state.error}
+          commands={props.commands}
+          onSend={send}
+          onCommand={command}
+          onStop={stop}
+        />
+      }
+    />
   );
 }

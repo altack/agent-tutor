@@ -107,11 +107,28 @@ same run confirmed network egress denied, a 2 s timeout enforced against
 `sleep 30`, and learner source crafted to break out of the injection shell
 contained.
 
-**4. Agent-authored widgets are untrusted, and one of them will hang.** The
-first widget written during the spike incremented reactive state inside a
-reactive read, re-triggered its own watcher, and blew the VM's stack. The host
-survived, but nothing timed out and nothing recovered. `ArrowIsland` carries a
-boot deadline and a visible failure state for exactly that.
+**4. Agent-authored widgets are untrusted, and one of them will break.** The
+first widget written during the spike hung the VM outright. The first one
+written against *this* code threw at mount — the model used `.key()` on a
+template, which is valid `@arrow-js/core` and absent from the sandbox runtime.
+Both times the host survived and the learner saw a failure panel rather than an
+empty pane, which is what `ArrowIsland`'s boot deadline and error state are for.
+The systemic fix was telling `emitWidget` what the VM actually implements.
+
+Verified end to end in a browser against the seeded course:
+
+| claim | result |
+|---|---|
+| QuickJS/WASM boots under our CSP | mounts, `<arrow-sandbox>` present |
+| model-authored source compiles and renders | working list widget, live reactivity |
+| `output()` reaches the tutor | arrives as `widget_interaction` |
+| a widget cannot impersonate the learner | tutor replied "that was the widget reporting… **not you typing**" |
+| `connect-src 'self'` contains the VM's proxied `fetch` | `securitypolicyviolation`, `violatedDirective: connect-src`, for `example.com` and `api.github.com`; same-origin still reachable |
+
+The CSP result matters because the spike found `fetch` **exposed** inside the
+VM while `document.cookie`, `window.location` and `localStorage` were blocked.
+Egress containment rests entirely on this header, and it is now measured rather
+than assumed.
 
 ## Where this departs from the blueprint
 
@@ -129,6 +146,18 @@ boot deadline and a visible failure state for exactly that.
 | §19 CubeSandbox "very young" (High) | replaced; the open risk moved | The remaining unknown is not sandbox choice, it is harness speed: a Vitest run is plausibly 1–5 s against a 7 ms exec, so the harness is the entire latency budget. |
 
 ## Not built yet
+
+Known gaps found while verifying, not yet fixed:
+
+- **A widget does not survive a page reload.** `SessionShell` mounts widgets
+  from live stream events only, so refreshing mid-lesson empties the lesson
+  pane. The emitted source is in `session_messages`, so rehydrating the most
+  recent one is straightforward.
+- **Publish-time widgets are never rendered.** `readWidget` exists and the seed
+  course ships one in the snapshot, but nothing calls it — only the tutor's
+  runtime `emitWidget` path reaches the pane.
+- **No lesson content panel.** §18 lists markdown rendering for Phase 1; a
+  learner currently sees only the tutor's prose, never the lesson body.
 
 Phase 0 stops here deliberately. Not in this repo: the Course Builder Agent
 (`lib/course/builder.ts`, `ingest.ts`) — the builder container runs, but only

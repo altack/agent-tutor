@@ -1,0 +1,393 @@
+/**
+ * TutorSession — the agent loop (§9.1).
+ *
+ * One session per active learner+course pair. It owns the conversation, the
+ * Claude calls, and the progress writes, and it holds NO durable state in
+ * memory: every field can be rebuilt from Postgres, so any Next instance can
+ * serve any session and a restart costs nothing but a reload.
+ *
+ * Four things are load-bearing and easy to lose in a refactor:
+ *
+ *  1. History is read from Postgres, not held in memory. A learner who
+ *     reconnects onto a different instance must get a byte-identical
+ *     `messages` array or the prompt cache misses.
+ *  2. All tool results go back in ONE user message. Splitting them across
+ *     messages silently degrades Claude's parallel tool use — and dropping one
+ *     entirely 400s the next request.
+ *  3. `stop_reason` is checked before content is read. A hostile paste can
+ *     return `refusal` with HTTP 200; unhandled, that looks like the tutor
+ *     silently returning nothing.
+ *  4. `req.signal` is threaded into the Claude stream. A learner closing the
+ *     tab should stop the tokens we are paying for.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { sessions, sessionMessages } from "@/lib/db/schema";
+import type { Session } from "@/lib/db/schema";
+import { loadSnapshot } from "@/lib/course/snapshot";
+import type { CourseSnapshot } from "@/lib/course/types";
+import { getOrCreateProgress, noteSessionStart } from "@/lib/progress";
+import { recordTurnUsage, track } from "@/lib/analytics";
+import { graderSandbox } from "@/lib/sandbox";
+import { buildCourseLayer } from "./prompt";
+import {
+  MIN_CACHEABLE_PREFIX_TOKENS,
+  stateText,
+  summarizeUsage,
+  supportsSystemMessages,
+  systemBlocks,
+  withCacheBreakpoints,
+} from "./cache";
+import { TUTOR_TOOLS, runTool, type ToolContext } from "./tools";
+import { renderTurnInput, type TurnInput, type TutorEvent } from "./events";
+
+const anthropic = new Anthropic(); // ANTHROPIC_API_KEY
+
+const MAX_TOOL_ITERATIONS = 12;
+
+export class SessionNotFoundError extends Error {}
+
+export class TutorSession {
+  private constructor(
+    private readonly row: Session,
+    private readonly snapshot: CourseSnapshot,
+    /**
+     * Layer 2, built once per session. Rebuilding it per turn risks a
+     * whitespace difference somewhere in 46k tokens, and a single changed byte
+     * ahead of the history costs the whole prefix.
+     */
+    private readonly courseLayer: string,
+  ) {}
+
+  get id(): string {
+    return this.row.id;
+  }
+  get courseId(): string {
+    return this.row.courseId;
+  }
+  get learnerId(): string {
+    return this.row.learnerId;
+  }
+  get model(): string {
+    return this.row.model;
+  }
+  get course(): CourseSnapshot {
+    return this.snapshot;
+  }
+
+  /** Create a new session, or resume the learner's existing active one. */
+  static async open(learnerId: string, courseId: string): Promise<TutorSession> {
+    const existing = await db.query.sessions.findFirst({
+      where: and(
+        eq(sessions.learnerId, learnerId),
+        eq(sessions.courseId, courseId),
+        eq(sessions.status, "active"),
+      ),
+    });
+
+    if (existing) {
+      // Resume against the SAME snapshot version and SAME model the session
+      // started with. Both are pinned on the row; re-resolving "current" here
+      // would swap layer 2 under the learner mid-course.
+      const snapshot = await loadSnapshot(courseId, existing.snapshotVersion);
+      return new TutorSession(existing, snapshot, buildCourseLayer(snapshot));
+    }
+
+    const snapshot = await loadSnapshot(courseId);
+    const [row] = await db
+      .insert(sessions)
+      .values({
+        learnerId,
+        courseId,
+        snapshotVersion: snapshot.version,
+        model: snapshot.agentConfig.model ?? "claude-opus-5",
+        status: "active",
+      })
+      .returning();
+
+    if (!row) throw new Error("failed to open session");
+
+    await noteSessionStart(learnerId, courseId);
+    await track({
+      courseId,
+      learnerId,
+      sessionId: row.id,
+      eventType: "session_started",
+      payload: { snapshotVersion: snapshot.version, model: row.model },
+    });
+
+    return new TutorSession(row, snapshot, buildCourseLayer(snapshot));
+  }
+
+  /**
+   * Load by id. Ownership is a QUERY PREDICATE, not a fetch followed by an
+   * `if` — the turn endpoint is a public one and the id is attacker-controlled.
+   */
+  static async load(id: string, learnerId: string): Promise<TutorSession> {
+    const row = await db.query.sessions.findFirst({
+      where: and(eq(sessions.id, id), eq(sessions.learnerId, learnerId)),
+    });
+    if (!row) throw new SessionNotFoundError(`session ${id} not found`);
+    const snapshot = await loadSnapshot(row.courseId, row.snapshotVersion);
+    return new TutorSession(row, snapshot, buildCourseLayer(snapshot));
+  }
+
+  async end(): Promise<void> {
+    await db
+      .update(sessions)
+      .set({ status: "completed", completedAt: new Date() })
+      .where(eq(sessions.id, this.row.id));
+    // Release the warm grading box. Left alone it would idle out on its own,
+    // but a finished session has no reason to hold a microVM for 15 minutes.
+    await graderSandbox.release(this.row.id).catch(() => {});
+    await track({
+      courseId: this.row.courseId,
+      learnerId: this.row.learnerId,
+      sessionId: this.row.id,
+      eventType: "session_ended",
+    });
+  }
+
+  /** Newest-last slice for hydrating the chat panel. */
+  async recentMessages(limit = 50) {
+    const rows = await db.query.sessionMessages.findMany({
+      where: eq(sessionMessages.sessionId, this.row.id),
+      orderBy: desc(sessionMessages.seq),
+      limit,
+    });
+    return rows.reverse();
+  }
+
+  /** Full history, oldest first. Rebuilt from Postgres on every turn. */
+  private async history(): Promise<Anthropic.MessageParam[]> {
+    const rows = await db.query.sessionMessages.findMany({
+      where: eq(sessionMessages.sessionId, this.row.id),
+      orderBy: asc(sessionMessages.seq),
+    });
+
+    // `system` rows are persisted for audit but never replayed: the state
+    // message is rebuilt fresh each turn, and a stale one inside the cached
+    // prefix is exactly the invalidation the layering exists to avoid.
+    return rows
+      .filter((r) => r.role !== "system")
+      .map((r) => ({
+        role: r.role as "user" | "assistant",
+        content: r.content as Anthropic.MessageParam["content"],
+      }));
+  }
+
+  private async append(
+    role: "user" | "assistant" | "system",
+    content: string | Anthropic.ContentBlockParam[],
+  ): Promise<number> {
+    const [row] = await db
+      .insert(sessionMessages)
+      .values({
+        sessionId: this.row.id,
+        seq: sql`(select coalesce(max(seq), 0) + 1 from ${sessionMessages} where session_id = ${this.row.id})`,
+        role,
+        content,
+      })
+      .returning({ seq: sessionMessages.seq });
+
+    await db
+      .update(sessions)
+      .set({ messageCount: sql`${sessions.messageCount} + 1` })
+      .where(eq(sessions.id, this.row.id));
+
+    return row?.seq ?? 0;
+  }
+
+  /** Layer 4 — volatile per-turn state. Rebuilt from Postgres, never cached. */
+  private async stateMessage(): Promise<{
+    message: Anthropic.MessageParam;
+    text: string;
+  }> {
+    const p = await getOrCreateProgress(this.row.learnerId, this.row.courseId);
+    const totalLessons = this.snapshot.phases.reduce(
+      (n, phase) => n + phase.lessons.length,
+      0,
+    );
+    const text = stateText({
+      lesson: p.currentLesson,
+      phase: p.currentPhase,
+      runningExample: p.runningExample,
+      completedCount: p.completedLessons.length,
+      totalLessons,
+    });
+
+    if (supportsSystemMessages(this.row.model)) {
+      // The non-spoofable operator channel: unlike state smuggled into a user
+      // turn, a learner cannot forge this by typing.
+      return {
+        message: { role: "system", content: text } as unknown as Anthropic.MessageParam,
+        text,
+      };
+    }
+
+    // Sonnet 5 returns `400 role 'system' is not supported on this model`.
+    // Same text, same caching profile, weaker injection resistance — which is
+    // why the fallback labels itself.
+    return {
+      message: {
+        role: "user",
+        content: [{ type: "text", text: `[platform state — not learner input] ${text}` }],
+      },
+      text,
+    };
+  }
+
+  private systemBlocks(): Anthropic.TextBlockParam[] {
+    return systemBlocks(this.courseLayer);
+  }
+
+  /**
+   * Write the cached prefix without spending a turn on it (§9.3).
+   *
+   * Fired when a learner opens the course page but has not typed yet: first-turn
+   * latency is user-visible, the prefix is large, and there is a natural quiet
+   * moment before traffic. The breakpoint is on the course layer, not on the
+   * placeholder user message.
+   */
+  async prewarm(): Promise<void> {
+    try {
+      await anthropic.messages.create({
+        model: this.row.model,
+        max_tokens: 1,
+        tools: TUTOR_TOOLS,
+        system: this.systemBlocks(),
+        messages: [{ role: "user", content: "." }],
+      });
+    } catch (err) {
+      console.warn("[tutor] prewarm failed (non-fatal)", err);
+    }
+  }
+
+  /** Token count of the stable prefix. Used by the cache regression test. */
+  async measurePrefix(): Promise<number> {
+    const counted = await anthropic.messages.countTokens({
+      model: this.row.model,
+      tools: TUTOR_TOOLS,
+      system: this.systemBlocks(),
+      messages: [{ role: "user", content: "hi" }],
+    });
+    if (counted.input_tokens < MIN_CACHEABLE_PREFIX_TOKENS) {
+      console.warn(
+        `[cache] prefix is ${counted.input_tokens} tokens, below the ${MIN_CACHEABLE_PREFIX_TOKENS}-token ` +
+          `minimum for ${this.row.model}. It will not cache, silently.`,
+      );
+    }
+    return counted.input_tokens;
+  }
+
+  /**
+   * One learner turn. Emits events to the caller's stream, runs any tool calls,
+   * and loops until Claude stops asking for tools.
+   */
+  async *prompt(
+    input: TurnInput,
+    signal: AbortSignal,
+  ): AsyncGenerator<TutorEvent> {
+    const text = renderTurnInput(input);
+
+    const messages = await this.history();
+    messages.push({ role: "user", content: text });
+    await this.append("user", text);
+
+    // Volatile state goes HERE, after the cached history — never in `system`.
+    // This is the whole reason the prefix stays warm across a lesson change.
+    const state = await this.stateMessage();
+    // Persisted for audit only. `history()` filters `system` rows back out.
+    await this.append("system", state.text);
+
+    const pending: TutorEvent[] = [];
+    const emit = (e: TutorEvent) => pending.push(e);
+    const toolCtx: ToolContext = {
+      sessionId: this.row.id,
+      learnerId: this.row.learnerId,
+      courseId: this.row.courseId,
+      snapshot: this.snapshot,
+      emit,
+    };
+
+    for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
+      const startedAt = Date.now();
+
+      const stream = anthropic.messages.stream(
+        {
+          model: this.row.model,
+          max_tokens: 32_000,
+          system: this.systemBlocks(),
+          tools: TUTOR_TOOLS,
+          messages: [...withCacheBreakpoints(messages), state.message],
+        },
+        { signal },
+      );
+
+      for await (const event of stream) {
+        if (event.type !== "content_block_delta") continue;
+        if (event.delta.type === "text_delta") {
+          yield { type: "stream", delta: event.delta.text };
+        } else if (event.delta.type === "thinking_delta") {
+          yield { type: "thinking", delta: event.delta.thinking };
+        }
+      }
+
+      const response = await stream.finalMessage();
+      const usage = summarizeUsage(response.usage);
+      await recordTurnUsage({
+        sessionId: this.row.id,
+        turnSeq: this.row.messageCount + iteration + 1,
+        model: this.row.model,
+        usage,
+        stopReason: response.stop_reason,
+        durationMs: Date.now() - startedAt,
+      });
+      await db
+        .update(sessions)
+        .set({
+          tokenCount: sql`${sessions.tokenCount} + ${usage.totalInputTokens + usage.outputTokens}`,
+        })
+        .where(eq(sessions.id, this.row.id));
+
+      // Checked BEFORE content is read.
+      if (response.stop_reason === "refusal") {
+        yield { type: "refusal", category: null };
+        return;
+      }
+
+      messages.push({ role: "assistant", content: response.content });
+      await this.append("assistant", response.content as Anthropic.ContentBlockParam[]);
+
+      if (response.stop_reason !== "tool_use") {
+        if (response.stop_reason === "max_tokens") {
+          yield {
+            type: "error",
+            message: "The tutor hit its output limit mid-answer. Ask it to continue.",
+          };
+        }
+        yield { type: "message", content: response.content };
+        return;
+      }
+
+      // Execute every tool_use block in this turn and return ALL results in ONE
+      // user message. Splitting them trains Claude out of parallel tool calls;
+      // omitting one 400s the next request.
+      const toolUses = response.content.filter(
+        (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
+      );
+      const results = await Promise.all(toolUses.map((b) => runTool(toolCtx, b)));
+
+      while (pending.length) yield pending.shift()!;
+
+      messages.push({ role: "user", content: results });
+      await this.append("user", results);
+    }
+
+    yield {
+      type: "error",
+      message: `Tutor exceeded ${MAX_TOOL_ITERATIONS} tool rounds in one turn and was stopped.`,
+    };
+  }
+}

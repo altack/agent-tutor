@@ -1,0 +1,173 @@
+/**
+ * The internal course format (§8.4). Creators never author this — the Course
+ * Builder Agent emits it and the snapshot manager freezes it onto disk.
+ *
+ * Two shapes here differ from the blueprint's listing, both because §9.5's
+ * `buildCourseLayer` was written against fields §8.4 does not define:
+ *
+ *  - `Phase.title` (§8.4 called it `name`, §9.5 read `.title`). One name, and
+ *    it is `title`.
+ *  - `pedagogy.maxConceptsPerMessage` and `pedagogy.alwaysShowCodeFirst` exist
+ *    here because the course layer interpolates them. A field the prompt reads
+ *    but the schema does not declare is a runtime `undefined` inside the one
+ *    string the whole cache design depends on being byte-stable.
+ */
+
+export type Difficulty = "beginner" | "intermediate" | "advanced";
+
+export interface CourseSnapshot {
+  version: string; // Semver, auto-incremented on publish
+  createdAt: string; // ISO timestamp
+  courseId: string;
+  sourceManifest: SourceManifest;
+  metadata: CourseMetadata;
+  agentConfig: AgentConfig;
+  runtime: RuntimeConfig;
+  phases: Phase[];
+
+  /** Absolute path of the version directory. Filled in by `loadSnapshot`. */
+  dir: string;
+}
+
+export interface CourseMetadata {
+  name: string;
+  slug: string;
+  description: string;
+  difficulty: Difficulty;
+  language: string;
+  tags: string[];
+  estimatedHours: number;
+  targetAudience: string;
+  prerequisites: string[];
+}
+
+export interface AgentConfig {
+  /** Model the tutor runs on. Pinned per session at open (§9.3). */
+  model?: string;
+  persona: {
+    name: string;
+    personality: string; // System prompt personality section
+    expertise: string[];
+    tone: "conversational" | "academic" | "casual";
+  };
+  pedagogy: {
+    approach: "code-first" | "theory-first" | "socratic";
+    pacing: "adaptive" | "fixed";
+    maxConceptsPerMessage: number;
+    alwaysShowCodeFirst: boolean;
+    useRunningExample: boolean;
+    runningExampleSuggestions: string[];
+    challengeAfterEachConcept: boolean;
+  };
+  commands: Record<string, string>;
+  /**
+   * Course-specific tutor instructions. Text ONLY — schema-validated on publish
+   * so injected source material cannot define a tool, change a permission, or
+   * introduce a command through this field (§15.3).
+   */
+  systemPromptExtensions: string;
+}
+
+export interface RuntimeConfig {
+  languages: string[];
+  nodeVersion?: string;
+  dependencies?: Record<string, string>;
+  /**
+   * OCI image the grader boots for this course, pinned to the snapshot. It
+   * bakes `node_modules` and the test harness so a warm box needs no install —
+   * which is the whole reason the OCI-native runtime was chosen over a
+   * shared-kernel jail.
+   */
+  harnessImage?: string;
+}
+
+export interface Phase {
+  id: string;
+  /** §8.4 called this `name`; §9.5 read `.title`. `title` wins. */
+  title: string;
+  lessons: Lesson[];
+  quiz?: Quiz;
+}
+
+export interface Lesson {
+  id: number;
+  title: string;
+  estimatedMinutes: number;
+  objectives: string[];
+  /** Markdown body. Stored in `lessons/{id}.json`, not inlined in the manifest. */
+  content: string;
+  exercise?: Exercise;
+  widgets?: WidgetDef[];
+  /** Source files this lesson was distilled from — provenance for `refresh`. */
+  sources?: string[];
+}
+
+/** Manifest-level lesson entry: everything but the body. */
+export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets"> & {
+  hasExercise: boolean;
+  widgetIds: string[];
+};
+
+export interface Exercise {
+  id: string;
+  title: string;
+  instructions: string;
+  starterCode?: string;
+  solutionCode?: string; // Hidden from the learner and from the tutor's prompt
+  testCode?: string; // Auto-grading harness, run inside the grader box
+  hints: string[];
+  timeout: number;
+}
+
+/**
+ * A publish-time Arrow widget. `source` is the exact map `ArrowIsland` mounts:
+ * exactly one `main.ts` or `main.js` whose default export is the template, plus
+ * an optional `main.css`.
+ */
+export interface WidgetDef {
+  id: string;
+  title: string;
+  source: Record<string, string>;
+  /** Keys of the session context slice this widget pulls via the host bridge. */
+  contextKeys?: string[];
+}
+
+export interface Quiz {
+  questions: QuizQuestion[];
+}
+
+export interface QuizQuestion {
+  id: string;
+  type: "multiple-choice" | "code-completion" | "free-response";
+  question: string;
+  options?: string[];
+  template?: string;
+  correct?: string | number;
+  rubric?: string[];
+  explanation: string;
+}
+
+export interface QuizResultDetail {
+  questionId: string;
+  answer: string;
+  correct: boolean;
+}
+
+export interface SourceManifest {
+  sources: SourceEntry[];
+  fetchedAt: string;
+}
+
+export interface SourceEntry {
+  type: "markdown" | "pdf" | "url" | "git" | "text" | "transcript";
+  uri: string;
+  hash: string;
+  title?: string;
+}
+
+/** manifest.json — the snapshot without lesson bodies. */
+export interface SnapshotManifest
+  extends Omit<CourseSnapshot, "phases" | "dir"> {
+  phases: (Omit<Phase, "lessons"> & { lessons: LessonSummary[] })[];
+  checksums: Record<string, string>;
+}

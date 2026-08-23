@@ -1,0 +1,320 @@
+/**
+ * Snapshot manager (§11.3) — create, load, pin.
+ *
+ * A snapshot is an immutable directory tree on the server filesystem; the
+ * database holds the pointer. Layout:
+ *
+ *   $SNAPSHOT_ROOT/
+ *     {courseId}/
+ *       v1.0.0/
+ *         manifest.json        phases, lesson index, checksums, source manifest
+ *         agent.json           persona, pedagogy, commands (§8.6)
+ *         lessons/{id}.json    body + exercise + widgets
+ *         widgets/{id}.json    publish-time Arrow source
+ *         exercises/{id}.json  starter code + harness
+ *       v1.1.0/ ...
+ *
+ * Immutability is enforced by the kernel, not by discipline: the Next container
+ * mounts this tree `:ro` and only the separate builder container mounts it
+ * `:rw` (§16.2). `writeSnapshot` therefore lives here but is *unreachable* from
+ * the app — it throws unless the process declares itself the builder.
+ */
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import type {
+  CourseSnapshot,
+  Exercise,
+  Lesson,
+  Phase,
+  SnapshotManifest,
+  WidgetDef,
+} from "./types";
+
+// turbopackIgnore keeps Next's file tracer from concluding that a runtime
+// path.resolve on an env var means the whole project should be bundled into the
+// standalone output. The snapshot tree is a bind mount, not build input — it is
+// resolved at runtime and must never be traced.
+export const SNAPSHOT_ROOT = path.resolve(
+  /*turbopackIgnore: true*/ process.env.SNAPSHOT_ROOT ?? "./data/snapshots",
+);
+
+/**
+ * The builder process sets this. Nothing else may. It is a second lock behind
+ * the `:ro` mount so a mistake surfaces as a clear error in dev (where both
+ * processes are the same user and the mount flags do not exist) rather than as
+ * an EACCES only in production.
+ */
+const IS_BUILDER = process.env.AGENT_TUTOR_ROLE === "builder";
+
+/** courseId and version reach us from user input. Nothing else is accepted. */
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+export class SnapshotError extends Error {}
+
+function versionDir(courseId: string, version: string): string {
+  if (!SAFE_ID.test(courseId)) throw new SnapshotError(`invalid courseId: ${courseId}`);
+  if (!SAFE_ID.test(version)) throw new SnapshotError(`invalid version: ${version}`);
+
+  const dir = path.resolve(SNAPSHOT_ROOT, courseId, version);
+
+  // Belt and braces. The regex already forbids separators and `..`, but the
+  // resolved path is asserted to stay under the root regardless — a traversal
+  // here reads arbitrary server files into a prompt (§15.4).
+  const root = SNAPSHOT_ROOT.endsWith(path.sep)
+    ? SNAPSHOT_ROOT
+    : SNAPSHOT_ROOT + path.sep;
+  if (!dir.startsWith(root)) throw new SnapshotError("snapshot path escapes root");
+
+  return dir;
+}
+
+async function readJson<T>(file: string): Promise<T> {
+  return JSON.parse(await fs.readFile(file, "utf8")) as T;
+}
+
+/** Newest version directory by semver-ish ordering, or null if the course has none. */
+export async function currentVersion(courseId: string): Promise<string | null> {
+  if (!SAFE_ID.test(courseId)) throw new SnapshotError(`invalid courseId: ${courseId}`);
+  let entries: string[];
+  try {
+    entries = (
+      await fs.readdir(path.resolve(SNAPSHOT_ROOT, courseId), {
+        withFileTypes: true,
+      })
+    )
+      .filter((e) => e.isDirectory() && SAFE_ID.test(e.name))
+      .map((e) => e.name);
+  } catch {
+    return null;
+  }
+  return entries.sort(compareVersions).at(-1) ?? null;
+}
+
+function compareVersions(a: string, b: string): number {
+  const parse = (v: string) =>
+    v.replace(/^v/, "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const [x, y] = [parse(a), parse(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return a.localeCompare(b);
+}
+
+/**
+ * Load a pinned snapshot.
+ *
+ * `version` is REQUIRED for an active session and the caller is expected to
+ * pass `sessions.snapshotVersion` — resolving "current" mid-session would swap
+ * layer 2 of the cached prefix under the learner, which is both a curriculum
+ * shift and a total cache miss (§9.3).
+ */
+export async function loadSnapshot(
+  courseId: string,
+  version?: string,
+): Promise<CourseSnapshot> {
+  const v = version ?? (await currentVersion(courseId));
+  if (!v) throw new SnapshotError(`course ${courseId} has no published snapshot`);
+
+  const dir = versionDir(courseId, v);
+  const manifest = await readJson<SnapshotManifest>(
+    path.join(dir, "manifest.json"),
+  );
+
+  // Lesson bodies stay on disk. The course layer only ever needs the index
+  // (§9.5) — pulling 46k tokens of markdown into memory per session would be
+  // paying for the caching design twice.
+  const phases: Phase[] = manifest.phases.map((p) => ({
+    id: p.id,
+    title: p.title,
+    quiz: p.quiz,
+    lessons: p.lessons.map((l) => ({
+      id: l.id,
+      title: l.title,
+      estimatedMinutes: l.estimatedMinutes,
+      objectives: l.objectives,
+      sources: l.sources,
+      content: "", // lazily read by readLesson()
+    })),
+  }));
+
+  return { ...manifest, version: v, courseId, dir, phases };
+}
+
+/** Read one lesson body from a loaded snapshot. Backs the `readLesson` tool. */
+export async function readLesson(
+  snapshot: CourseSnapshot,
+  lessonId: number,
+): Promise<Lesson> {
+  if (!Number.isInteger(lessonId)) throw new SnapshotError("lessonId must be an integer");
+  const file = path.join(snapshot.dir, "lessons", `${lessonId}.json`);
+  if (!file.startsWith(snapshot.dir + path.sep)) {
+    throw new SnapshotError("lesson path escapes snapshot");
+  }
+  try {
+    return await readJson<Lesson>(file);
+  } catch {
+    throw new SnapshotError(`lesson ${lessonId} not found in ${snapshot.version}`);
+  }
+}
+
+export async function readExercise(
+  snapshot: CourseSnapshot,
+  exerciseId: string,
+): Promise<Exercise> {
+  if (!SAFE_ID.test(exerciseId)) throw new SnapshotError(`invalid exerciseId: ${exerciseId}`);
+  return readJson<Exercise>(
+    path.join(snapshot.dir, "exercises", `${exerciseId}.json`),
+  );
+}
+
+export async function readWidget(
+  snapshot: CourseSnapshot,
+  widgetId: string,
+): Promise<WidgetDef> {
+  if (!SAFE_ID.test(widgetId)) throw new SnapshotError(`invalid widgetId: ${widgetId}`);
+  return readJson<WidgetDef>(path.join(snapshot.dir, "widgets", `${widgetId}.json`));
+}
+
+/** Flat lesson index, cheap — the manifest already carries it. */
+export function lessonIndex(
+  snapshot: CourseSnapshot,
+): { id: number; title: string; phase: string }[] {
+  return snapshot.phases.flatMap((p) =>
+    p.lessons.map((l) => ({ id: l.id, title: l.title, phase: p.title })),
+  );
+}
+
+export function findLesson(
+  snapshot: CourseSnapshot,
+  lessonId: number,
+): { lesson: Lesson; phase: Phase; phaseIndex: number } | null {
+  for (const [i, phase] of snapshot.phases.entries()) {
+    const lesson = phase.lessons.find((l) => l.id === lessonId);
+    if (lesson) return { lesson, phase, phaseIndex: i };
+  }
+  return null;
+}
+
+// --- Writing. Builder process only. -----------------------------------------
+
+export interface WriteSnapshotInput {
+  courseId: string;
+  version: string;
+  snapshot: Omit<CourseSnapshot, "dir" | "version" | "courseId">;
+}
+
+/**
+ * Write a new immutable version directory and return its path.
+ *
+ * The directory is built under a `.tmp-` sibling and renamed into place, so a
+ * crashed publish never leaves a half-written version that `currentVersion`
+ * would happily hand to a learner. `manifest.json` is written LAST, inside the
+ * temp dir, because its presence is what makes a directory a snapshot.
+ */
+export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
+  dir: string;
+  manifestDigest: string;
+  lessonCount: number;
+  phaseCount: number;
+}> {
+  if (!IS_BUILDER) {
+    throw new SnapshotError(
+      "snapshots are writable only by the builder process " +
+        "(AGENT_TUTOR_ROLE=builder). The app container mounts them :ro (§16.2).",
+    );
+  }
+
+  const { courseId, version, snapshot } = input;
+  const finalDir = versionDir(courseId, version);
+
+  try {
+    await fs.access(finalDir);
+    throw new SnapshotError(
+      `${courseId}/${version} already exists — snapshots are immutable, publish a new version`,
+    );
+  } catch (err) {
+    if (err instanceof SnapshotError) throw err;
+    // ENOENT is the happy path.
+  }
+
+  const tmpDir = `${finalDir}.tmp-${process.pid}`;
+  await fs.rm(tmpDir, { recursive: true, force: true });
+  await fs.mkdir(path.join(tmpDir, "lessons"), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, "widgets"), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, "exercises"), { recursive: true });
+
+  const checksums: Record<string, string> = {};
+  const write = async (rel: string, value: unknown) => {
+    const body = JSON.stringify(value, null, 2);
+    await fs.writeFile(path.join(tmpDir, rel), body, "utf8");
+    checksums[rel] = createHash("sha256").update(body).digest("hex");
+  };
+
+  let lessonCount = 0;
+  for (const phase of snapshot.phases) {
+    for (const lesson of phase.lessons) {
+      await write(`lessons/${lesson.id}.json`, lesson);
+      lessonCount++;
+      if (lesson.exercise) await write(`exercises/${lesson.exercise.id}.json`, lesson.exercise);
+      for (const widget of lesson.widgets ?? []) {
+        await write(`widgets/${widget.id}.json`, widget);
+      }
+    }
+  }
+
+  await write("agent.json", snapshot.agentConfig);
+
+  const manifest: SnapshotManifest = {
+    ...snapshot,
+    version,
+    courseId,
+    checksums,
+    phases: snapshot.phases.map((p) => ({
+      id: p.id,
+      title: p.title,
+      quiz: p.quiz,
+      lessons: p.lessons.map((l) => ({
+        id: l.id,
+        title: l.title,
+        estimatedMinutes: l.estimatedMinutes,
+        objectives: l.objectives,
+        sources: l.sources,
+        hasExercise: Boolean(l.exercise),
+        widgetIds: (l.widgets ?? []).map((w) => w.id),
+      })),
+    })),
+  };
+
+  const manifestBody = JSON.stringify(manifest, null, 2);
+  await fs.writeFile(path.join(tmpDir, "manifest.json"), manifestBody, "utf8");
+  await fs.rename(tmpDir, finalDir);
+
+  // Best-effort read-only bit. On the production host the `:ro` mount is the
+  // real control; this only makes an accidental in-place edit fail loudly on a
+  // dev box where both roles share a filesystem.
+  await chmodTreeReadOnly(finalDir);
+
+  return {
+    dir: finalDir,
+    manifestDigest: createHash("sha256").update(manifestBody).digest("hex"),
+    lessonCount,
+    phaseCount: snapshot.phases.length,
+  };
+}
+
+async function chmodTreeReadOnly(dir: string): Promise<void> {
+  try {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await chmodTreeReadOnly(full);
+      else await fs.chmod(full, 0o444);
+    }
+    await fs.chmod(dir, 0o555);
+  } catch {
+    // Windows dev boxes and some mounts do not honour this. Not fatal.
+  }
+}
+
+export const __test = { versionDir, compareVersions };

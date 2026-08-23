@@ -123,6 +123,7 @@ Verified end to end in a browser against the seeded course:
 | model-authored source compiles and renders | working list widget, live reactivity |
 | `output()` reaches the tutor | arrives as `widget_interaction` |
 | a widget cannot impersonate the learner | tutor replied "that was the widget reporting… **not you typing**" |
+| a widget survives a page reload | remounted from history and still reactive (`rows 3` → `rows 4` on click) |
 | `connect-src 'self'` contains the VM's proxied `fetch` | `securitypolicyviolation`, `violatedDirective: connect-src`, for `example.com` and `api.github.com`; same-origin still reachable |
 
 The CSP result matters because the spike found `fetch` **exposed** inside the
@@ -149,10 +150,6 @@ than assumed.
 
 Known gaps found while verifying, not yet fixed:
 
-- **A widget does not survive a page reload.** `SessionShell` mounts widgets
-  from live stream events only, so refreshing mid-lesson empties the lesson
-  pane. The emitted source is in `session_messages`, so rehydrating the most
-  recent one is straightforward.
 - **Publish-time widgets are never rendered.** `readWidget` exists and the seed
   course ships one in the snapshot, but nothing calls it — only the tutor's
   runtime `emitWidget` path reaches the pane.

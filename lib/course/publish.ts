@@ -9,6 +9,8 @@
  * Reachable only from the builder process — `writeSnapshot` refuses otherwise,
  * and in production the app container has no write access to the tree at all.
  */
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { courses, courseSnapshots, courseSources } from "@/lib/db/schema";
@@ -37,6 +39,32 @@ export async function publishSnapshot(input: PublishInput): Promise<PublishResul
 
   const written = await writeSnapshot({ courseId, version, snapshot });
 
+  try {
+    await recordSnapshot(input, written);
+  } catch (err) {
+    // The directory landed but nothing references it. Left in place it would
+    // be picked up by `currentVersion()` — a half-published course served to
+    // learners — and it would also block a retry at the same version, since
+    // snapshots refuse to overwrite. Roll it back.
+    await discardSnapshot(written.dir);
+    throw err;
+  }
+
+  return {
+    version,
+    dir: written.dir,
+    lessonCount: written.lessonCount,
+    phaseCount: written.phaseCount,
+  };
+}
+
+async function recordSnapshot(
+  input: PublishInput,
+  written: Awaited<ReturnType<typeof writeSnapshot>>,
+): Promise<void> {
+  const { courseId, version, snapshot } = input;
+  const meta = snapshot.metadata;
+
   await db.transaction(async (tx) => {
     await tx
       .insert(courses)
@@ -49,7 +77,7 @@ export async function publishSnapshot(input: PublishInput): Promise<PublishResul
         difficulty: meta.difficulty,
         language: meta.language,
         tags: meta.tags,
-        estimatedHours: meta.estimatedHours,
+        estimatedHours: Math.round(meta.estimatedHours),
         totalLessons: written.lessonCount,
         totalPhases: written.phaseCount,
         currentVersion: input.draft ? undefined : version,
@@ -63,7 +91,7 @@ export async function publishSnapshot(input: PublishInput): Promise<PublishResul
           description: meta.description,
           difficulty: meta.difficulty,
           tags: meta.tags,
-          estimatedHours: meta.estimatedHours,
+          estimatedHours: Math.round(meta.estimatedHours),
           totalLessons: written.lessonCount,
           totalPhases: written.phaseCount,
           updatedAt: new Date(),
@@ -91,13 +119,25 @@ export async function publishSnapshot(input: PublishInput): Promise<PublishResul
       await upsertSource(tx, courseId, source);
     }
   });
+}
 
-  return {
-    version,
-    dir: written.dir,
-    lessonCount: written.lessonCount,
-    phaseCount: written.phaseCount,
-  };
+/** Snapshots are written read-only, so the bits have to come back off to remove one. */
+async function discardSnapshot(dir: string): Promise<void> {
+  try {
+    await chmodTreeWritable(dir);
+    await fs.rm(dir, { recursive: true, force: true });
+  } catch (err) {
+    console.error(`[publish] could not roll back ${dir}`, err);
+  }
+}
+
+async function chmodTreeWritable(dir: string): Promise<void> {
+  await fs.chmod(dir, 0o755).catch(() => {});
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) await chmodTreeWritable(full);
+    else await fs.chmod(full, 0o644).catch(() => {});
+  }
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];

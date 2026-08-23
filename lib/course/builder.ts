@@ -267,7 +267,8 @@ export async function planCourse(
       name: String(p.name),
       description: String(p.description),
       difficulty: p.difficulty as Difficulty,
-      estimatedHours: Number(p.estimatedHours) || 1,
+      // The column is an integer and the model happily returns 3.5.
+      estimatedHours: Math.max(1, Math.round(Number(p.estimatedHours) || 1)),
       targetAudience: String(p.targetAudience),
       prerequisites: (p.prerequisites as string[]) ?? [],
       tags: (p.tags as string[]) ?? [],
@@ -379,7 +380,9 @@ const slug = (s: string | undefined | null) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
-    .slice(0, 40) || "task";
+    .slice(0, 40)
+    // Trim again: slicing mid-word can leave a trailing hyphen.
+    .replace(/-+$/, "") || "task";
 
 /** Bounded-concurrency map. The API is happy to be asked 30 things at once; our bill is not. */
 async function mapLimit<T, R>(

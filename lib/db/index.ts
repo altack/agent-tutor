@@ -5,7 +5,9 @@ import * as schema from "./schema";
 const url = process.env.DATABASE_URL;
 if (!url) {
   throw new Error(
-    "DATABASE_URL is not set. Copy .env.example to .env, then `docker compose up -d postgres`.",
+    "DATABASE_URL is not set. Copy .env.example to .env, then `docker compose up -d postgres`. " +
+      "Next loads .env on its own; the tsx entry points (builder, seed scripts) " +
+      "pass --env-file-if-exists=.env to do the same.",
   );
 }
 

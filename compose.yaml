@@ -1,0 +1,87 @@
+# AgentTutor — single-host stack (§16).
+#
+# CORRECTED against the Phase 0 sandbox spike. The blueprint's §16.2 sketch had
+# a `cubesandbox` service; there is no such service any more and there is no
+# sandbox container at all.
+#
+#   * CubeSandbox was chosen at v0.1.1. It is now a five-component distributed
+#     system (API gateway, cluster orchestrator, proxy, node agent, egress
+#     filter) with Kubernetes as a headline feature — far above "the same box as
+#     everything else".
+#   * The replacement is Boxlite: an embeddable Rust library with a Node SDK,
+#     not a daemon. It runs *inside* the `next` and `builder` processes, so what
+#     used to be a service is now a device passthrough. `/dev/kvm` is the whole
+#     deployment surface.
+#
+# Both processes that boot microVMs need /dev/kvm. Nothing else does.
+
+services:
+  next:
+    build:
+      context: .
+      target: runner
+    environment:
+      DATABASE_URL: postgres://agenttutor:${PG_PASSWORD}@postgres:5432/agenttutor
+      SNAPSHOT_ROOT: /var/agenttutor/snapshots
+      UPLOAD_ROOT: /var/agenttutor/uploads
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      AUTH_SECRET: ${AUTH_SECRET}
+      GRADER_IMAGE: ${GRADER_IMAGE}
+      SANDBOX_ENABLED: "true"
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    volumes:
+      # Read-only by design. This mount, not the agent's cooperation, is what
+      # makes snapshot immutability a kernel-enforced property (§8.5, §11.3).
+      - ./data/snapshots:/var/agenttutor/snapshots:ro
+      - ./data/uploads:/var/agenttutor/uploads
+    devices:
+      # GraderSandbox boots a Boxlite microVM per learner session.
+      - /dev/kvm
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  builder:
+    # The ONLY writer of snapshots/. Same image, different entrypoint and
+    # different mount flags — that asymmetry is the isolation invariant.
+    build:
+      context: .
+      target: runner
+    command: ["node", "dist/builder.js"]
+    environment:
+      DATABASE_URL: postgres://agenttutor:${PG_PASSWORD}@postgres:5432/agenttutor
+      SNAPSHOT_ROOT: /var/agenttutor/snapshots
+      UPLOAD_ROOT: /var/agenttutor/uploads
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      BUILDER_IMAGE: ${BUILDER_IMAGE}
+      SANDBOX_ENABLED: "true"
+      NODE_ENV: production
+    volumes:
+      - ./data/snapshots:/var/agenttutor/snapshots:rw
+      - ./data/uploads:/var/agenttutor/uploads:ro
+    devices:
+      # BuilderSandbox runs creator-supplied source material — the platform's
+      # only untrusted-input-with-broad-authority path (§15.3).
+      - /dev/kvm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["builder"]
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: agenttutor
+      POSTGRES_USER: agenttutor
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agenttutor -d agenttutor"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

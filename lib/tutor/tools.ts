@@ -38,16 +38,27 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "Render an interactive Arrow.js widget into the lesson pane. Use when a " +
       "concept is better shown than described — a live signal graph, a state " +
       "diff viewer, a toggle the learner can flip.\n\n" +
-      "The source runs in an isolated QuickJS VM in the browser. Rules the " +
-      "runtime imposes:\n" +
-      "- Provide exactly one 'main.ts' whose DEFAULT EXPORT is an Arrow " +
-      "template built with the html tagged literal. 'main.css' is optional.\n" +
+      "IMPORTANT: the source runs in a QuickJS VM against a REDUCED " +
+      "reimplementation of Arrow, not the published @arrow-js/core package. " +
+      "Idiomatic Arrow that the standalone library documents will fail here. " +
+      "The available surface is exactly:\n" +
+      "- Import ONLY these from '@arrow-js/core': html, reactive, watch, " +
+      "component, svg, pick, nextTick, onCleanup.\n" +
+      "- There is NO computed(). Derive with a plain function and call it from " +
+      "the template: ${() => double()}.\n" +
+      "- DO NOT call .key() on an html template. It exists in the standalone " +
+      "library but NOT in this runtime, and " +
+      "items.map(i => html`...`.key(i.id)) throws 'not a function' at mount. " +
+      "Map to plain templates and accept unkeyed reconciliation.\n" +
       "- output({ type, data }) is a VM GLOBAL. Do not import it. It is the " +
       "only outbound channel, so the discriminator lives in the payload: use " +
       "type 'interact' for ongoing use and 'complete' when the learner is done.\n" +
+      "- console.log works and is forwarded to the host.\n" +
       "- Session context is an ASYNC PULL, not a live binding: " +
       "import { getContext } from 'host-bridge:tutor' and await it once at " +
       "boot. It will not update afterwards.\n" +
+      "- Provide exactly one 'main.ts' whose DEFAULT EXPORT is an html " +
+      "template. 'main.css' is optional.\n" +
       "- Never mutate reactive state inside a reactive read. That re-triggers " +
       "the read's own watcher and hangs the VM with no recovery.",
     input_schema: {

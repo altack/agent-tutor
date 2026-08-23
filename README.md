@@ -1,0 +1,109 @@
+# AgentTutor
+
+AI-native learning platform. **Lessons are programs the agent writes, not
+documents it retrieves.**
+
+This is the implementation repo. The blueprint is
+`../learn-signal-store/AGENT_TUTOR_PLATFORM.md`; the de-risking spikes and their
+findings are in `../agent-tutor-spike/FINDINGS.md`. Where the two disagree, the
+findings win — the corrections are folded into the code here and each one is
+commented at the point it applies.
+
+Current state: **Phase 0 complete** (§18).
+
+## Run it
+
+```bash
+cp .env.example .env          # set ANTHROPIC_API_KEY
+docker compose up -d postgres
+pnpm install
+pnpm db:migrate
+pnpm seed:course              # builds the NgRx SignalStore snapshot from ../learn-signal-store
+pnpm seed:db                  # demo learner, enrolled
+pnpm dev
+```
+
+Sign in at `/login` with the credentials `seed:db` prints.
+
+Without Docker, point `DATABASE_URL` at any Postgres 17. Without `/dev/kvm`,
+leave `SANDBOX_ENABLED=false`: everything works except code execution, which
+fails loudly rather than pretending.
+
+```bash
+pnpm test                     # 34 unit tests, no database or network needed
+pnpm typecheck
+pnpm seed:course --dry-run    # assemble the course without touching Postgres
+```
+
+## Layout
+
+```
+app/
+  (marketing)/          landing, marketplace, course detail
+  (app)/                dashboard, /learn/[courseId] — the session page
+  (creator)/studio/     creator's courses, builder, analytics
+  api/session/[id]/turn the one streaming endpoint
+  actions/              Server Actions — everything that is not the stream
+components/
+  arrow-island.tsx      the React / Arrow bridge
+  session-shell.tsx     the one client island: rail + lesson pane + chat
+lib/
+  tutor/                the agent loop, prompt layering, tools, cache telemetry
+  sandbox/              two ports (grader, builder), one Boxlite adapter
+  course/               snapshot manager, publish, types
+  db/                   Drizzle schema + migrations
+  auth/  progress/  analytics/  client/
+builder/index.ts        separate process — the ONLY snapshot writer
+scripts/seed-course.ts  the hand-built seed course
+```
+
+## The four things that are load-bearing
+
+**1. Volatile state never goes in the system prompt.** Prompt caching is a
+prefix match and the render order is `tools` → `system` → `messages`. The
+current lesson goes in a `{"role":"system"}` message appended *after* the
+conversation, where a lesson transition invalidates nothing. Measured on a real
+46,705-token course layer: 99.7% hit rate across a transition, versus 0.0% for
+the construction that interpolated lesson state into `system`. That is a **14.8×**
+difference in input cost. `lib/tutor/cache.ts`, and `tests/cache.test.ts` guards
+it — the failure has no symptom other than the bill.
+
+**2. Snapshot immutability is enforced by the kernel.** The app container mounts
+`snapshots/` `:ro`; only the `builder` container mounts it `:rw`. A tutor that is
+fully prompt-injected into attempting a write has no tool that can write and no
+permission to try with. `lib/course/snapshot.ts` refuses to write outside the
+builder role as a second lock for dev boxes where the mount flags do not exist.
+
+**3. One warm sandbox per session, not per submission.** Boxlite boots in 602 ms
+warm and execs in 7 ms. Booting per submission would make boot 98% of the budget
+for no isolation gain — the boundary that has to hold is between learners, not
+between one learner's own attempts. `lib/sandbox/boxlite.ts` pools by session id.
+
+**4. Agent-authored widgets are untrusted, and one of them will hang.** The
+first widget written during the spike incremented reactive state inside a
+reactive read, re-triggered its own watcher, and blew the VM's stack. The host
+survived, but nothing timed out and nothing recovered. `ArrowIsland` carries a
+boot deadline and a visible failure state for exactly that.
+
+## Where this departs from the blueprint
+
+| Blueprint | Here | Why |
+|---|---|---|
+| §9.2 one `Sandbox` port (`write`/`exec`/`dispose`) | two ports — `GraderSandbox.grade()`, `BuilderSandbox.build()` | A session-shaped port invited a session-shaped implementation. Grading and course building share almost nothing: frequency, duration, authority, input trust, network, mounts. |
+| §9.2 / §16 CubeSandbox as a compose service | Boxlite, embedded; no sandbox container, `/dev/kvm` passed to `next` and `builder` | CubeSandbox was chosen at v0.1.1 and is now a five-component cluster platform. Boxlite is a library with a Node SDK. It is *not* faster than Docker — it buys a hardware boundary on both paths and one runtime instead of two. |
+| §9.3 30,000-token course layer, 6–7× saving | 46,705 tokens, ~14.8× | Measured, not assumed. Re-run before these numbers inform pricing. |
+| §10.3 `sandbox({source, state, events}) → {el, dispose}` | `sandbox(props, events?, hostBridge?) → ArrowTemplate`, mounted by calling it | The blueprint's sample does not compile. There is no `state` prop (context enters via the host bridge, as a one-shot async pull), one `output` channel rather than named events, and no dispose handle. |
+| §15.2 CSP as defence in depth | CSP `connect-src 'self'` as a load-bearing control | `fetch` is EXPOSED inside the widget VM — `document.cookie`, `window.location` and `localStorage` are not. A model-authored widget has real network egress, and this header is what contains it. |
+| §12.1 no `session_messages`; `courseSnapshots.s3Key` | `session_messages` added; `snapshot_path` replaces `s3Key` | §9.1 rebuilds history from a table §12.1 never defined. §11.3 moved snapshots to the filesystem. |
+| Appendix A `(creator)/courses/` | `(creator)/studio/` | Route groups add no path segment, so it collided with `(marketing)/courses/` and the build failed. |
+| §19 Arrow "ecosystem is small" (Medium) | lower | Arrow reached 1.0 in June 2026 and was explicitly recast as a UI framework for agent-authored code. |
+| §19 CubeSandbox "very young" (High) | replaced; the open risk moved | The remaining unknown is not sandbox choice, it is harness speed: a Vitest run is plausibly 1–5 s against a 7 ms exec, so the harness is the entire latency budget. |
+
+## Not built yet
+
+Phase 0 stops here deliberately. Not in this repo: the Course Builder Agent
+(`lib/course/builder.ts`, `ingest.ts`) — the builder container runs, but only
+publishes definitions handed to it; OAuth; Stripe and payouts; the Monaco
+editor and exercise submission UI; quizzes. The seed course was written by
+hand, which is the point — Appendix B validates the builder by having it
+reproduce these same 35 lessons from the same sources.

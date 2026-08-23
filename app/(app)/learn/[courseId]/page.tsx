@@ -37,9 +37,12 @@ export default async function LearnPage({
   if (!course) notFound();
 
   const session = await TutorSession.open(learner.id, courseId);
-  const [messages, learnerProgress] = await Promise.all([
+  const [messages, learnerProgress, initialWidget] = await Promise.all([
     session.recentMessages(50),
     getOrCreateProgress(learner.id, courseId),
+    // Remount the last widget the tutor emitted. Without this a refresh empties
+    // the lesson pane while the conversation still talks about the widget.
+    session.latestWidget(),
   ]);
 
   // Pre-warm the cached prefix (§9.3). The learner has opened the page but has
@@ -65,6 +68,7 @@ export default async function LearnPage({
         role: m.role,
         content: m.content,
       }))}
+      initialWidget={initialWidget}
       initialProgress={{
         currentLesson: learnerProgress.currentLesson,
         currentPhase: learnerProgress.currentPhase,

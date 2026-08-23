@@ -31,9 +31,13 @@ export function LessonPane({ widget, onWidgetEvent, courseName }: LessonPaneProp
             context={widget.context}
             onEvent={onWidgetEvent}
           />
+          {/* key 0 is the widget restored from history on page load; anything
+              else was emitted live this session. Saying "just now" about a
+              widget from before a refresh would simply be untrue. */}
           <p className="muted small">
-            Built for you just now. Interacting with it tells the tutor
-            something a chat message would not have.
+            {widget.key === 0
+              ? "Restored from earlier in this session. Its own state resets on reload — the tutor's memory of it does not."
+              : "Built for you just now. Interacting with it tells the tutor something a chat message would not have."}
           </p>
         </>
       ) : (

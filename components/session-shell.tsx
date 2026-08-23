@@ -30,6 +30,11 @@ export interface SessionShellProps {
   phases: { id: string; title: string; lessons: { id: number; title: string }[] }[];
   commands: string[];
   initialMessages: ChatMessage[];
+  /**
+   * The last widget the tutor emitted, rehydrated from history. Widgets arrive
+   * as stream events, so without this a reload would empty the lesson pane.
+   */
+  initialWidget: Omit<WidgetMount, "key"> | null;
   initialProgress: {
     currentLesson: number;
     currentPhase: number;
@@ -140,7 +145,9 @@ export function SessionShell(props: SessionShellProps) {
     thinking: false,
     busy: false,
     activeTool: null,
-    widget: null,
+    // key 0 is reserved for the rehydrated widget. A live emission uses a
+    // timestamp, so the first one after load always differs and remounts.
+    widget: props.initialWidget ? { key: 0, ...props.initialWidget } : null,
     progress: props.initialProgress,
     error: null,
   });

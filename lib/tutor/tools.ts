@@ -28,7 +28,38 @@ export interface ToolContext {
   learnerId: string;
   courseId: string;
   snapshot: CourseSnapshot;
+  /** The learner's current lesson, so a widget asking for `lessonTitle` gets one. */
+  currentLesson: number;
   emit: (event: TutorEvent) => void;
+}
+
+/**
+ * The read-only slice a widget may pull across the host bridge.
+ *
+ * Shared by the live `emitWidget` path and by rehydration on page load. If
+ * these two ever built the context separately they would drift, and a widget
+ * would silently see different values after a refresh than it saw when the
+ * tutor emitted it.
+ *
+ * Only declared keys are exposed, and everything here is already visible to the
+ * learner it belongs to — no tokens, no identifiers beyond the session's own.
+ */
+export function buildWidgetContext(
+  snapshot: CourseSnapshot,
+  currentLesson: number,
+  contextKeys: unknown,
+): Record<string, unknown> {
+  const keys = Array.isArray(contextKeys) ? (contextKeys as string[]) : [];
+  const lesson = findLesson(snapshot, currentLesson);
+  const available: Record<string, unknown> = {
+    courseName: snapshot.metadata.name,
+    lessonTitle: lesson?.lesson.title ?? snapshot.metadata.name,
+    lessonId: currentLesson,
+    phaseTitle: lesson?.phase.title ?? "",
+  };
+  return Object.fromEntries(
+    keys.filter((k) => k in available).map((k) => [k, available[k]]),
+  );
 }
 
 const TOOL_DEFINITIONS: Anthropic.Tool[] = [
@@ -253,16 +284,10 @@ const handlers: Record<string, Handler> = {
       return "source must contain exactly one main.ts or main.js whose default export is the template";
     }
 
-    // The widget pulls context across the host bridge, so only the keys it
-    // declared are exposed. Everything here is already visible to the learner
-    // it belongs to — no tokens, no identifiers beyond the session's own.
-    const keys = Array.isArray(input.contextKeys) ? (input.contextKeys as string[]) : [];
-    const available: Record<string, unknown> = {
-      lessonTitle: ctx.snapshot.metadata.name,
-      courseName: ctx.snapshot.metadata.name,
-    };
-    const context = Object.fromEntries(
-      keys.filter((k) => k in available).map((k) => [k, available[k]]),
+    const context = buildWidgetContext(
+      ctx.snapshot,
+      ctx.currentLesson,
+      input.contextKeys,
     );
 
     ctx.emit({

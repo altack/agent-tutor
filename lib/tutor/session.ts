@@ -39,7 +39,12 @@ import {
   systemBlocks,
   withCacheBreakpoints,
 } from "./cache";
-import { TUTOR_TOOLS, runTool, type ToolContext } from "./tools";
+import {
+  TUTOR_TOOLS,
+  buildWidgetContext,
+  runTool,
+  type ToolContext,
+} from "./tools";
 import { renderTurnInput, type TurnInput, type TutorEvent } from "./events";
 
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY
@@ -199,10 +204,59 @@ export class TutorSession {
     return row?.seq ?? 0;
   }
 
+  /**
+   * The most recent widget the tutor emitted this session, ready to remount.
+   *
+   * Widgets arrive as stream events, so without this a page reload empties the
+   * lesson pane even though the conversation still refers to the widget. The
+   * source is already durable — it is the `emitWidget` tool_use block in
+   * history — so rehydration is a query, not new state.
+   *
+   * The widget's own internal state is NOT restored: it remounts fresh, because
+   * that state only ever existed inside the VM.
+   */
+  async latestWidget(): Promise<{
+    title: string;
+    source: Record<string, string>;
+    context: Record<string, unknown>;
+  } | null> {
+    const rows = await db.execute<{ input: unknown }>(sql`
+      select b->'input' as input
+      from ${sessionMessages} s,
+           lateral jsonb_array_elements(
+             case when jsonb_typeof(s.content) = 'array' then s.content else '[]'::jsonb end
+           ) b
+      where s.session_id = ${this.row.id}
+        and b->>'type' = 'tool_use'
+        and b->>'name' = 'emitWidget'
+      order by s.seq desc
+      limit 1
+    `);
+
+    const input = (rows as unknown as { input: unknown }[])[0]?.input as
+      | { title?: unknown; source?: unknown; contextKeys?: unknown }
+      | undefined;
+    if (!input) return null;
+
+    const source = input.source as Record<string, string> | undefined;
+    // The same shape check the tool applies. A malformed historical call must
+    // not resurrect as a broken island on every page load.
+    if (!source || typeof source !== "object") return null;
+    if (!source["main.ts"] && !source["main.js"]) return null;
+
+    const progress = await getOrCreateProgress(this.row.learnerId, this.row.courseId);
+    return {
+      title: String(input.title ?? "Widget"),
+      source,
+      context: buildWidgetContext(this.snapshot, progress.currentLesson, input.contextKeys),
+    };
+  }
+
   /** Layer 4 — volatile per-turn state. Rebuilt from Postgres, never cached. */
   private async stateMessage(): Promise<{
     message: Anthropic.MessageParam;
     text: string;
+    currentLesson: number;
   }> {
     const p = await getOrCreateProgress(this.row.learnerId, this.row.courseId);
     const totalLessons = this.snapshot.phases.reduce(
@@ -223,6 +277,7 @@ export class TutorSession {
       return {
         message: { role: "system", content: text } as unknown as Anthropic.MessageParam,
         text,
+        currentLesson: p.currentLesson,
       };
     }
 
@@ -235,6 +290,7 @@ export class TutorSession {
         content: [{ type: "text", text: `[platform state — not learner input] ${text}` }],
       },
       text,
+      currentLesson: p.currentLesson,
     };
   }
 
@@ -311,6 +367,7 @@ export class TutorSession {
       learnerId: this.row.learnerId,
       courseId: this.row.courseId,
       snapshot: this.snapshot,
+      currentLesson: state.currentLesson,
       emit,
     };
 

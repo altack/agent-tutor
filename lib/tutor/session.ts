@@ -293,7 +293,10 @@ export class TutorSession {
 
     const messages = await this.history();
     messages.push({ role: "user", content: text });
-    await this.append("user", text);
+    // The seq of the opening user message identifies the turn. Every API call
+    // this turn makes — the first, plus one per tool round — is recorded under
+    // it, so `turn_usage` groups by turn instead of by request.
+    const turnSeq = await this.append("user", text);
 
     // Volatile state goes HERE, after the cached history — never in `system`.
     // This is the whole reason the prefix stays warm across a lesson change.
@@ -338,7 +341,7 @@ export class TutorSession {
       const usage = summarizeUsage(response.usage);
       await recordTurnUsage({
         sessionId: this.row.id,
-        turnSeq: this.row.messageCount + iteration + 1,
+        turnSeq,
         model: this.row.model,
         usage,
         stopReason: response.stop_reason,

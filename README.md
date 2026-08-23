@@ -68,11 +68,29 @@ scripts/seed-course.ts  the hand-built seed course
 **1. Volatile state never goes in the system prompt.** Prompt caching is a
 prefix match and the render order is `tools` → `system` → `messages`. The
 current lesson goes in a `{"role":"system"}` message appended *after* the
-conversation, where a lesson transition invalidates nothing. Measured on a real
-46,705-token course layer: 99.7% hit rate across a transition, versus 0.0% for
-the construction that interpolated lesson state into `system`. That is a **14.8×**
-difference in input cost. `lib/tutor/cache.ts`, and `tests/cache.test.ts` guards
-it — the failure has no symptom other than the bill.
+conversation, where a lesson transition invalidates nothing. Put it in `system`
+instead and every turn reprocesses the entire history at uncached prices — the
+spike measured that construction at a 0.0% hit rate and ~14.8× the input cost.
+`lib/tutor/cache.ts`, and `tests/cache.test.ts` guards it: the failure has no
+symptom other than the bill.
+
+Verified live against the seeded course — the tutor's own reply cited the state
+message ("the system says no running example is chosen yet"), which is the
+channel doing its job. Measured stable prefix:
+
+| layer | tokens |
+|---|---:|
+| 0 — tools | 1,597 |
+| 1 — platform prompt | 487 |
+| 2 — course layer | 1,465 |
+| **stable prefix** | **3,549** |
+
+**Lesson bodies are deliberately not in the prefix.** Inlining all 35 would put
+~45,000 tokens in layer 2, charged as a cache write on every new session. They
+stay on disk and arrive through `readLesson`, after which they live in the
+cached history anyway. A learner covering three lessons pays for three lessons,
+not thirty-five. (The 46.7k figure in the spike measured the inline-everything
+construction, not this one.)
 
 **2. Snapshot immutability is enforced by the kernel.** The app container mounts
 `snapshots/` `:ro`; only the `builder` container mounts it `:rw`. A tutor that is
@@ -101,7 +119,7 @@ boot deadline and a visible failure state for exactly that.
 |---|---|---|
 | §9.2 one `Sandbox` port (`write`/`exec`/`dispose`) | two ports — `GraderSandbox.grade()`, `BuilderSandbox.build()` | A session-shaped port invited a session-shaped implementation. Grading and course building share almost nothing: frequency, duration, authority, input trust, network, mounts. |
 | §9.2 / §16 CubeSandbox as a compose service | Boxlite, embedded; no sandbox container, `/dev/kvm` passed to `next` and `builder` | CubeSandbox was chosen at v0.1.1 and is now a five-component cluster platform. Boxlite is a library with a Node SDK. It is *not* faster than Docker — it buys a hardware boundary on both paths and one runtime instead of two. |
-| §9.3 30,000-token course layer, 6–7× saving | 46,705 tokens, ~14.8× | Measured, not assumed. Re-run before these numbers inform pricing. |
+| §9.3 30,000-token course layer, 6–7× saving | 3,549-token prefix; lesson bodies read on demand | Measured, not assumed. §9.3 and the spike both assumed the curriculum lives *in* the prompt; it lives on disk and arrives through `readLesson`. Re-run before these numbers inform pricing. |
 | §10.3 `sandbox({source, state, events}) → {el, dispose}` | `sandbox(props, events?, hostBridge?) → ArrowTemplate`, mounted by calling it | The blueprint's sample does not compile. There is no `state` prop (context enters via the host bridge, as a one-shot async pull), one `output` channel rather than named events, and no dispose handle. |
 | §15.2 CSP as defence in depth | CSP `connect-src 'self'` as a load-bearing control | `fetch` is EXPOSED inside the widget VM — `document.cookie`, `window.location` and `localStorage` are not. A model-authored widget has real network egress, and this header is what contains it. |
 | §12.1 no `session_messages`; `courseSnapshots.s3Key` | `session_messages` added; `snapshot_path` replaces `s3Key` | §9.1 rebuilds history from a table §12.1 never defined. §11.3 moved snapshots to the filesystem. |

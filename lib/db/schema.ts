@@ -354,11 +354,16 @@ export const analyticsEvents = pgTable(
  * SLI and a jsonb payload is a poor thing to alert on. Cache misses are silent —
  * no error, no warning, just a bill — so this table is the only detector.
  *
- * Measured shape, from the caching spike against a real 46,705-token course
- * layer: from turn two onward `cacheReadTokens` sits at ~46,700 and
- * `uncachedTokens` is double digits, for a 99.7%+ hit rate that survives a
- * lesson transition. A session whose reads stay at zero has a silent
- * invalidator upstream and is costing ~14.8x what it should.
+ * Measured against this course: a 3,549-token stable prefix (tools 1,597 +
+ * platform prompt 487 + course layer 1,465). From the first turn onward
+ * `cacheReadTokens` is non-zero and `uncachedTokens` sits around 51 — the
+ * per-turn state message and nothing else. Hit ratio dips on turns that grow
+ * history a lot (a tool round writes its results into the cache) and climbs as
+ * the session lengthens.
+ *
+ * What matters is the floor, not the percentage: reads that stay at ZERO past
+ * the first turn mean something volatile moved ahead of the history, and the
+ * whole conversation is being reprocessed at uncached prices every turn.
  */
 export const turnUsage = pgTable(
   "turn_usage",
@@ -367,6 +372,9 @@ export const turnUsage = pgTable(
     sessionId: uuid("session_id")
       .notNull()
       .references(() => sessions.id, { onDelete: "cascade" }),
+    // `session_messages.seq` of the user message that opened the turn. One row
+    // per API call, so a turn with tool rounds in it contributes several rows
+    // under the same turnSeq — which is what makes per-turn cost groupable.
     turnSeq: integer("turn_seq").notNull(),
     model: varchar("model", { length: 64 }).notNull(),
     // `input_tokens` reports only the UNCACHED REMAINDER. Total prompt size is

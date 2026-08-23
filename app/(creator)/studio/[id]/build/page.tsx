@@ -75,7 +75,7 @@ export default async function BuildPage({
             </code>
           ))}
           <br />
-          {BUILDER_LIMITS.memoryMb} MB · {BUILDER_LIMITS.cpus} CPU · up to{" "}
+          {BUILDER_LIMITS.memoryMib} MiB · {BUILDER_LIMITS.cpus} CPU · up to{" "}
           {BUILDER_LIMITS.maxTimeoutMs / 60_000} minutes · one box per publish,
           discarded after.
         </p>

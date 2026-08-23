@@ -19,7 +19,14 @@ export interface BuildInput {
   snapshotDir: string;
   /** Hostnames the builder may reach. Everything else is denied. */
   egressAllowlist: string[];
-  /** Delivered to the process without being readable from the sandbox filesystem. */
+  /**
+   * Name to value. The VALUES never enter the guest: the runtime substitutes
+   * them into outbound HTTPS to the allowlisted hosts, and build code only ever
+   * sees a placeholder. Stronger than the environment-variable delivery §15.3
+   * assumed — nothing under `sourcesDir` can read a secret off disk or out of
+   * the environment, which matters because that directory is the injection
+   * surface.
+   */
   secrets: Record<string, string>;
   timeoutMs: number;
 }
@@ -35,7 +42,8 @@ export interface BuilderSandbox {
 }
 
 export const BUILDER_LIMITS = {
-  memoryMb: 4_096,
+  /** MiB — the runtime's unit, not MB. */
+  memoryMib: 4_096,
   cpus: 4,
   maxTimeoutMs: 30 * 60_000,
   /**

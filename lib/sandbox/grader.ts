@@ -58,14 +58,16 @@ export interface GraderSandbox {
 
 /** Per-workload configuration. Tight, and enforced by the adapter. */
 export const GRADER_LIMITS = {
-  memoryMb: 512,
+  /** MiB — the runtime's unit, not MB. */
+  memoryMib: 512,
   cpus: 1,
-  /** No egress. Learner code has nothing legitimate to reach. */
-  network: "none" as const,
-  /** Files are injected into tmpfs; no host path is ever mounted. */
-  mounts: [] as const,
   /** Hard ceiling regardless of what the exercise asks for. */
   maxTimeoutMs: 60_000,
   /** A session's box is torn down after this long with no submissions. */
   idleTtlMs: 15 * 60_000,
+  /** Fork-bomb ceiling. A learner exercise needs a handful of processes. */
+  maxProcesses: 128,
+  maxOpenFiles: 1_024,
+  /** 64 MiB. Enough for a build artifact, not enough to fill the host. */
+  maxFileSizeBytes: 64 * 1024 * 1024,
 };

@@ -29,6 +29,12 @@ Without Docker, point `DATABASE_URL` at any Postgres 17. Without `/dev/kvm`,
 leave `SANDBOX_ENABLED=false`: everything works except code execution, which
 fails loudly rather than pretending.
 
+On WSL2 you also need `BOXLITE_SECCOMP=false` — kernel
+`6.18.33.2-microsoft-standard-WSL2` rejects Boxlite's host-side seccomp filter
+and kills the shim with SIGSYS before the VM enters. That toggle does not touch
+the KVM boundary; it drops one layer of host-side defence in depth, so it stays
+off by default and is opted into per environment, never in production.
+
 ```bash
 pnpm test                     # 34 unit tests, no database or network needed
 pnpm typecheck
@@ -74,10 +80,14 @@ fully prompt-injected into attempting a write has no tool that can write and no
 permission to try with. `lib/course/snapshot.ts` refuses to write outside the
 builder role as a second lock for dev boxes where the mount flags do not exist.
 
-**3. One warm sandbox per session, not per submission.** Boxlite boots in 602 ms
-warm and execs in 7 ms. Booting per submission would make boot 98% of the budget
-for no isolation gain — the boundary that has to hold is between learners, not
-between one learner's own attempts. `lib/sandbox/boxlite.ts` pools by session id.
+**3. One warm sandbox per session, not per submission.** Measured against a real
+microVM through the `GraderSandbox` port: **783 ms cold, 32 ms warm** for the
+same session. Booting per submission would make boot ~96% of the budget for no
+isolation gain — the boundary that has to hold is between learners, not between
+one learner's own attempts. `lib/sandbox/boxlite.ts` pools by session id. The
+same run confirmed network egress denied, a 2 s timeout enforced against
+`sleep 30`, and learner source crafted to break out of the injection shell
+contained.
 
 **4. Agent-authored widgets are untrusted, and one of them will hang.** The
 first widget written during the spike incremented reactive state inside a

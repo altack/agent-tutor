@@ -31,10 +31,13 @@ const VERSION = "1.0.0";
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
 
+// Sibling checkout by default — the layout the README assumes. Override with
+// SEED_SOURCE_ROOT or a positional argument when it lives elsewhere, which it
+// does whenever the repo is cloned onto a different filesystem than the sources.
 const SOURCE_ROOT = path.resolve(
   args.find((a) => !a.startsWith("--")) ??
     process.env.SEED_SOURCE_ROOT ??
-    "C:/Git/learn-signal-store",
+    "../learn-signal-store",
 );
 
 interface LessonSpec {

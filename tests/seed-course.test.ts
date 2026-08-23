@@ -10,8 +10,7 @@ import { buildCourseDefinition } from "@/scripts/seed-course";
  * publish, still load, and only fail when a learner reached it.
  */
 
-const SOURCE_ROOT =
-  process.env.SEED_SOURCE_ROOT ?? "C:/Git/learn-signal-store";
+const SOURCE_ROOT = process.env.SEED_SOURCE_ROOT ?? "../learn-signal-store";
 const haveSources = existsSync(path.join(SOURCE_ROOT, "GUIDE.md"));
 
 describe.skipIf(!haveSources)("seed course assembly", () => {

@@ -1,10 +1,12 @@
+# pnpm 11 gates dependency install scripts behind an explicit allowlist.
+# Anything not listed is treated as unreviewed: pnpm writes a placeholder into
+# this file and `pnpm install` exits non-zero, which then fails every
+# `pnpm <script>` through the pre-run dependency check.
+#
+# esbuild is the only dependency in this tree that needs its install script — it
+# backs tsx and drizzle-kit, and without the platform binary both fail to
+# resolve one at runtime.
+#
+# Replaces `onlyBuiltDependencies`, which pnpm 11 no longer reads.
 allowBuilds:
-  esbuild: set this to true or false
-# pnpm 11 reads the build allowlist from here, not from package.json.
-# esbuild backs tsx and drizzle-kit; without its install script they fail to
-# resolve a binary at runtime.
-onlyBuiltDependencies:
-  - esbuild
-  - sharp
-  - unrs-resolver
-  - "@boxlite-ai/boxlite"
+  esbuild: true

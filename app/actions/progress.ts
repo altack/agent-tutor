@@ -1,0 +1,61 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireUser } from "@/lib/auth";
+import { applyProgress, getOrCreateProgress } from "@/lib/progress";
+import { track } from "@/lib/analytics";
+
+/**
+ * Server Actions are public endpoints with attacker-controlled arguments.
+ * Three rules, applied without exception (§13.3):
+ *
+ *  1. Re-derive the user server-side. Never accept a `learnerId` argument.
+ *  2. Make ownership a query predicate, not a fetch followed by an `if`.
+ *  3. Validate every argument with Zod before anything touches the database.
+ *
+ * These wrap the same `lib/progress` functions the tutor's `updateProgress`
+ * tool calls — one implementation, two entry points. The tool path must not go
+ * through the action itself, which has no request context.
+ */
+
+const MarkComplete = z.object({
+  courseId: z.uuid(),
+  lessonId: z.int().min(1).max(10_000),
+});
+
+export async function markLessonComplete(input: unknown): Promise<void> {
+  const learner = await requireUser();
+  const { courseId, lessonId } = MarkComplete.parse(input);
+
+  await applyProgress(learner.id, courseId, {
+    completeLesson: lessonId,
+    currentLesson: lessonId + 1,
+  });
+
+  await track({
+    courseId,
+    learnerId: learner.id,
+    eventType: "lesson_completed",
+    payload: { lessonId },
+  });
+
+  revalidatePath(`/learn/${courseId}`);
+}
+
+const SetExample = z.object({
+  courseId: z.uuid(),
+  runningExample: z.string().min(1).max(255),
+});
+
+export async function setRunningExample(input: unknown): Promise<void> {
+  const learner = await requireUser();
+  const { courseId, runningExample } = SetExample.parse(input);
+  await applyProgress(learner.id, courseId, { runningExample });
+  revalidatePath(`/learn/${courseId}`);
+}
+
+export async function readProgress(courseId: string) {
+  const learner = await requireUser();
+  return getOrCreateProgress(learner.id, z.uuid().parse(courseId));
+}

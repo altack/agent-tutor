@@ -1,0 +1,10 @@
+allowBuilds:
+  esbuild: set this to true or false
+# pnpm 11 reads the build allowlist from here, not from package.json.
+# esbuild backs tsx and drizzle-kit; without its install script they fail to
+# resolve a binary at runtime.
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - unrs-resolver
+  - "@boxlite-ai/boxlite"

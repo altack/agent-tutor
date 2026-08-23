@@ -1,0 +1,55 @@
+{
+  "name": "agent-tutor",
+  "private": true,
+  "version": "0.0.0",
+  "description": "AgentTutor — AI-native learning platform. Phase 0 foundation.",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "builder": "tsx builder/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "seed:course": "tsx scripts/seed-course.ts",
+    "seed:db": "tsx scripts/seed-db.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:builder": "esbuild builder/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/builder.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.120.0",
+    "@arrow-js/core": "^1.0.6",
+    "@arrow-js/sandbox": "^1.0.6",
+    "dompurify": "^3.2.7",
+    "drizzle-orm": "^0.45.0",
+    "marked": "^15.0.12",
+    "next": "^16.3.1",
+    "postgres": "^3.4.7",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "zod": "^4.1.12"
+  },
+  "optionalDependencies": {
+    "@boxlite-ai/boxlite": "^0.9.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "drizzle-kit": "^0.31.6",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.12",
+    "typescript": "^7.0.2",
+    "vitest": "^3.2.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp",
+      "unrs-resolver",
+      "@boxlite-ai/boxlite"
+    ]
+  }
+}

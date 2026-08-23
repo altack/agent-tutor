@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Bind-mounted volumes — never in git (§16.2)
+data/pgdata/*
+data/snapshots/*
+data/uploads/*
+
+.env
+.env.local
+.DS_Store
+!data/*/.gitkeep

@@ -60,9 +60,19 @@ export function Workspace({
   const [dragging, setDragging] = useState<null | "rail" | "chat">(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setW(load()), []);
+  // Server and client must first render the same thing, so the stored widths
+  // are adopted in an effect rather than in the initial state.
+  const hydrated = useRef(false);
+  useEffect(() => {
+    setW(load());
+    hydrated.current = true;
+  }, []);
 
   useEffect(() => {
+    // Until the stored widths have been adopted, `w` is still the defaults —
+    // and writing those back would erase the learner's saved layout on every
+    // single page load, silently, before they could notice.
+    if (!hydrated.current) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(w));
     } catch {

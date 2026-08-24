@@ -10,6 +10,31 @@ import { SessionShell } from "@/components/session-shell";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * There is deliberately NO `loading.tsx` beside this file, and adding one back
+ * breaks the page.
+ *
+ * On Next 16.3.2 with Turbopack, a `loading.tsx` on this route leaves the
+ * streamed page content unhydrated on a HARD load. The server HTML arrives
+ * complete — rail, lesson titles, the lot — React hydrates `<html>` and
+ * `<body>`, and then nothing inside `<SessionShell>` ever hydrates. No console
+ * error, no dev overlay, no failed chunk. The reading pane sits on its skeleton
+ * forever because the effect that fetches the lesson never runs, and every
+ * control on the page is inert. Client-side navigation into the route works
+ * fine, which is what makes it read as a data problem rather than a rendering
+ * one.
+ *
+ * Reproduced with a three-line `loading.tsx` returning `<p>Loading...</p>`, so
+ * it is the convention on this route and not the fallback markup. Reproduced
+ * under `next build` + `next start` as well as `next dev`, with the CSP header
+ * removed, and on a checkout with none of the exercise work applied.
+ *
+ * What is lost is the instant loading state on navigation. The player still
+ * draws its own skeleton for the lesson body while `fetchLesson` runs, so the
+ * real loss is a fallback during a ~150ms server render — a good trade against
+ * a session page that never becomes interactive.
+ */
+
 export const metadata: Metadata = { title: "Session" };
 
 /**

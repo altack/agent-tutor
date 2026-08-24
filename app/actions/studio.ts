@@ -10,6 +10,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { buildJobs, courses, courseSources, users } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
+import { IngestError, ingestFile, ingestUrl } from "@/lib/course/ingest";
 
 /**
  * Creator-side mutations.
@@ -110,24 +111,112 @@ export async function addSource(
 
   const course = await ownedCourse(parsed.data.courseId, user.id);
 
-  // One directory per course, filename generated — never derived from the
-  // creator's title, which is attacker-controlled text.
-  const rel = path.join(course.id, `${randomUUID()}.md`);
-  const abs = path.join(UPLOAD_ROOT, rel);
-  await fs.mkdir(path.dirname(abs), { recursive: true });
-  await fs.writeFile(abs, parsed.data.text, "utf8");
-
-  await db.insert(courseSources).values({
-    courseId: course.id,
-    type: "markdown",
-    uri: rel.split(path.sep).join("/"),
+  await storeSource(course, {
     title: parsed.data.title,
-    contentHash: createHash("sha256").update(parsed.data.text).digest("hex"),
-    lastFetchedAt: new Date(),
+    text: parsed.data.text,
+    type: "text",
   });
 
   revalidatePath(`/studio/${course.id}/build`);
   return { error: null, ok: `Added “${parsed.data.title}”.` };
+}
+
+/** Shared tail of every ingestion path: write the text, register the row. */
+async function storeSource(
+  course: { id: string },
+  input: { title: string; text: string; type: string; uri?: string },
+): Promise<void> {
+  // One directory per course, filename generated — never derived from a title
+  // or a remote URL, both of which are attacker-controlled text.
+  const rel = path.join(course.id, `${randomUUID()}.md`);
+  const abs = path.join(UPLOAD_ROOT, rel);
+  await fs.mkdir(path.dirname(abs), { recursive: true });
+  await fs.writeFile(abs, input.text, "utf8");
+
+  await db.insert(courseSources).values({
+    courseId: course.id,
+    type: input.type,
+    // `uri` is the builder's read path, so it must be the local file. The
+    // origin is kept in the title, where it cannot be mistaken for a path.
+    uri: rel.split(path.sep).join("/"),
+    title: input.title.slice(0, 200),
+    contentHash: createHash("sha256").update(input.text).digest("hex"),
+    lastFetchedAt: new Date(),
+  });
+}
+
+const FetchSource = z.object({
+  courseId: z.uuid(),
+  url: z.string().min(4).max(2_000),
+});
+
+export async function addSourceFromUrl(
+  _prev: StudioState,
+  form: FormData,
+): Promise<StudioState> {
+  const user = await requireUser();
+  const parsed = FetchSource.safeParse({
+    courseId: form.get("courseId"),
+    url: form.get("url"),
+  });
+  if (!parsed.success) return { error: "Enter a URL to fetch." };
+
+  const course = await ownedCourse(parsed.data.courseId, user.id);
+
+  try {
+    const fetched = await ingestUrl(parsed.data.url);
+    await storeSource(course, {
+      title: `${fetched.title} (${new URL(fetched.finalUrl).hostname})`,
+      text: fetched.text,
+      type: "url",
+    });
+    revalidatePath(`/studio/${course.id}/build`);
+    return {
+      error: null,
+      ok: `Fetched “${fetched.title}” — ${Math.round(fetched.text.length / 1024)} KB of text.`,
+    };
+  } catch (err) {
+    // IngestError messages are written to be shown to the creator; anything
+    // else is not, so it does not get surfaced verbatim.
+    if (err instanceof IngestError) return { error: err.message };
+    console.error("[ingest] unexpected failure", err);
+    return { error: "Could not fetch that URL." };
+  }
+}
+
+export async function addSourceFromFile(
+  _prev: StudioState,
+  form: FormData,
+): Promise<StudioState> {
+  const user = await requireUser();
+  const courseId = z.uuid().parse(form.get("courseId"));
+  const course = await ownedCourse(courseId, user.id);
+
+  const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length === 0) return { error: "Choose at least one file." };
+
+  const added: string[] = [];
+  const failed: string[] = [];
+  for (const file of files) {
+    try {
+      const ingested = await ingestFile(file);
+      await storeSource(course, {
+        title: ingested.title,
+        text: ingested.text,
+        type: "markdown",
+      });
+      added.push(ingested.title);
+    } catch (err) {
+      failed.push(`${file.name}: ${err instanceof IngestError ? err.message : "failed"}`);
+    }
+  }
+
+  revalidatePath(`/studio/${courseId}/build`);
+  if (added.length === 0) return { error: failed.join("; ") };
+  return {
+    error: failed.length ? failed.join("; ") : null,
+    ok: `Added ${added.length} file${added.length === 1 ? "" : "s"}.`,
+  };
 }
 
 export async function removeSource(courseId: string, sourceId: string): Promise<void> {

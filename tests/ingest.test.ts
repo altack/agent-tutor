@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import {
+  IngestError,
+  htmlToText,
+  ingestUrl,
+  isBlockedAddress,
+  isSupportedUpload,
+} from "@/lib/course/ingest";
+
+/**
+ * The address guard is the security boundary on the ingestion path: a creator
+ * supplies a URL and the server fetches it. Get this wrong on a cloud host and
+ * the instance metadata endpoint hands out credentials to anyone who can type
+ * a URL into a form.
+ *
+ * These run offline — no fetch is issued for any address that is refused.
+ */
+describe("SSRF address guard", () => {
+  it("blocks loopback", () => {
+    for (const ip of ["127.0.0.1", "127.1.2.3", "::1"]) {
+      expect(isBlockedAddress(ip), ip).toBe(true);
+    }
+  });
+
+  it("blocks the cloud metadata endpoint", () => {
+    // The one that matters most: 169.254.169.254 on AWS, GCP and Azure.
+    expect(isBlockedAddress("169.254.169.254")).toBe(true);
+    expect(isBlockedAddress("169.254.0.1")).toBe(true);
+  });
+
+  it("blocks RFC1918 space", () => {
+    for (const ip of [
+      "10.0.0.1", "10.255.255.255",
+      "172.16.0.1", "172.31.255.255",
+      "192.168.0.1", "192.168.255.255",
+    ]) {
+      expect(isBlockedAddress(ip), ip).toBe(true);
+    }
+  });
+
+  it("does not over-block the public neighbours of private ranges", () => {
+    for (const ip of ["172.15.0.1", "172.32.0.1", "11.0.0.1", "192.167.0.1"]) {
+      expect(isBlockedAddress(ip), ip).toBe(false);
+    }
+  });
+
+  it("blocks carrier-grade NAT, this-network and benchmarking ranges", () => {
+    for (const ip of ["100.64.0.1", "100.127.255.255", "0.0.0.0", "198.18.0.1"]) {
+      expect(isBlockedAddress(ip), ip).toBe(true);
+    }
+    expect(isBlockedAddress("100.128.0.1")).toBe(false);
+  });
+
+  it("blocks IPv4 smuggled through IPv6 notation", () => {
+    // ::ffff:169.254.169.254 reaches metadata just as well as the v4 form.
+    expect(isBlockedAddress("::ffff:169.254.169.254")).toBe(true);
+    expect(isBlockedAddress("::ffff:127.0.0.1")).toBe(true);
+    expect(isBlockedAddress("::127.0.0.1")).toBe(true);
+  });
+
+  it("blocks IPv6 unique-local and link-local", () => {
+    for (const ip of ["fc00::1", "fd12:3456::1", "fe80::1", "fe80::1%eth0"]) {
+      expect(isBlockedAddress(ip), ip).toBe(true);
+    }
+  });
+
+  it("allows ordinary public addresses", () => {
+    for (const ip of ["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:4700::1111"]) {
+      expect(isBlockedAddress(ip), ip).toBe(false);
+    }
+  });
+
+  it("blocks anything it cannot parse", () => {
+    // Unknown shape is not provably safe, so it is refused.
+    for (const s of ["", "not-an-ip", "999.1.1.1", "1.2.3", "0x7f.1"]) {
+      expect(isBlockedAddress(s), s).toBe(true);
+    }
+  });
+});
+
+describe("URL validation", () => {
+  it("refuses non-http schemes without issuing a request", async () => {
+    for (const u of [
+      "file:///etc/passwd",
+      "gopher://example.com/",
+      "data:text/plain,hello",
+      "ftp://example.com/x",
+    ]) {
+      await expect(ingestUrl(u), u).rejects.toThrow(IngestError);
+    }
+  });
+
+  it("refuses a literal private address", async () => {
+    await expect(ingestUrl("http://127.0.0.1:5433/")).rejects.toThrow(
+      /private address/,
+    );
+    await expect(ingestUrl("http://169.254.169.254/latest/meta-data/")).rejects.toThrow(
+      /private address/,
+    );
+  });
+
+  it("refuses malformed input", async () => {
+    await expect(ingestUrl("not a url")).rejects.toThrow(/valid URL/);
+  });
+});
+
+describe("HTML extraction", () => {
+  it("drops scripts, styles and chrome along with their contents", () => {
+    const out = htmlToText(`
+      <html><head><style>.a{color:red}</style><script>alert('x')</script></head>
+      <body><nav>Home About</nav><p>The real content lives here.</p>
+      <footer>© 2026</footer></body></html>`);
+    expect(out).toContain("The real content lives here.");
+    expect(out).not.toContain("alert");
+    expect(out).not.toContain("color:red");
+    expect(out).not.toContain("Home About");
+  });
+
+  it("keeps headings, lists and code as markdown", () => {
+    const out = htmlToText(
+      "<h2>Setup</h2><ul><li>First</li><li>Second</li></ul><pre>npm install</pre>",
+    );
+    expect(out).toContain("## Setup");
+    expect(out).toContain("- First");
+    expect(out).toContain("```\nnpm install\n```");
+  });
+
+  it("decodes entities, including numeric ones", () => {
+    expect(htmlToText("<p>a &amp; b &lt; c &#65; &#x42;</p>")).toBe("a & b < c A B");
+  });
+
+  it("prefers the main region when the page marks one", () => {
+    const noise = "sidebar junk ".repeat(60);
+    const body = "This is the actual article body. ".repeat(30);
+    const out = htmlToText(`<div>${noise}</div><main><p>${body}</p></main>`);
+    expect(out).toContain("This is the actual article body.");
+    expect(out).not.toContain("sidebar junk");
+  });
+
+  it("collapses runaway whitespace", () => {
+    expect(htmlToText("<p>a</p>\n\n\n\n<p>b</p>")).toBe("a\n\nb");
+  });
+});
+
+describe("upload types", () => {
+  it("accepts text and source files", () => {
+    for (const f of ["notes.md", "spec.txt", "store.ts", "schema.sql", "a.YAML"]) {
+      expect(isSupportedUpload(f), f).toBe(true);
+    }
+  });
+
+  it("rejects binaries and anything unrecognised", () => {
+    for (const f of ["slides.pdf", "logo.png", "archive.zip", "noextension"]) {
+      expect(isSupportedUpload(f), f).toBe(false);
+    }
+  });
+});

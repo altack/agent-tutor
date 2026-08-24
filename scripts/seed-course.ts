@@ -717,7 +717,13 @@ export async function buildCourseDefinition() {
         title: spec.title,
         estimatedMinutes: spec.minutes,
         objectives: spec.objectives,
-        content: `# Lesson ${spec.id} — ${spec.title}\n\n${content}`,
+        // NO title heading. `lib/course/builder.ts` tells the model "do not
+        // include the lesson title as a heading — the UI renders that already",
+        // and this file is meant to be the worked example of what the builder
+        // should produce. Prepending one put the title on screen twice, at two
+        // sizes, with the objectives block wedged between them, on all 35
+        // lessons.
+        content,
         exercise: EXERCISES[spec.id],
         widgets:
           spec.id === 1

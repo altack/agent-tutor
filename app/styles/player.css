@@ -495,7 +495,11 @@
   font-weight: 600;
   letter-spacing: -0.012em;
 }
-.island-body { padding: var(--s5); }
+/* Agent-authored widgets size themselves, and some of them will be wider than
+   this column. Scroll rather than clip: a widget with its third panel cut off
+   at the border looks broken, and the learner has no way to tell that from one
+   that is. */
+.island-body { padding: var(--s5); overflow-x: auto; }
 .island-foot {
   padding: var(--s2) var(--s4) var(--s3);
   font-size: var(--fs-micro);

@@ -41,13 +41,19 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
   {
     name: "emitWidget",
     description:
-      "Render an interactive Arrow.js widget into the lesson pane. Use when a " +
-      "concept is better shown than described — a live signal graph, a state " +
-      "diff viewer, a toggle the learner can flip.\n\n" +
-      "IMPORTANT: the source runs in a QuickJS VM against a REDUCED " +
+      "Write an interactive widget and render it into the lesson pane — your " +
+      "source, authored now, for this learner. This is the platform's main " +
+      "teaching surface for anything with MOVING PARTS: a value that updates, " +
+      "a derived value that only recomputes sometimes, a diff between two " +
+      "states, an order of operations, a toggle that changes behaviour. " +
+      "Prefer building one over describing such a thing in prose.\n\n" +
+      "Prose and a code block are right for syntax, a definition, or a " +
+      "one-shot example. They cannot show behaviour over time. When the point " +
+      "of a concept is what HAPPENS, build it and let the learner drive it.\n\n" +
+      "RUNTIME SURFACE. The source runs in a QuickJS VM against a REDUCED " +
       "reimplementation of Arrow, not the published @arrow-js/core package. " +
-      "Idiomatic Arrow that the standalone library documents will fail here. " +
-      "The available surface is exactly:\n" +
+      "Idiomatic Arrow that the standalone library documents will fail here, " +
+      "so write against this list and nothing else. It provides exactly:\n" +
       "- Import ONLY these from '@arrow-js/core': html, reactive, watch, " +
       "component, svg, pick, nextTick, onCleanup.\n" +
       "- There is NO computed(). Derive with a plain function and call it from " +

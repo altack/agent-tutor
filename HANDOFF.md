@@ -121,11 +121,20 @@ Two things fell out of it that are worth knowing before touching the grader:
 2. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.
-3. **More than one widget per course.** Publish-time widgets now render — the
-   seed course's single widget is on screen for the first time — but one widget
-   across 35 lessons is the real problem, and it is a content problem, not a
-   plumbing one. The builder never emits any; `lib/course/builder.ts` does not
-   ask the writing model for widgets at all.
+3. **Keep pushing the tutor to build UI, and do NOT teach the builder to ship
+   it.** Widgets are the agent's medium, not the course's: they are supposed to
+   be written for one learner about the thing they are stuck on, not frozen
+   into a snapshot for everyone. The tutor had emitted zero in the whole
+   database until the tool description was rebalanced; the next question is
+   whether it now does so often enough and well enough, which needs real
+   sessions rather than one turn.
+
+   The publish-time path still works and the seed course's specimen renders,
+   but it is a fixture demonstrating the runtime's shape — not a content
+   strategy. Adding widget authoring to `lib/course/builder.ts` would be the
+   wrong direction and would also freeze model-authored executable code into an
+   immutable snapshot reviewed once at publish, where the runtime path is
+   contained per session.
 
 Full list of known gaps is at the end of `README.md`.
 

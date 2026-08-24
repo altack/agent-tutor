@@ -172,13 +172,28 @@ is not reading.
 
 Three things are worth knowing before changing any of it:
 
-**Two kinds of widget reach the pane, and they are not the same thing.** A
-course ships widgets in its snapshot; the tutor writes them mid-session. Both
-mount through `ArrowIsland` and both pull the same context slice through
-`lib/course/widget-context.ts`, so a widget cannot see one set of values when
-the course ships it and another when the tutor emits it. What differs is
-framing: a published widget is part of the lesson and says so, a tutor's is
-labelled as built for this learner just now.
+**Widgets are the agent's medium, not the course's.** The thesis at the top of
+this file is the whole point: the tutor writes UI for the learner in front of
+it, about the thing they are stuck on, and `emitWidget` is how. Ask it to show
+you how `linkedSignal` survives a source change and it builds a three-way
+comparison you can drive — that is a lesson no snapshot could have shipped,
+because it did not exist until you asked.
+
+A course *can* also carry widgets in its snapshot, and the seed course carries
+one. That is a specimen: it documents what a valid widget looks like against
+this runtime. It is not a content strategy, and the builder deliberately does
+not author any — a widget identical for every learner is a diagram, and
+markdown already does diagrams more cheaply and without a VM. Both kinds mount
+through `ArrowIsland` and pull the same context slice via
+`lib/course/widget-context.ts`, so the same widget cannot see different values
+depending on how it reached the page.
+
+Getting the tutor to actually use it took rebalancing what it reads. The tool
+description led with three lines of invitation and twenty-four of "idiomatic
+Arrow will fail here", and rule 2 told it to lead with a code example — which a
+markdown block satisfies. Across every session in the database it had emitted
+zero widgets. The constraints are all real and all still there; they just no
+longer arrive before the reason to reach for the tool at all.
 
 **There is no `loading.tsx` on `/learn`, and adding one breaks the page.** On
 Next 16.3.2 with Turbopack its streamed Suspense boundary leaves the resolved

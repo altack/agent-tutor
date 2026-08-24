@@ -17,11 +17,9 @@ of it; a learner can browse, enrol, read, navigate, and be tutored.
 
 ```bash
 cp .env.example .env          # set ANTHROPIC_API_KEY
-docker compose up -d postgres
 pnpm install
 pnpm db:push                  # sync the database to lib/db/schema.ts
-pnpm seed:course              # builds the NgRx SignalStore snapshot from ../learn-signal-store
-pnpm seed:db                  # demo learner, enrolled
+pnpm seed:db                  # a demo learner, enrolled in whatever is published
 pnpm dev
 ```
 
@@ -29,7 +27,21 @@ pnpm dev
 difference. `db:generate` plus `db:migrate` are still there for when a change
 needs to be reviewed as a file, but nothing requires them.
 
-Sign in at `/login` with the credentials `seed:db` prints.
+Sign up at `/login?mode=signup`. Creating a course makes you a creator; no
+separate application step.
+
+Postgres runs as a **user-owned cluster on port 5433**, not the distribution's
+own cluster on 5432. Everything defaults to 5433; if a connection fails with an
+authentication error rather than a refusal, it is almost certainly pointing at
+the wrong one. Under systemd it is a user service, so it comes up on its own:
+
+```bash
+systemctl --user status agent-tutor-postgres
+```
+
+`compose.yaml` still runs its own `postgres:17` for the container deployment,
+which is a separate thing on its own network and is not what local development
+talks to.
 
 Without Docker, point `DATABASE_URL` at any Postgres 17. Without `/dev/kvm`,
 leave `SANDBOX_ENABLED=false`: everything works except code execution, which
@@ -51,7 +63,6 @@ pnpm builder:work             # drains build_jobs, in its own process
 ```bash
 pnpm test                     # 75 unit tests, no database or network needed
 pnpm typecheck
-pnpm seed:course --dry-run    # assemble the course without touching Postgres
 ```
 
 ## Creating a course
@@ -107,7 +118,9 @@ lib/
   db/                   Drizzle schema + migrations
   auth/  progress/  analytics/  notifications/  client/
 builder/index.ts        separate process — the ONLY snapshot writer
-scripts/seed-course.ts  the hand-built seed course
+scripts/seed-course.ts  the hand-built NgRx course. Not part of setup: it
+                        needs ../learn-signal-store, which is not in this repo.
+                        Run it directly with tsx when those sources are present.
 ```
 
 ## The interface

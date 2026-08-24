@@ -21,8 +21,21 @@ starts the builder worker. Then:
 - Postgres — **port 5433**, user-owned cluster at `~/pgdata` (not the apt one on 5432)
 - builder worker — `pnpm builder:work`, without it Studio builds queue forever
 
-Neither Postgres nor the dev server survives a WSL restart. `up.sh` is
-idempotent; re-run it.
+**Postgres now starts itself.** It runs as a systemd *user* service,
+`~/.config/systemd/user/agent-tutor-postgres.service`, which brings the 5433
+cluster up with the WSL session. Nothing to type after a restart:
+
+```bash
+systemctl --user status agent-tutor-postgres     # check
+systemctl --user restart agent-tutor-postgres    # if it ever needs a kick
+```
+
+A user service rather than a system one because enabling it needed no sudo. It
+starts with the first WSL session rather than at boot; `sudo loginctl
+enable-linger $USER` would make it start with the distro itself.
+
+The dev server and the builder still do not survive a restart. Start them with
+`pnpm dev` and `pnpm builder:work`.
 
 Other helper scripts in `~/.agent-tutor-scripts/`: `restart-builder.sh`,
 `http-checks.sh`, `post-restart.sh`.

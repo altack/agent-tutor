@@ -14,7 +14,7 @@ export default defineConfig({
   dbCredentials: {
     url:
       process.env.DATABASE_URL ??
-      "postgres://agenttutor:agenttutor@localhost:5432/agenttutor",
+      "postgres://agenttutor:agenttutor@127.0.0.1:5433/agenttutor",
   },
   strict: true,
   verbose: true,

@@ -9,8 +9,12 @@
  * matches what a person did by hand.
  *
  * Usage:
- *   pnpm seed:course [path-to-learn-signal-store]
- *   pnpm seed:course --dry-run    assemble and report, touching no database
+ * Not wired to a pnpm script: it needs `learn-signal-store`, which is not part
+ * of this repo, so it is not something a fresh checkout can run. Invoke it
+ * directly when those sources are on disk:
+ *
+ *   tsx --env-file-if-exists=.env scripts/seed-course.ts [path-to-learn-signal-store]
+ *   tsx --env-file-if-exists=.env scripts/seed-course.ts --dry-run
  */
 process.env.AGENT_TUTOR_ROLE = "builder";
 

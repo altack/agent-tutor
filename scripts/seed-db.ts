@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   });
 
   if (published.length === 0) {
-    console.log("no published courses — run `pnpm seed:course` first");
+    console.log("no published courses yet — build one in Studio, then re-run this");
     return;
   }
 

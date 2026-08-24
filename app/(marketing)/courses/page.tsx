@@ -61,10 +61,15 @@ export default async function CoursesPage({
           borderBottom: "1px solid var(--line)",
         }}
       >
+        {/* On an instance with nothing published there is nothing to have
+            matched, so the count stays quiet and the empty state below does
+            the talking. */}
         <p className="small dim" aria-live="polite">
-          {results.length === 0
-            ? "No matches"
-            : `${plural(results.length, "course")}${filtered ? " matching" : ""}`}
+          {results.length > 0
+            ? `${plural(results.length, "course")}${filtered ? " matching" : ""}`
+            : filtered
+              ? "No matches"
+              : ""}
         </p>
         <span className="spacer" />
         {user && (

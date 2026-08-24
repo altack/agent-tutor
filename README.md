@@ -91,6 +91,41 @@ Nothing is invented — the prompts state that sources are data to summarise, an
 a lesson whose mapped sources do not cover an objective is told to leave the gap
 rather than fill it from the model's own knowledge.
 
+## Doing an exercise
+
+A lesson with an exercise gets an editor in the reading pane. Run sends the code
+and gets back a per-test table under it, while the tutor talks about the failures
+in the dock.
+
+**Submissions go through the tutor, not around it.** Run posts an
+`exercise_submit` turn; the tutor calls `evaluateExercise`; the grader's verdict
+comes back on the same stream as an `exercise_result` event, which the pane
+draws and the tutor reads. A private grading endpoint would have been less code
+and is the wrong shape: the tutor would be able to say a submission passed while
+the panel said otherwise, or — worse — never hear about the attempt at all and
+carry on teaching past a learner who is stuck. The layer-1 prompt says a
+submission must be graded by running it, because a model asked to look at code
+will happily give an opinion instead.
+
+**Monaco is bundled, not loaded.** `/learn` ships `script-src 'self'` and
+`connect-src 'self'`, and the usual integration fetches the AMD loader from a
+CDN, which that header refuses. `lib/client/monaco.ts` imports the pieces it
+wants from the npm package and hands Monaco a same-origin worker. It imports
+`editor.api` plus eleven named contributions rather than the package root,
+because the root pulls in 84 language definitions and four language services
+whose workers we do not ship.
+
+**No TypeScript language service, on purpose.** Exercise code imports packages
+that do not exist in the browser. A language service would underline every one
+of those imports in red and be wrong about it, which is worse than no
+diagnostics — the learner cannot tell our noise from their bug. Syntax colour
+comes from the Monarch tokenizer; correctness comes from the sandbox, which has
+the real dependencies.
+
+Every attempt is written to `exercise_submissions`, failures included: the table
+is the only record of how a learner got to a passing answer, and `durationMs` on
+each row is one more sample of the harness question above.
+
 ## Layout
 
 ```
@@ -106,6 +141,8 @@ app/
   styles/               chrome, learner, player, studio layers
 components/
   arrow-island.tsx      the React / Arrow bridge
+  code-editor.tsx       Monaco, self-hosted (see lib/client/monaco.ts)
+  exercise-panel.tsx    write, run, read the per-test results
   session-shell.tsx     the one client island: rail + reader + tutor dock
   chrome/  learner/  studio/  ui/
 lib/
@@ -116,8 +153,11 @@ lib/
   studio/               pre-publish review checks, revision queue
   discovery/            marketplace search and browse queries
   db/                   Drizzle schema + migrations
+  exercises/            submission reads and writes
   auth/  progress/  analytics/  notifications/  client/
 builder/index.ts        separate process — the ONLY snapshot writer
+scripts/measure-harness.ts
+                        how much of a graded submission is the harness
 scripts/seed-course.ts  the hand-built NgRx course. Not part of setup: it
                         needs ../learn-signal-store, which is not in this repo.
                         Run it directly with tsx when those sources are present.
@@ -190,6 +230,42 @@ same run confirmed network egress denied, a 2 s timeout enforced against
 `sleep 30`, and learner source crafted to break out of the injection shell
 contained.
 
+**And the sandbox is not the budget — the harness is.** This was §19's last open
+risk, and `scripts/measure-harness.ts` now answers it by running through the
+real `GraderSandbox` port rather than reasoning about it. One warm box,
+`node:22-alpine`, 512 MiB, 1 cpu, seven runs each, median:
+
+| what runs | time | share of a warm submission |
+|---|---:|---:|
+| cold boot + trivial exec | 593 ms | once per session |
+| exec floor (`true`) | 15 ms | — |
+| a Node process that does nothing | 40 ms | — |
+| `node --test`, 4 tests, JS | **154 ms** | **90%** |
+| `node --test`, 4 tests, TS (type-stripped) | 213 ms | 93% |
+| `vitest run`, the same 4 tests | **767 ms** | **98%** |
+
+So the spike's guess was the right shape and the wrong magnitude: Vitest is
+767 ms, not 1-5 s, but it is still **5× the built-in runner** and it is still
+almost the entire wait. Tuning the sandbox buys nothing. Choosing the runner
+buys everything — `node --test` over Vitest is 600 ms off every Run the learner
+presses, and type-stripping costs 60 ms more on top.
+
+Two things fell out of the same run:
+
+- The per-test protocol works. A harness printing `AGENTTUTOR_RESULT:` came back
+  through the port as three parsed tests in 65 ms, so `classify()`'s marker path
+  is exercised, not assumed.
+- **`npx` on a network-denied box hangs rather than fails.** `runCode` shells out
+  to `npx tsx`, and against an image without `tsx` baked in it does not error —
+  it sits there for the full 20 s timeout and returns as if the learner's code
+  were slow. One binary missing from the pinned image turns every demonstration
+  the tutor tries to run into a 20-second stall with a misleading cause.
+
+Vitest had to be measured in a lab box with egress to the registry, because
+nothing on this machine has it baked into an image. That install is a build
+cost, not a per-submission one; the run numbers above are from the same warm box
+either way.
+
 **4. Agent-authored widgets are untrusted, and one of them will break.** The
 first widget written during the spike hung the VM outright. The first one
 written against *this* code threw at mount — the model used `.key()` on a
@@ -227,7 +303,7 @@ than assumed.
 | §12.1 no `session_messages`; `courseSnapshots.s3Key` | `session_messages` added; `snapshot_path` replaces `s3Key` | §9.1 rebuilds history from a table §12.1 never defined. §11.3 moved snapshots to the filesystem. |
 | Appendix A `(creator)/courses/` | `(creator)/studio/` | Route groups add no path segment, so it collided with `(marketing)/courses/` and the build failed. |
 | §19 Arrow "ecosystem is small" (Medium) | lower | Arrow reached 1.0 in June 2026 and was explicitly recast as a UI framework for agent-authored code. |
-| §19 CubeSandbox "very young" (High) | replaced; the open risk moved | The remaining unknown is not sandbox choice, it is harness speed: a Vitest run is plausibly 1–5 s against a 7 ms exec, so the harness is the entire latency budget. |
+| §19 CubeSandbox "very young" (High) | replaced; the open risk moved, and is now measured | The unknown was harness speed, not sandbox choice. Measured: the harness is 90-98% of a warm submission. See below. |
 
 ## Not built yet
 
@@ -240,9 +316,17 @@ Known gaps found while verifying, not yet fixed:
 - **Publish-time widgets are never rendered.** `readWidget` exists and the seed
   course ships one in the snapshot, but nothing calls it — only the tutor's
   runtime `emitWidget` path reaches the pane.
-Not in this repo: OAuth; Stripe, pricing and payouts; the Monaco editor and a
-learner-facing exercise submission UI; quizzes; course refresh (re-running a
-build when sources change).
+- **No course on this machine ships a gradeable harness.** The editor submits,
+  the tutor grades, and `classify()` parses per-test results — but only from a
+  harness image that emits the `AGENTTUTOR_RESULT:` line, and the seeded courses
+  pin a stock `node:22-alpine` with no `test:harness` script in it. Submissions
+  come back `crash` with the npm error as output, which is a true answer to a
+  broken setup rather than a fake pass. Per-test rows need an image that bakes
+  the tests, or `Exercise.testCode` wired into the grade input; the field exists
+  and nothing reads it.
+
+Not in this repo: OAuth; Stripe, pricing and payouts; quizzes; course refresh
+(re-running a build when sources change).
 
 - **Lesson content cannot be edited in place.** Snapshots are immutable and only
   the builder writes them, so Studio's curriculum workspace collects changes as

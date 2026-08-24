@@ -38,7 +38,13 @@ The dev server and the builder still do not survive a restart. Start them with
 `pnpm dev` and `pnpm builder:work`.
 
 Other helper scripts in `~/.agent-tutor-scripts/`: `restart-builder.sh`,
-`http-checks.sh`, `post-restart.sh`.
+`http-checks.sh`, `post-restart.sh`, and `sync-src.sh` — an rsync of the Windows
+worktree into the WSL clone for the edit/reload loop, so iterating does not cost
+a commit and a pull each time. Commit on Windows and `git pull` in WSL to make
+it authoritative again.
+
+`up.sh` still runs `pnpm db:migrate`; `db:push` is the documented setup step
+now, and either one leaves the schema correct.
 
 ## Two environment quirks
 
@@ -56,21 +62,62 @@ invocations, so helper scripts must live under `~`.
 ## Where the work stopped
 
 Phase 0 complete, most of Phase 1, and the Phase 4 Course Builder. The last
-thing finished was **source ingestion** — paste, fetch a URL, upload text files —
-with an SSRF guard covered by 19 offline tests.
+thing finished was the **exercise submission UI** — a Monaco editor in the
+lesson pane, wired to `evaluateExercise` through the grader, drawing per-test
+results under the editor while the tutor talks about them in the dock.
 
-Two seeded courses exist locally: the hand-built NgRx SignalStore (35 lessons)
-and an agent-built Postgres RLS course (12 lessons, built from one pasted
-document in 167 s).
+**The database was empty when this picked up.** Settling on the one Postgres on
+5433 left the seeded data behind on the cluster that was dropped, so both
+courses and the demo learner were gone. Re-seeded with:
+
+```bash
+pnpm exec tsx --env-file-if-exists=.env scripts/seed-course.ts   # needs SEED_SOURCE_ROOT
+pnpm seed:db
+```
+
+Only the hand-built NgRx SignalStore (35 lessons) is back. The agent-built
+Postgres RLS course is not — it came from a pasted document that was not kept,
+so rebuilding it means pasting sources into Studio again.
+
+**The sandbox is now on.** `SANDBOX_ENABLED=true` and `BOXLITE_SECCOMP=false`
+are set in the WSL `.env`; grading actually runs. Turn it off and submissions
+fail loudly, which is the designed behaviour, not a regression.
+
+## What the harness measurement found
+
+`scripts/measure-harness.ts`, through the real `GraderSandbox` port. The full
+table is in `README.md`; the short version:
+
+- Warm exec is **7-15 ms**. Cold boot is **593 ms**. Both match the spike.
+- `node --test` over four tests is **154 ms** — the harness is **90%** of a warm
+  submission.
+- `vitest run` over the same four tests is **767 ms** — **5× the built-in
+  runner**, and **98%** of the submission.
+
+So the last §19 risk is closed, and the answer is that runner choice is the only
+lever that matters. Nothing about the sandbox is worth tuning.
+
+Two things fell out of it that are worth knowing before touching the grader:
+
+- **`npx` on a network-denied box hangs, it does not fail.** `runCode` runs
+  `npx tsx main.ts`. Against an image without `tsx` baked in, that sits for the
+  full 20 s timeout and returns looking like slow learner code. Anything the
+  image is missing costs a stall, not an error.
+- **Vitest cannot be measured through the port** — grader boxes have network
+  disabled by design, and nothing here has it in an image. The script builds a
+  separate lab box with egress to the registry for that one number, and needs
+  `diskSizeGb: 8` on it or npm dies `ENOSPC` partway through the install.
 
 ## Next candidates
 
-1. **Exercise submission UI.** The grader is proven end to end — 783 ms cold,
-   32 ms warm, network denied, timeouts enforced, shell injection contained —
-   but no learner can reach it. There is no editor and no submit path. This is
-   the biggest gap between "works" and "usable", and Phase 2 depends on it.
-   It also answers the open question the sandbox addendum ended on: how fast the
-   *harness* runs, which is the entire latency budget against a 32 ms exec.
+1. **A gradeable harness image.** The submission path is complete and per-test
+   parsing is proven, but no course on this machine can produce per-test rows:
+   the seeded snapshots pin a stock `node:22-alpine` with no `test:harness`
+   script, so a submission comes back `crash` with the npm error as its output.
+   Either bake an image that emits `AGENTTUTOR_RESULT:`, or wire
+   `Exercise.testCode` — the field exists in the schema and in the snapshot
+   format, and nothing reads it. Given the measurement above, bake `node --test`
+   and not Vitest.
 2. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.

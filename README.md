@@ -19,11 +19,15 @@ of it; a learner can browse, enrol, read, navigate, and be tutored.
 cp .env.example .env          # set ANTHROPIC_API_KEY
 docker compose up -d postgres
 pnpm install
-pnpm db:migrate
+pnpm db:push                  # sync the database to lib/db/schema.ts
 pnpm seed:course              # builds the NgRx SignalStore snapshot from ../learn-signal-store
 pnpm seed:db                  # demo learner, enrolled
 pnpm dev
 ```
+
+`db:push` diffs the live database against the schema and applies the
+difference. `db:generate` plus `db:migrate` are still there for when a change
+needs to be reviewed as a file, but nothing requires them.
 
 Sign in at `/login` with the credentials `seed:db` prints.
 

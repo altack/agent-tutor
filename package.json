@@ -11,6 +11,7 @@
     "builder": "tsx --env-file-if-exists=.env builder/index.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "seed:course": "tsx --env-file-if-exists=.env scripts/seed-course.ts",
     "seed:db": "tsx --env-file-if-exists=.env scripts/seed-db.ts",

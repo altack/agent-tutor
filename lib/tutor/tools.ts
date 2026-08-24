@@ -18,6 +18,7 @@ import {
   readLesson,
 } from "@/lib/course/snapshot";
 import type { CourseSnapshot } from "@/lib/course/types";
+import { recordSubmission } from "@/lib/exercises";
 import { applyProgress } from "@/lib/progress";
 import { graderSandbox, sandboxEnabled } from "@/lib/sandbox";
 import type { TutorEvent } from "./events";
@@ -330,10 +331,33 @@ const handlers: Record<string, Handler> = {
       timeoutMs: Math.min(exercise.timeout || 30_000, 60_000),
     });
 
+    // The pane draws from this; the tutor reads the tool result below. Both get
+    // the same grader output, so the prose and the panel cannot disagree.
     ctx.emit({
       type: "exercise_result",
+      exerciseId,
+      outcome: result.outcome,
       passed: result.outcome === "passed",
-      output: truncate(result.stdout || result.stderr),
+      tests: result.tests,
+      stdout: truncate(result.stdout),
+      stderr: truncate(result.stderr),
+      durationMs: result.durationMs,
+    });
+
+    // Durable, and deliberately not fatal. A submission that graded is a
+    // submission the learner is owed an answer about — losing the audit row is
+    // worse than silent, but losing the *result* because the audit row failed
+    // would be worse still.
+    await recordSubmission({
+      learnerId: ctx.learnerId,
+      courseId: ctx.courseId,
+      exerciseId,
+      code: learnerCode,
+      passed: result.outcome === "passed",
+      testOutput: truncate(result.stdout || result.stderr, 32_000),
+      durationMs: result.durationMs,
+    }).catch((err) => {
+      console.error("[tutor] failed to record submission", err);
     });
 
     return JSON.stringify({

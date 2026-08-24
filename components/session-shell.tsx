@@ -14,6 +14,7 @@ import {
 import { sendTurn } from "@/lib/client/turn";
 import type { TurnInput, TutorEvent } from "@/lib/tutor/events";
 import type { WidgetEvent } from "@/components/arrow-island";
+import type { ExerciseRun } from "@/components/exercise-panel";
 import { TutorDock, type TutorCommand } from "@/components/tutor-dock";
 import { ProgressRail, type RailPhase } from "@/components/progress-rail";
 import { LessonPane } from "@/components/lesson-pane";
@@ -61,6 +62,14 @@ interface State {
   busy: boolean;
   activeTool: string | null;
   widget: WidgetMount | null;
+  /**
+   * The exercise the learner last ran, and what came back.
+   *
+   * Held here rather than in the pane because it arrives on the turn stream,
+   * which only the shell reads. It survives the pane unmounting when the
+   * learner flips to the tutor tab mid-grade.
+   */
+  exercise: ExerciseRun | null;
   progress: SessionShellProps["initialProgress"];
   /** What the reading pane shows. Follows the tutor unless the learner browses. */
   viewingLesson: number;
@@ -70,7 +79,7 @@ interface State {
 }
 
 type Action =
-  | { type: "send"; text: string }
+  | { type: "send"; text: string; exerciseId?: string }
   | { type: "event"; event: TutorEvent }
   | { type: "view"; lessonId: number; manual: boolean }
   | { type: "done" }
@@ -84,6 +93,11 @@ function reducer(state: State, action: Action): State {
         busy: true,
         error: null,
         streaming: "",
+        // A new run clears the old verdict immediately. Leaving the previous
+        // pass on screen while the next attempt is grading reads as a result.
+        exercise: action.exerciseId
+          ? { exerciseId: action.exerciseId, running: true, result: null }
+          : state.exercise,
         messages: [
           ...state.messages,
           { id: `local-${Date.now()}`, role: "user", content: action.text },
@@ -122,6 +136,28 @@ function reducer(state: State, action: Action): State {
             // Follow the tutor only while the learner has not taken the wheel.
             viewingLesson: state.browsing ? state.viewingLesson : e.currentLesson,
           };
+        case "exercise_result":
+          // Keyed by the grader's own exerciseId, not by what was submitted:
+          // the tutor may grade an exercise the learner did not just press Run
+          // on, and the pane shows the verdict against the right one or not at
+          // all.
+          return {
+            ...state,
+            exercise: {
+              exerciseId: e.exerciseId,
+              running: state.exercise?.exerciseId === e.exerciseId
+                ? state.exercise.running
+                : false,
+              result: {
+                outcome: e.outcome,
+                passed: e.passed,
+                tests: e.tests,
+                stdout: e.stdout,
+                stderr: e.stderr,
+                durationMs: e.durationMs,
+              },
+            },
+          };
         case "message":
           return {
             ...state,
@@ -151,10 +187,26 @@ function reducer(state: State, action: Action): State {
     }
 
     case "done":
-      return { ...state, busy: false, thinking: false, activeTool: null, streaming: "" };
+      return {
+        ...state,
+        busy: false,
+        thinking: false,
+        activeTool: null,
+        streaming: "",
+        // The turn is over whether or not a verdict arrived. A submission that
+        // never reached the grader — the sandbox offline, or a tutor that
+        // answered in prose — must stop the spinner and say so, not hang.
+        exercise: state.exercise ? { ...state.exercise, running: false } : null,
+      };
 
     case "fail":
-      return { ...state, busy: false, thinking: false, error: action.message };
+      return {
+        ...state,
+        busy: false,
+        thinking: false,
+        error: action.message,
+        exercise: state.exercise ? { ...state.exercise, running: false } : null,
+      };
   }
 }
 
@@ -168,6 +220,7 @@ export function SessionShell(props: SessionShellProps) {
     // key 0 is reserved for the rehydrated widget. A live emission uses a
     // timestamp, so the first one after load always differs and remounts.
     widget: props.initialWidget ? { key: 0, ...props.initialWidget } : null,
+    exercise: null,
     progress: props.initialProgress,
     viewingLesson: props.initialProgress.currentLesson,
     browsing: false,
@@ -197,7 +250,11 @@ export function SessionShell(props: SessionShellProps) {
       const controller = new AbortController();
       abortRef.current = controller;
 
-      dispatch({ type: "send", text: echo });
+      dispatch({
+        type: "send",
+        text: echo,
+        exerciseId: input.kind === "exercise_submit" ? input.exerciseId : undefined,
+      });
       try {
         for await (const event of sendTurn(props.sessionId, input, controller.signal)) {
           dispatch({ type: "event", event });
@@ -230,6 +287,23 @@ export function SessionShell(props: SessionShellProps) {
     (cmd: string) => {
       setPane("tutor");
       void run({ kind: "command", command: cmd }, `/${cmd}`);
+    },
+    [run],
+  );
+  /**
+   * Run the learner's code.
+   *
+   * Deliberately does NOT switch to the tutor pane the way `send` does. The
+   * results table renders under the editor the learner is already looking at;
+   * pulling them away from it to watch prose stream would hide the thing they
+   * pressed the button for. The tutor's reply marks itself unread instead.
+   */
+  const submitExercise = useCallback(
+    (exerciseId: string, code: string) => {
+      void run(
+        { kind: "exercise_submit", exerciseId, code },
+        `Submitted my solution to \`${exerciseId}\`.`,
+      );
     },
     [run],
   );
@@ -385,9 +459,11 @@ export function SessionShell(props: SessionShellProps) {
           lessonId={state.viewingLesson}
           completed={state.progress.completedLessons.includes(state.viewingLesson)}
           widget={state.widget}
+          exerciseRun={state.exercise}
           onWidgetEvent={onWidgetEvent}
           onNavigate={(id) => dispatch({ type: "view", lessonId: id, manual: true })}
           onAskTutor={send}
+          onSubmitExercise={submitExercise}
           onNote={saveNote}
         />
       }

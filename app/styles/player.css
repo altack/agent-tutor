@@ -318,6 +318,137 @@
   display: grid;
   gap: var(--s3);
 }
+.exercise-eyebrow {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.exercise-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+.exercise-kbd {
+  justify-self: start;
+  font-family: var(--font-mono);
+  margin-top: calc(var(--s2) * -1);
+}
+.exercise-previous { margin-top: calc(var(--s1) * -1); }
+
+/* Hints, revealed one at a time. Numbered because the order is the point —
+   the first one nudges, the last one nearly tells you. */
+.hints {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding-left: var(--s5);
+  list-style: decimal;
+}
+.hints li::marker { color: var(--ink-3); font-size: var(--fs-micro); }
+
+/* -- Code editor ---------------------------------------------------------
+   Monaco brings its own layout; this only frames it. The host element's
+   HEIGHT is set imperatively by the component, because it grows with the
+   line count. */
+
+.editor {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.editor-host { width: 100%; }
+
+/* The skeleton OVERLAYS the host; it must never collapse it. Monaco measures
+   its viewport from the container at construction, and a container squashed to
+   zero — even for the moment before the editor reports ready — produces an
+   editor that mounts, says it is fine, and draws no lines. */
+.editor-loading {
+  position: absolute;
+  inset: 0;
+  padding: var(--s4);
+  background: var(--surface-2);
+}
+.editor[data-status="ready"] .editor-loading { display: none; }
+
+/* Monaco paints its own focus ring inside the box; the outer border carries it
+   so the editor reads as one control rather than two nested ones. */
+.editor:focus-within { border-color: var(--accent); }
+
+.editor-fallback {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.62;
+}
+
+/* -- Test results --------------------------------------------------------
+   Crimson and evergreen only, and only where they mean pass or fail. */
+
+.results {
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+  overflow: hidden;
+  animation: rise var(--t-base) var(--ease) both;
+}
+.results-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.results[data-outcome="passed"] .results-head { color: var(--accent); }
+.results[data-outcome="passed"] .results-head strong { color: var(--accent); }
+.results:not([data-outcome="passed"]) .results-head { color: var(--danger); }
+.results:not([data-outcome="passed"]) .results-head strong { color: var(--danger); }
+.results-head .spacer { min-width: var(--s3); }
+
+.results-tests {
+  list-style: none;
+  margin: 0;
+  padding: var(--s2) 0;
+}
+.results-tests li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: var(--s1) var(--s2);
+  padding: var(--s2) var(--s4);
+}
+.results-tests li + li { border-top: 1px solid var(--line); }
+.results-tests li svg { margin-top: 3px; }
+.results-tests li[data-passed="true"] svg { color: var(--accent); }
+.results-tests li[data-passed="false"] svg { color: var(--danger); }
+.results-tests li[data-passed="false"] { background: var(--danger-soft); }
+
+/* The failure message, not the test name — indented under it so a long
+   expectation does not compete with the list of names. */
+.results-message {
+  grid-column: 2;
+  margin: 0;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.results-none { padding: var(--s3) var(--s4); margin: 0; }
+.results-toggle { margin: var(--s2) var(--s4) var(--s3); }
+.results-output {
+  margin: 0;
+  padding: var(--s4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 1.6;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 /* -- Widget island ------------------------------------------------------- */
 

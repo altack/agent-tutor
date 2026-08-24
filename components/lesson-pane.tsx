@@ -10,6 +10,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { ArrowIsland, type WidgetEvent } from "@/components/arrow-island";
+import { ExercisePanel, type ExerciseRun } from "@/components/exercise-panel";
 import { Markdown } from "@/components/markdown";
 import { fetchLesson, type LessonView } from "@/app/actions/course";
 import type { WidgetMount } from "@/components/session-shell";
@@ -20,19 +21,24 @@ export interface LessonPaneProps {
   lessonId: number;
   completed: boolean;
   widget: WidgetMount | null;
+  /** The most recent graded run, whichever exercise it belongs to. */
+  exerciseRun: ExerciseRun | null;
   onWidgetEvent: (event: WidgetEvent) => void;
   onNavigate: (lessonId: number) => void;
   onAskTutor: (text: string) => void;
+  onSubmitExercise: (exerciseId: string, code: string) => void;
   onNote: (lessonId: number, text: string) => void;
 }
 
 /**
  * The reading surface, and the only place Arrow runs.
  *
- * Two kinds of content share it and they are not the same thing: the lesson
- * body is course material read from the pinned snapshot, while a widget is
- * something the tutor wrote seconds ago for this learner. The widget sits above
- * the prose because it is the more perishable of the two.
+ * Three kinds of content share it and they are not the same thing. The lesson
+ * body is course material read from the pinned snapshot; a widget is something
+ * the tutor wrote seconds ago for this learner; the exercise is the learner's
+ * own work. The widget sits above the prose because it is the most perishable
+ * of the three, and the exercise sits below it because you do the exercise
+ * after the reading.
  */
 export function LessonPane({
   courseId,
@@ -40,9 +46,11 @@ export function LessonPane({
   lessonId,
   completed,
   widget,
+  exerciseRun,
   onWidgetEvent,
   onNavigate,
   onAskTutor,
+  onSubmitExercise,
   onNote,
 }: LessonPaneProps) {
   const [lesson, setLesson] = useState<LessonView | null>(null);
@@ -145,21 +153,17 @@ export function LessonPane({
           <Markdown>{lesson.content}</Markdown>
 
           {lesson.exercise && (
-            <section className="exercise" aria-label="Exercise">
-              <p className="nano faint" style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 600 }}>
-                Exercise
-              </p>
-              <h2 className="title-m">{lesson.exercise.title}</h2>
-              <p className="small dim">{lesson.exercise.instructions}</p>
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ justifySelf: "start" }}
-                onClick={() => onAskTutor(`Let's work through the exercise for lesson ${lesson.id}.`)}
-              >
-                Work through it with the tutor
-              </button>
-            </section>
+            <ExercisePanel
+              // The editor belongs to one exercise. Keying it means moving
+              // lessons builds a new one rather than re-pointing the old one at
+              // different code.
+              key={lesson.exercise.id}
+              exercise={lesson.exercise}
+              lessonId={lesson.id}
+              run={exerciseRun}
+              onSubmit={onSubmitExercise}
+              onAskTutor={onAskTutor}
+            />
           )}
 
           {noting ? (

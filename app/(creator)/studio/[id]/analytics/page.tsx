@@ -1,31 +1,30 @@
 import { notFound } from "next/navigation";
-import { and, avg, count, desc, eq, sql } from "drizzle-orm";
+import type { Metadata } from "next";
+import { avg, count, desc, eq, sql } from "drizzle-orm";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
-import { courses, sessions, turnUsage } from "@/lib/db/schema";
+import { sessions, turnUsage } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
+import { ownedCourse } from "@/lib/course/owner";
+import { relativeTime } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = { title: "Analytics · Studio" };
+
 /**
- * Course analytics.
+ * Analytics, kept deliberately secondary.
  *
- * The first panel is not learner-facing — it is the prompt cache hit rate,
- * which §16.4 makes a primary SLI. A regression there is completely silent: no
- * error, no warning, just a bill roughly 14.8x what it should be. It is
- * surfaced here because a course is the unit that can break it (a course layer
- * that changes per turn, a model swapped mid-flight).
+ * The first panel is not learner-facing: it is the prompt cache hit rate, which
+ * §16.4 makes a primary SLI. A regression there is completely silent - no
+ * error, no warning, just a bill roughly 14.8x what it should be. It lives on
+ * the course page because a course is the unit that can break it, through a
+ * course layer that changes per turn or a model swapped mid-flight.
  */
-export default async function AnalyticsPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function AnalyticsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
-
-  const course = await db.query.courses.findFirst({
-    where: and(eq(courses.id, id), eq(courses.creatorId, user.id)),
-  });
+  const course = await ownedCourse(id, user.id).catch(() => null);
   if (!course) notFound();
 
   const [cacheRow] = await db
@@ -58,80 +57,100 @@ export default async function AnalyticsPage({
 
   // $5/MTok input; a 1h cache write costs 2x and a read 0.1x.
   const rate = 5 / 1_000_000;
-  const actual =
-    cache.uncached * rate + cache.write * rate * 2 + cache.read * rate * 0.1;
+  const actual = cache.uncached * rate + cache.write * rate * 2 + cache.read * rate * 0.1;
   const uncachedCost = (cache.uncached + cache.write + cache.read) * rate;
 
   return (
     <>
-      <h1 style={{ marginBottom: 4 }}>{course.name}</h1>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Analytics
-      </p>
-
-      <div className="grid" style={{ marginBottom: 20 }}>
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Prompt cache hit rate</h3>
-          <p style={{ fontSize: 30, margin: "0 0 4px" }}>
-            {(cache.hit * 100).toFixed(1)}%
-          </p>
-          <p className="muted small" style={{ margin: 0 }}>
-            over {cache.turns} turns.{" "}
-            {cache.coldTurns > 0 ? (
-              <strong style={{ color: "var(--bad)" }}>
-                {cache.coldTurns} turn{cache.coldTurns === 1 ? "" : "s"} past the
-                first read nothing — something volatile is sitting ahead of the
-                history.
-              </strong>
-            ) : (
-              "Healthy. Expect 99%+ once a session is past its first turn."
-            )}
+      <header className="studio-head">
+        <div>
+          <h1>Analytics</h1>
+          <p className="studio-head-sub">
+            What this course has actually cost and how it has been used. Nothing
+            here is estimated.
           </p>
         </div>
+      </header>
 
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Input spend</h3>
-          <p style={{ fontSize: 30, margin: "0 0 4px" }}>${actual.toFixed(2)}</p>
-          <p className="muted small" style={{ margin: 0 }}>
-            ${uncachedCost.toFixed(2)} without caching —{" "}
-            {actual > 0 ? `${(uncachedCost / actual).toFixed(1)}x` : "—"} saved.
+      {cache.turns === 0 ? (
+        <div className="empty">
+          <h2 className="title-m">No sessions yet</h2>
+          <p className="small dim" style={{ maxWidth: "48ch" }}>
+            Numbers appear once somebody has been taught this course. Until then
+            there is nothing honest to show.
           </p>
         </div>
+      ) : (
+        <>
+          <div className="stat-row">
+            <div className="stat">
+              <span className="stat-value">{(cache.hit * 100).toFixed(1)}%</span>
+              <span className="stat-label">Prompt cache hit rate over {cache.turns} turns</span>
+            </div>
+            <div className="stat">
+              <span className="stat-value">${actual.toFixed(2)}</span>
+              <span className="stat-label">
+                Input spend. ${uncachedCost.toFixed(2)} without caching
+                {actual > 0 ? `, ${(uncachedCost / actual).toFixed(1)}x saved` : ""}
+              </span>
+            </div>
+            <div className="stat">
+              <span className="stat-value">{recent.length}</span>
+              <span className="stat-label">Recent sessions, newest first</span>
+            </div>
+          </div>
 
-        <div className="card">
-          <h3 style={{ marginTop: 0 }}>Sessions</h3>
-          <p style={{ fontSize: 30, margin: "0 0 4px" }}>{recent.length}</p>
-          <p className="muted small" style={{ margin: 0 }}>
-            most recent {recent.length}, newest first
-          </p>
-        </div>
-      </div>
+          {cache.coldTurns > 0 ? (
+            <p className="notice notice-danger" style={{ marginTop: "var(--s5)" }}>
+              <WarningCircleIcon size={16} />
+              <span>
+                <strong>
+                  {cache.coldTurns} turn{cache.coldTurns === 1 ? "" : "s"} past the first read
+                  nothing from the cache.
+                </strong>{" "}
+                Something volatile is sitting ahead of the conversation history.
+                This failure has no symptom other than the bill.
+              </span>
+            </p>
+          ) : (
+            <p className="small faint" style={{ marginTop: "var(--s4)" }}>
+              Healthy. Expect above 99% once a session is past its first turn.
+            </p>
+          )}
 
-      <h3>Recent sessions</h3>
-      <table className="small" style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead className="muted">
-          <tr>
-            <th align="left">Started</th>
-            <th align="left">Status</th>
-            <th align="left">Snapshot</th>
-            <th align="left">Model</th>
-            <th align="right">Messages</th>
-            <th align="right">Tokens</th>
-          </tr>
-        </thead>
-        <tbody>
-          {recent.map((s) => (
-            <tr key={s.id} style={{ borderTop: "1px solid var(--line)" }}>
-              <td className="muted">{s.startedAt.toISOString().slice(0, 16).replace("T", " ")}</td>
-              <td>{s.status}</td>
-              <td className="muted">v{s.snapshotVersion}</td>
-              <td className="muted">{s.model}</td>
-              <td align="right">{s.messageCount}</td>
-              <td align="right">{s.tokenCount.toLocaleString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          <section style={{ marginTop: "var(--s7)" }}>
+            <div className="section-head" style={{ marginBottom: "var(--s3)" }}>
+              <h2 className="title-l">Recent sessions</h2>
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Started</th>
+                  <th>Status</th>
+                  <th>Snapshot</th>
+                  <th>Model</th>
+                  <th className="num">Messages</th>
+                  <th className="num">Tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((s) => (
+                  <tr key={s.id}>
+                    <td>{relativeTime(s.startedAt.toISOString())}</td>
+                    <td>{s.status}</td>
+                    <td className="mono">v{s.snapshotVersion}</td>
+                    <td className="mono">{s.model}</td>
+                    <td className="num">{s.messageCount}</td>
+                    <td className="num">{s.tokenCount.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </>
   );
 }

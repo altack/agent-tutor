@@ -45,7 +45,7 @@ pnpm builder:work             # drains build_jobs, in its own process
 ```
 
 ```bash
-pnpm test                     # 34 unit tests, no database or network needed
+pnpm test                     # 75 unit tests, no database or network needed
 pnpm typecheck
 pnpm seed:course --dry-run    # assemble the course without touching Postgres
 ```
@@ -80,23 +80,54 @@ rather than fill it from the model's own knowledge.
 
 ```
 app/
-  (marketing)/          landing, marketplace, course detail
-  (app)/                dashboard, /learn/[courseId] — the session page
-  (creator)/studio/     creator's courses, builder, analytics
+  (marketing)/          landing, /courses marketplace + detail, /how-it-works
+  (app)/                /dashboard learner home, /goal, /build/[id], /learn/[id],
+                        /settings
+  (creator)/studio/     Studio: home, /new, and per-course guide, sources,
+                        curriculum, review, preview, publish, analytics
   api/session/[id]/turn the one streaming endpoint
   actions/              Server Actions — everything that is not the stream
+  globals.css           design tokens: colour, type, spacing, shape, motion
+  styles/               chrome, learner, player, studio layers
 components/
   arrow-island.tsx      the React / Arrow bridge
-  session-shell.tsx     the one client island: rail + lesson pane + chat
+  session-shell.tsx     the one client island: rail + reader + tutor dock
+  chrome/  learner/  studio/  ui/
 lib/
   tutor/                the agent loop, prompt layering, tools, cache telemetry
   sandbox/              two ports (grader, builder), one Boxlite adapter
-  course/               snapshot manager, publish, types
+  course/               snapshot manager, publish, build-log parser, types
+  brand/cover.ts        deterministic cover artwork
+  studio/               pre-publish review checks, revision queue
+  discovery/            marketplace search and browse queries
   db/                   Drizzle schema + migrations
-  auth/  progress/  analytics/  client/
+  auth/  progress/  analytics/  notifications/  client/
 builder/index.ts        separate process — the ONLY snapshot writer
 scripts/seed-course.ts  the hand-built seed course
 ```
+
+## The interface
+
+Two registers over one set of tokens. Learner surfaces are editorial: lesson
+bodies set in a serif at a real reading measure, generous whitespace, artwork
+that carries the subject. Studio is the same system run denser, because making
+is not reading.
+
+Three things are worth knowing before changing any of it:
+
+**Course covers are generated, not photographed.** There is no stock image of
+"Row-Level Security", so `lib/brand/cover.ts` resolves each course to one wash,
+one motif and one palette, derived from its slug and biased by subject. Same
+course, same cover, every time, which is why it is a pure function and has a
+test.
+
+**Type is self-hosted.** `/learn` ships `font-src 'self' data:`, and that header
+is load-bearing for widget containment, so the four families live in
+`public/fonts` rather than on a CDN.
+
+**Generation progress is parsed, not simulated.** `lib/course/build-log.ts`
+reads the builder's own log lines into stages. Where the builder cannot say how
+far along it is, the screen says so instead of animating a percentage.
 
 ## The four things that are load-bearing
 
@@ -194,7 +225,17 @@ Known gaps found while verifying, not yet fixed:
   runtime `emitWidget` path reaches the pane.
 Not in this repo: OAuth; Stripe, pricing and payouts; the Monaco editor and a
 learner-facing exercise submission UI; quizzes; course refresh (re-running a
-build when sources change); search and ranking on the marketplace.
+build when sources change).
+
+- **Lesson content cannot be edited in place.** Snapshots are immutable and only
+  the builder writes them, so Studio's curriculum workspace collects changes as
+  instructions for the next build rather than editing what learners are reading.
+  Reordering is a proposal, marked as one, and applied by building a new
+  version. A true inline lesson editor needs a draft-content store the schema
+  does not have.
+- **Marketplace search is unranked.** `lib/discovery` matches case-insensitively
+  over name, description and tags and orders by recency. That is all it claims
+  to do; ranking belongs in the database once there is traffic to rank against.
 
 The seed course was written by hand, which is the point — Appendix B validates
 the builder by having it reproduce those same 35 lessons from the same sources.

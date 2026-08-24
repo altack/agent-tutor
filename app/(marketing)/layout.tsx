@@ -1,14 +1,12 @@
-import { TopBar } from "@/components/top-bar";
+import { SiteHeader } from "@/components/chrome/site-header";
+import { SiteFooter } from "@/components/chrome/site-footer";
 
-export default function MarketingLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <TopBar />
-      <main className="wrap">{children}</main>
-    </>
+    <div className="shell">
+      <SiteHeader />
+      <main id="main">{children}</main>
+      <SiteFooter />
+    </div>
   );
 }

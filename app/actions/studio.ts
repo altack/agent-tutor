@@ -1,8 +1,5 @@
 "use server";
 
-import { createHash, randomUUID } from "node:crypto";
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
@@ -11,29 +8,28 @@ import { db } from "@/lib/db";
 import { buildJobs, courses, courseSources, users } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { IngestError, ingestFile, ingestUrl } from "@/lib/course/ingest";
+import { freeSlug, ownedCourse } from "@/lib/course/owner";
+import { DuplicateSource, dropSource, storeSource } from "@/lib/course/store-source";
 
 /**
- * Creator-side mutations.
+ * Studio mutations.
  *
  * Note what is absent: anything that writes a snapshot. The app mounts
- * `snapshots/` read-only, so "publish" here means enqueueing a job for the
+ * `snapshots/` read-only, so "build" here means enqueueing a job for the
  * builder process (§16.2). A Server Action that could write course content
  * would dissolve the isolation invariant the whole design rests on.
  */
 
-const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_ROOT ?? "./data/uploads");
-
 export type StudioState = { error: string | null; ok?: string };
 
-const slugify = (s: string) =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+const DIFFICULTY = z.enum(["beginner", "intermediate", "advanced"]);
 
 // --- Create -----------------------------------------------------------------
 
 const NewCourse = z.object({
   name: z.string().min(3).max(120),
   description: z.string().min(10).max(600),
-  difficulty: z.enum(["beginner", "intermediate", "advanced"]),
+  difficulty: DIFFICULTY,
 });
 
 export async function createCourse(
@@ -55,12 +51,8 @@ export async function createCourse(
     await db.update(users).set({ role: "creator" }).where(eq(users.id, user.id));
   }
 
-  const base = slugify(parsed.data.name) || "course";
-  let slug = base;
-  for (let i = 2; await db.query.courses.findFirst({ where: eq(courses.slug, slug) }); i++) {
-    slug = `${base}-${i}`;
-    if (i > 50) return { error: "Could not find a free URL for that name." };
-  }
+  const slug = await freeSlug(parsed.data.name);
+  if (!slug) return { error: "Could not find a free URL for that name." };
 
   const [course] = await db
     .insert(courses)
@@ -75,7 +67,70 @@ export async function createCourse(
     .returning();
 
   if (!course) return { error: "Could not create the course." };
-  redirect(`/studio/${course.id}/build`);
+
+  // Guided mode continues the wizard against the real course row, which is why
+  // switching to Advanced later cannot lose anything: everything answered so
+  // far is already persisted.
+  const mode = String(form.get("mode") ?? "guided");
+  const from = String(form.get("from") ?? "");
+  redirect(
+    mode === "advanced"
+      ? `/studio/${course.id}`
+      : `/studio/${course.id}/guide${from ? `?from=${encodeURIComponent(from)}` : ""}`,
+  );
+}
+
+// --- Metadata ---------------------------------------------------------------
+
+const Meta = z.object({
+  courseId: z.uuid(),
+  name: z.string().min(3).max(120),
+  description: z.string().min(10).max(600),
+  difficulty: DIFFICULTY,
+  tags: z.string().max(300).optional(),
+});
+
+/**
+ * Overview edits. Autosaved from the client, so it returns state rather than
+ * redirecting, and it never touches anything the builder owns.
+ */
+export async function saveCourseMeta(
+  _prev: StudioState,
+  form: FormData,
+): Promise<StudioState> {
+  const user = await requireUser();
+  const parsed = Meta.safeParse({
+    courseId: form.get("courseId"),
+    name: form.get("name"),
+    description: form.get("description"),
+    difficulty: form.get("difficulty"),
+    tags: form.get("tags"),
+  });
+  if (!parsed.success) {
+    return { error: "A course needs a name of at least 3 characters and a description." };
+  }
+
+  const course = await ownedCourse(parsed.data.courseId, user.id);
+
+  const tags = (parsed.data.tags ?? "")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 10);
+
+  await db
+    .update(courses)
+    .set({
+      name: parsed.data.name,
+      description: parsed.data.description,
+      difficulty: parsed.data.difficulty,
+      tags,
+      updatedAt: new Date(),
+    })
+    .where(eq(courses.id, course.id));
+
+  revalidatePath(`/studio/${course.id}`);
+  return { error: null, ok: "Saved" };
 }
 
 // --- Sources ----------------------------------------------------------------
@@ -85,15 +140,6 @@ const NewSource = z.object({
   title: z.string().min(1).max(200),
   text: z.string().min(20).max(2_000_000),
 });
-
-/** Ownership is a query predicate, never a fetch followed by an `if`. */
-async function ownedCourse(courseId: string, userId: string) {
-  const course = await db.query.courses.findFirst({
-    where: and(eq(courses.id, courseId), eq(courses.creatorId, userId)),
-  });
-  if (!course) throw new Error("course not found");
-  return course;
-}
 
 export async function addSource(
   _prev: StudioState,
@@ -110,39 +156,21 @@ export async function addSource(
   }
 
   const course = await ownedCourse(parsed.data.courseId, user.id);
+  try {
+    await storeSource(course, {
+      title: parsed.data.title,
+      text: parsed.data.text,
+      type: "text",
+    });
+  } catch (err) {
+    if (err instanceof DuplicateSource) {
+      return { error: `That text is ${err.message}.` };
+    }
+    throw err;
+  }
 
-  await storeSource(course, {
-    title: parsed.data.title,
-    text: parsed.data.text,
-    type: "text",
-  });
-
-  revalidatePath(`/studio/${course.id}/build`);
-  return { error: null, ok: `Added “${parsed.data.title}”.` };
-}
-
-/** Shared tail of every ingestion path: write the text, register the row. */
-async function storeSource(
-  course: { id: string },
-  input: { title: string; text: string; type: string; uri?: string },
-): Promise<void> {
-  // One directory per course, filename generated — never derived from a title
-  // or a remote URL, both of which are attacker-controlled text.
-  const rel = path.join(course.id, `${randomUUID()}.md`);
-  const abs = path.join(UPLOAD_ROOT, rel);
-  await fs.mkdir(path.dirname(abs), { recursive: true });
-  await fs.writeFile(abs, input.text, "utf8");
-
-  await db.insert(courseSources).values({
-    courseId: course.id,
-    type: input.type,
-    // `uri` is the builder's read path, so it must be the local file. The
-    // origin is kept in the title, where it cannot be mistaken for a path.
-    uri: rel.split(path.sep).join("/"),
-    title: input.title.slice(0, 200),
-    contentHash: createHash("sha256").update(input.text).digest("hex"),
-    lastFetchedAt: new Date(),
-  });
+  revalidatePath(`/studio/${course.id}/sources`);
+  return { error: null, ok: `Added "${parsed.data.title}".` };
 }
 
 const FetchSource = z.object({
@@ -170,14 +198,15 @@ export async function addSourceFromUrl(
       text: fetched.text,
       type: "url",
     });
-    revalidatePath(`/studio/${course.id}/build`);
+    revalidatePath(`/studio/${course.id}/sources`);
     return {
       error: null,
-      ok: `Fetched “${fetched.title}” — ${Math.round(fetched.text.length / 1024)} KB of text.`,
+      ok: `Fetched "${fetched.title}", ${Math.round(fetched.text.length / 1024)} KB of text.`,
     };
   } catch (err) {
     // IngestError messages are written to be shown to the creator; anything
     // else is not, so it does not get surfaced verbatim.
+    if (err instanceof DuplicateSource) return { error: `That page is ${err.message}.` };
     if (err instanceof IngestError) return { error: err.message };
     console.error("[ingest] unexpected failure", err);
     return { error: "Could not fetch that URL." };
@@ -192,7 +221,9 @@ export async function addSourceFromFile(
   const courseId = z.uuid().parse(form.get("courseId"));
   const course = await ownedCourse(courseId, user.id);
 
-  const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  const files = form
+    .getAll("files")
+    .filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length === 0) return { error: "Choose at least one file." };
 
   const added: string[] = [];
@@ -207,11 +238,17 @@ export async function addSourceFromFile(
       });
       added.push(ingested.title);
     } catch (err) {
-      failed.push(`${file.name}: ${err instanceof IngestError ? err.message : "failed"}`);
+      const why =
+        err instanceof DuplicateSource
+          ? err.message
+          : err instanceof IngestError
+            ? err.message
+            : "could not be read";
+      failed.push(`${file.name}: ${why}`);
     }
   }
 
-  revalidatePath(`/studio/${courseId}/build`);
+  revalidatePath(`/studio/${courseId}/sources`);
   if (added.length === 0) return { error: failed.join("; ") };
   return {
     error: failed.length ? failed.join("; ") : null,
@@ -222,19 +259,41 @@ export async function addSourceFromFile(
 export async function removeSource(courseId: string, sourceId: string): Promise<void> {
   const user = await requireUser();
   await ownedCourse(courseId, user.id);
+  await dropSource(courseId, z.uuid().parse(sourceId));
+  revalidatePath(`/studio/${courseId}/sources`);
+}
 
-  const [gone] = await db
-    .delete(courseSources)
-    .where(and(eq(courseSources.id, sourceId), eq(courseSources.courseId, courseId)))
-    .returning();
+const Rename = z.object({
+  courseId: z.uuid(),
+  sourceId: z.uuid(),
+  title: z.string().min(1).max(200),
+});
 
-  if (gone) {
-    const abs = path.resolve(UPLOAD_ROOT, gone.uri);
-    if (abs.startsWith(UPLOAD_ROOT + path.sep)) {
-      await fs.rm(abs, { force: true });
-    }
-  }
-  revalidatePath(`/studio/${courseId}/build`);
+export async function renameSource(
+  _prev: StudioState,
+  form: FormData,
+): Promise<StudioState> {
+  const user = await requireUser();
+  const parsed = Rename.safeParse({
+    courseId: form.get("courseId"),
+    sourceId: form.get("sourceId"),
+    title: form.get("title"),
+  });
+  if (!parsed.success) return { error: "Give the source a name." };
+
+  await ownedCourse(parsed.data.courseId, user.id);
+  await db
+    .update(courseSources)
+    .set({ title: parsed.data.title })
+    .where(
+      and(
+        eq(courseSources.id, parsed.data.sourceId),
+        eq(courseSources.courseId, parsed.data.courseId),
+      ),
+    );
+
+  revalidatePath(`/studio/${parsed.data.courseId}/sources`);
+  return { error: null, ok: "Renamed" };
 }
 
 // --- Build ------------------------------------------------------------------
@@ -261,14 +320,10 @@ export async function requestBuild(
   });
   if (inFlight) return { error: "A build is already queued for this course." };
 
-  await db.insert(buildJobs).values({
-    courseId,
-    requestedBy: user.id,
-    instructions,
-  });
+  await db.insert(buildJobs).values({ courseId, requestedBy: user.id, instructions });
 
-  revalidatePath(`/studio/${courseId}/build`);
-  return { error: null, ok: "Build queued. The builder picks it up within seconds." };
+  revalidatePath(`/studio/${courseId}`);
+  redirect(`/build/${courseId}`);
 }
 
 /** Polled by the build page so progress appears without a manual refresh. */
@@ -297,8 +352,57 @@ export async function setPublished(courseId: string, published: boolean): Promis
   }
   await db
     .update(courses)
-    .set({ published, publishedAt: published ? new Date() : null, updatedAt: new Date() })
+    .set({
+      published,
+      publishedAt: published ? new Date() : null,
+      updatedAt: new Date(),
+    })
     .where(eq(courses.id, courseId));
-  revalidatePath(`/studio/${courseId}/build`);
+  revalidatePath(`/studio/${courseId}`);
   revalidatePath("/courses");
+  revalidatePath(`/courses/${course.slug}`);
+}
+
+// --- Preview ----------------------------------------------------------------
+
+export interface PreviewLesson {
+  id: number;
+  title: string;
+  phaseTitle: string;
+  estimatedMinutes: number;
+  objectives: string[];
+  content: string;
+  exercise: { title: string; instructions: string } | null;
+}
+
+/**
+ * A lesson, read for the creator's own preview.
+ *
+ * Deliberately not `fetchLesson`: that one gates on enrolment, which a creator
+ * reviewing an unpublished draft does not have. Ownership is the predicate
+ * here instead. `solutionCode` is stripped on both paths for the same reason -
+ * anyone with devtools can read a server response.
+ */
+export async function previewLesson(courseId: string, lessonId: number): Promise<PreviewLesson> {
+  const user = await requireUser();
+  const course = await ownedCourse(z.uuid().parse(courseId), user.id);
+  if (!course.currentVersion) throw new Error("course has not been built");
+
+  const { findLesson, loadSnapshot, readLesson } = await import("@/lib/course/snapshot");
+  const snapshot = await loadSnapshot(course.id, course.currentVersion);
+  const id = z.int().min(1).max(10_000).parse(lessonId);
+  const lesson = await readLesson(snapshot, id);
+  const found = findLesson(snapshot, id);
+
+  return {
+    id: lesson.id,
+    title: lesson.title,
+    phaseTitle: found?.phase.title ?? "",
+    estimatedMinutes: lesson.estimatedMinutes,
+    objectives: lesson.objectives,
+    content: lesson.content,
+    exercise: lesson.exercise
+      ? { title: lesson.exercise.title, instructions: lesson.exercise.instructions }
+      : null,
+  };
 }

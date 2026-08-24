@@ -1,0 +1,214 @@
+/**
+ * Reading the builder's log.
+ *
+ * The builder already narrates what it is doing, one line at a time, into
+ * `build_jobs.log`. That is the only honest source of progress there is, so the
+ * generation screen parses it rather than animating a percentage that nothing
+ * behind it could justify.
+ *
+ * Lines the builder emits today:
+ *
+ *   read 3 of 3 registered source(s)
+ *   planning from 3 source(s)
+ *   plan: "Row-Level Security" - 4 phase(s), 12 lesson(s)
+ *   writing 12 lesson(s), 4 at a time
+ *     [1/12] What RLS actually enforces
+ *   publishing v1.0.0
+ *   done in 167s
+ *   FAILED: <message>
+ *
+ * Anything unrecognised is ignored rather than guessed at, and a stage only
+ * advances on a line that actually appeared.
+ */
+
+export type StageId = "read" | "plan" | "write" | "publish" | "ready";
+
+export type StageState = "pending" | "active" | "done";
+
+export interface Stage {
+  id: StageId;
+  title: string;
+  /** Filled in from the log when the builder says something concrete. */
+  detail?: string;
+  state: StageState;
+  /** Present only for stages that genuinely count something. */
+  count?: { done: number; total: number };
+}
+
+export interface BuildProgress {
+  stages: Stage[];
+  /** Titles of lessons already written, in the order they landed. */
+  written: string[];
+  sourcesRead: number | null;
+  planName: string | null;
+  phases: number | null;
+  lessons: number | null;
+  version: string | null;
+  failure: string | null;
+  /** Elapsed seconds, only once the builder has reported it. */
+  seconds: number | null;
+}
+
+const TITLES: Record<StageId, string> = {
+  read: "Reading your material",
+  plan: "Planning the curriculum",
+  write: "Writing the lessons",
+  publish: "Freezing this version",
+  ready: "Ready to teach",
+};
+
+const ORDER: StageId[] = ["read", "plan", "write", "publish", "ready"];
+
+export function parseBuildLog(
+  log: string | null,
+  status: "queued" | "running" | "succeeded" | "failed",
+): BuildProgress {
+  const lines = (log ?? "").split("\n");
+
+  let sourcesRead: number | null = null;
+  let planName: string | null = null;
+  let phases: number | null = null;
+  let lessons: number | null = null;
+  let version: string | null = null;
+  let failure: string | null = null;
+  let seconds: number | null = null;
+  let writeTotal: number | null = null;
+  const written: string[] = [];
+
+  let reached: StageId | null = null;
+  const reach = (id: StageId) => {
+    if (reached === null || ORDER.indexOf(id) > ORDER.indexOf(reached)) reached = id;
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    let m: RegExpMatchArray | null;
+
+    if ((m = line.match(/^read (\d+) of (\d+) registered source/i))) {
+      sourcesRead = Number(m[1]);
+      reach("read");
+      continue;
+    }
+    if (/^planning from/i.test(line)) {
+      reach("plan");
+      continue;
+    }
+    // The builder writes an em dash here; accept either so a change to that
+    // string does not silently break the parse.
+    if ((m = line.match(/^plan:\s*"(.+)"\s*[-–—]\s*(\d+) phase\(s\),\s*(\d+) lesson/i))) {
+      planName = m[1] ?? null;
+      phases = Number(m[2]);
+      lessons = Number(m[3]);
+      reach("plan");
+      continue;
+    }
+    if ((m = line.match(/^writing (\d+) lesson/i))) {
+      writeTotal = Number(m[1]);
+      reach("write");
+      continue;
+    }
+    if ((m = line.match(/^\[(\d+)\/(\d+)\]\s*(.+)$/))) {
+      writeTotal = Number(m[2]);
+      if (m[3]) written.push(m[3]);
+      reach("write");
+      continue;
+    }
+    if ((m = line.match(/^publishing v?(\S+)/i))) {
+      version = m[1] ?? null;
+      reach("publish");
+      continue;
+    }
+    if ((m = line.match(/^done in (\d+)s/i))) {
+      seconds = Number(m[1]);
+      reach("ready");
+      continue;
+    }
+    if ((m = line.match(/^FAILED:\s*(.*)$/))) {
+      failure = m[1]?.trim() || "The build failed.";
+      continue;
+    }
+  }
+
+  if (status === "succeeded") reach("ready");
+  if (status === "failed" && !failure) failure = "The build failed.";
+
+  const total = writeTotal ?? lessons;
+  const highest: StageId | null = reached;
+
+  const stages: Stage[] = ORDER.map((id) => {
+    let state: StageState = "pending";
+    if (highest !== null) {
+      const here = ORDER.indexOf(id);
+      const at = ORDER.indexOf(highest);
+      state = here < at ? "done" : here === at ? "active" : "pending";
+    }
+    if (status === "succeeded") state = "done";
+    // A failed build stops where it stopped; nothing after it is "pending",
+    // it simply never happened.
+    if (status === "failed" && state === "active") state = "pending";
+
+    const stage: Stage = { id, title: TITLES[id], state };
+
+    if (id === "read" && sourcesRead !== null) {
+      stage.detail = `${sourcesRead} source${sourcesRead === 1 ? "" : "s"} read`;
+    }
+    if (id === "plan" && phases !== null && lessons !== null) {
+      stage.detail = `${lessons} lessons across ${phases} phase${phases === 1 ? "" : "s"}`;
+    }
+    if (id === "write" && total) {
+      stage.count = { done: written.length, total };
+    }
+    if (id === "publish" && version) stage.detail = `v${version}`;
+    if (id === "ready" && seconds !== null) {
+      stage.detail = seconds >= 60
+        ? `Built in ${Math.floor(seconds / 60)}m ${seconds % 60}s`
+        : `Built in ${seconds}s`;
+    }
+
+    return stage;
+  });
+
+  // Nothing has been logged yet: the job is sitting in the queue.
+  if (highest === null && status === "queued") {
+    const first = stages[0];
+    if (first) {
+      first.state = "pending";
+      first.detail = "Waiting for the builder";
+    }
+  }
+
+  return {
+    stages,
+    written,
+    sourcesRead,
+    planName,
+    phases,
+    lessons,
+    version,
+    failure,
+    seconds,
+  };
+}
+
+/** Headline for the composition stage. One honest sentence per phase. */
+export function headlineFor(p: BuildProgress, status: string): string {
+  if (status === "failed") return "The build stopped";
+  if (status === "succeeded") return p.planName ?? "Your course is ready";
+  const active = p.stages.find((s) => s.state === "active");
+  switch (active?.id) {
+    case "read":
+      return "Reading what you brought";
+    case "plan":
+      return p.planName ? `Shaping "${p.planName}"` : "Working out the shape of the course";
+    case "write":
+      return p.stages.find((s) => s.id === "write")?.count
+        ? "Writing the lessons"
+        : "Starting on the lessons";
+    case "publish":
+      return "Freezing this version";
+    default:
+      return "Waiting for the builder";
+  }
+}

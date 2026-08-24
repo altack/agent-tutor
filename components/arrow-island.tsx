@@ -157,17 +157,23 @@ export function ArrowIsland({
   }, [sourceKey, bootDeadlineMs]);
 
   return (
-    <div className="arrow-island" data-status={status}>
-      <div ref={hostRef} className="arrow-island__host" />
+    <div data-status={status}>
+      <div ref={hostRef} />
       {status === "booting" && (
-        <p className="arrow-island__note">Building widget…</p>
+        <div className="stack-2" aria-live="polite">
+          <span className="skeleton skeleton-line" style={{ width: "70%" }} />
+          <span className="skeleton skeleton-line" style={{ width: "45%" }} />
+          <span className="micro faint">Building this for you</span>
+        </div>
       )}
       {status === "failed" && (
-        <div className="arrow-island__error" role="status">
-          <strong>This widget failed to run.</strong>
-          <p>{failure}</p>
-          <p className="arrow-island__hint">
-            Ask the tutor to try a different explanation — the lesson itself is
+        <div className="island-error" role="status">
+          <strong>This one failed to run.</strong>
+          <p className="micro" style={{ color: "var(--ink-3)", marginTop: 6 }}>
+            {failure}
+          </p>
+          <p className="micro" style={{ color: "var(--ink-3)", marginTop: 6 }}>
+            Ask the tutor for a different explanation. The lesson itself is
             unaffected.
           </p>
         </div>

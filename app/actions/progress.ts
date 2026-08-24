@@ -59,3 +59,29 @@ export async function readProgress(courseId: string) {
   const learner = await requireUser();
   return getOrCreateProgress(learner.id, z.uuid().parse(courseId));
 }
+
+const Note = z.object({
+  courseId: z.uuid(),
+  lessonId: z.int().min(1).max(10_000),
+  text: z.string().min(1).max(2_000),
+});
+
+/**
+ * Learner notes.
+ *
+ * `progress.notes` and the `note` patch have existed since the schema landed;
+ * nothing reached them. The lesson number is prefixed into the stored string
+ * rather than modelled separately, because a note without its context is
+ * useless and a second table for one string is not worth the migration.
+ */
+export async function addNote(input: unknown): Promise<string[]> {
+  const learner = await requireUser();
+  const { courseId, lessonId, text } = Note.parse(input);
+
+  const row = await applyProgress(learner.id, courseId, {
+    note: `L${lessonId}: ${text.trim()}`,
+  });
+
+  revalidatePath(`/learn/${courseId}`);
+  return row.notes;
+}

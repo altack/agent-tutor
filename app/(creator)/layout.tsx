@@ -1,18 +1,17 @@
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { TopBar } from "@/components/top-bar";
+import { SiteHeader } from "@/components/chrome/site-header";
 
-export default async function CreatorLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const user = await getUser();
-  if (!user) redirect("/login");
+/**
+ * Studio. Named Studio everywhere, including the route, the nav, and the
+ * document title - it is a product, not an admin area.
+ */
+export default async function StudioLayout({ children }: { children: React.ReactNode }) {
+  if (!(await getUser())) redirect("/login");
   return (
-    <>
-      <TopBar />
-      <main className="wrap">{children}</main>
-    </>
+    <div className="shell studio">
+      <SiteHeader showSearch={false} />
+      <main id="main">{children}</main>
+    </div>
   );
 }

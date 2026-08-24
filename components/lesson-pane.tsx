@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  NotePencilIcon,
+  SparkleIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react/dist/ssr";
 import { ArrowIsland, type WidgetEvent } from "@/components/arrow-island";
 import { Markdown } from "@/components/markdown";
 import { fetchLesson, type LessonView } from "@/app/actions/course";
@@ -10,10 +18,12 @@ export interface LessonPaneProps {
   courseId: string;
   courseName: string;
   lessonId: number;
+  completed: boolean;
   widget: WidgetMount | null;
   onWidgetEvent: (event: WidgetEvent) => void;
   onNavigate: (lessonId: number) => void;
   onAskTutor: (text: string) => void;
+  onNote: (lessonId: number, text: string) => void;
 }
 
 /**
@@ -22,90 +32,110 @@ export interface LessonPaneProps {
  * Two kinds of content share it and they are not the same thing: the lesson
  * body is course material read from the pinned snapshot, while a widget is
  * something the tutor wrote seconds ago for this learner. The widget sits above
- * the prose because it is the more perishable of the two — it was emitted in
- * response to something that just happened.
+ * the prose because it is the more perishable of the two.
  */
 export function LessonPane({
   courseId,
   courseName,
   lessonId,
+  completed,
   widget,
   onWidgetEvent,
   onNavigate,
   onAskTutor,
+  onNote,
 }: LessonPaneProps) {
   const [lesson, setLesson] = useState<LessonView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [noting, setNoting] = useState(false);
+  const [draft, setDraft] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    startTransition(() => {
-      void fetchLesson({ courseId, lessonId })
-        .then((l) => {
-          if (!cancelled) setLesson(l);
-        })
-        .catch((e) => {
-          if (!cancelled) setError(String(e instanceof Error ? e.message : e));
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
-    });
+    void fetchLesson({ courseId, lessonId })
+      .then((l) => {
+        if (!cancelled) setLesson(l);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [courseId, lessonId]);
 
+  // A new lesson scrolls the reader back to the top; carrying the old scroll
+  // position into a different document is disorienting.
+  useEffect(() => {
+    setNoting(false);
+    setDraft("");
+    document.querySelector(".reader")?.scrollTo({ top: 0 });
+  }, [lessonId]);
+
   return (
-    <div className="lesson-pane">
+    <div className="reader-inner">
       {widget && (
-        <section aria-label="Interactive widget">
-          <div className="eyebrow" style={{ marginBottom: 8 }}>
-            {widget.key === 0 ? "Restored widget" : "Built for you just now"}
+        <section className="island" aria-label={`Interactive: ${widget.title}`}>
+          <div className="island-head">
+            <SparkleIcon size={15} weight="fill" style={{ color: "var(--accent)" }} />
+            <span className="island-title">{widget.title}</span>
+            <span className="spacer" />
+            <span className="nano faint">
+              {widget.key === 0 ? "Restored" : "Built for you just now"}
+            </span>
           </div>
-          <h2 style={{ marginBottom: 4 }}>{widget.title}</h2>
-          <ArrowIsland
-            key={widget.key}
-            source={widget.source}
-            context={widget.context}
-            onEvent={onWidgetEvent}
-          />
-          <p className="xs faint" style={{ marginBottom: 34 }}>
+          <div className="island-body">
+            <ArrowIsland
+              key={widget.key}
+              source={widget.source}
+              context={widget.context}
+              onEvent={onWidgetEvent}
+            />
+          </div>
+          <p className="island-foot">
             {widget.key === 0
-              ? "Restored from earlier in this session. Its own state resets on reload — the tutor's memory of it does not."
-              : "Interacting with it tells the tutor something a chat message would not have."}
+              ? "Restored from earlier in this session. Its own state resets on reload; the tutor's memory of it does not."
+              : "Using this tells the tutor something a chat message would not have."}
           </p>
         </section>
       )}
 
       {error && (
-        <div className="notice bad">
-          Could not load this lesson: {error}
-        </div>
+        <p className="notice notice-danger" role="alert">
+          <WarningCircleIcon size={16} />
+          <span>
+            <strong>Could not load this lesson.</strong> {error}
+          </span>
+        </p>
       )}
 
-      {!lesson && loading && <p className="faint">Loading lesson…</p>}
+      {loading && !lesson && <LessonSkeleton />}
 
       {lesson && (
         <article>
           <header className="lesson-head">
-            <div className="eyebrow">
+            <p className="micro faint">
               {lesson.phaseTitle} · Lesson {lesson.id} · {lesson.estimatedMinutes} min
-            </div>
-            <h1 style={{ fontSize: "1.9rem", margin: "6px 0 14px" }}>{lesson.title}</h1>
+            </p>
+            <h1>{lesson.title}</h1>
 
             {lesson.objectives.length > 0 && (
-              <div className="card" style={{ padding: 16 }}>
-                <div className="eyebrow" style={{ marginBottom: 8 }}>
+              <div className="objectives">
+                <p className="nano faint" style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 600 }}>
                   By the end you can
-                </div>
-                <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
+                </p>
+                <ul>
                   {lesson.objectives.map((o) => (
-                    <li key={o}>{o}</li>
+                    <li key={o}>
+                      <CheckIcon size={13} weight="bold" />
+                      <span>{o}</span>
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -115,55 +145,125 @@ export function LessonPane({
           <Markdown>{lesson.content}</Markdown>
 
           {lesson.exercise && (
-            <div className="card" style={{ marginTop: 28 }}>
-              <div className="eyebrow" style={{ marginBottom: 6 }}>
+            <section className="exercise" aria-label="Exercise">
+              <p className="nano faint" style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 600 }}>
                 Exercise
-              </div>
-              <h3 style={{ marginBottom: 6 }}>{lesson.exercise.title}</h3>
-              <p className="small muted">{lesson.exercise.instructions}</p>
+              </p>
+              <h2 className="title-m">{lesson.exercise.title}</h2>
+              <p className="small dim">{lesson.exercise.instructions}</p>
               <button
-                className="btn-sm"
-                onClick={() =>
-                  onAskTutor(`Let's do the exercise for lesson ${lesson.id}.`)
-                }
+                type="button"
+                className="btn btn-sm"
+                style={{ justifySelf: "start" }}
+                onClick={() => onAskTutor(`Let's work through the exercise for lesson ${lesson.id}.`)}
               >
                 Work through it with the tutor
               </button>
-            </div>
+            </section>
           )}
 
-          <div className="lesson-nav">
+          {noting ? (
+            <div className="stack-3" style={{ marginTop: "var(--s6)" }}>
+              <label className="field-label" htmlFor="lesson-note">
+                Note on lesson {lesson.id}
+              </label>
+              <textarea
+                id="lesson-note"
+                className="textarea"
+                rows={3}
+                autoFocus
+                value={draft}
+                maxLength={2000}
+                placeholder="What you want to remember from this."
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <div className="cluster-tight">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!draft.trim()}
+                  onClick={() => {
+                    onNote(lesson.id, draft.trim());
+                    setDraft("");
+                    setNoting(false);
+                  }}
+                >
+                  Save note
+                </button>
+                <button type="button" className="btn btn-sm btn-quiet" onClick={() => setNoting(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <nav className="lesson-foot" aria-label="Lesson navigation">
             <button
-              className="btn-sm"
+              type="button"
+              className="btn btn-sm"
               disabled={lesson.prevId === null}
               onClick={() => lesson.prevId && onNavigate(lesson.prevId)}
             >
-              ← Previous
+              <ArrowLeftIcon size={14} />
+              Previous
             </button>
             <button
-              className="btn-sm"
+              type="button"
+              className="btn btn-sm"
               disabled={lesson.nextId === null}
               onClick={() => lesson.nextId && onNavigate(lesson.nextId)}
             >
-              Next →
+              Next
+              <ArrowRightIcon size={14} />
             </button>
-            <span className="spacer" style={{ flex: 1 }} />
+
+            <span className="spacer" />
+
+            {!noting && (
+              <button type="button" className="btn btn-sm btn-quiet" onClick={() => setNoting(true)}>
+                <NotePencilIcon size={14} />
+                Note
+              </button>
+            )}
             <button
-              className="btn-sm primary"
-              onClick={() => onAskTutor(`Teach me lesson ${lesson.id}: ${lesson.title}`)}
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() =>
+                onAskTutor(
+                  completed
+                    ? `Give me a harder question on lesson ${lesson.id}: ${lesson.title}`
+                    : `Teach me lesson ${lesson.id}: ${lesson.title}`,
+                )
+              }
             >
-              Teach me this
+              {completed ? "Test me on this" : "Teach me this"}
             </button>
-          </div>
+          </nav>
         </article>
       )}
 
       {!lesson && !loading && !error && (
         <div className="empty">
-          <strong>{courseName}</strong>
-          <span className="small">Pick a lesson, or ask the tutor to start.</span>
+          <h2 className="title-m">{courseName}</h2>
+          <p className="small dim">Pick a lesson from the curriculum, or ask the tutor to start.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Matches the real lesson shape rather than spinning. */
+function LessonSkeleton() {
+  return (
+    <div aria-hidden="true" className="stack-4">
+      <span className="skeleton skeleton-line" style={{ width: 180, height: 9 }} />
+      <span className="skeleton" style={{ width: "76%", height: 34 }} />
+      <span className="skeleton" style={{ width: "100%", height: 78 }} />
+      <div className="stack-2" style={{ marginTop: "var(--s4)" }}>
+        {[96, 88, 92, 70, 84, 60].map((w, i) => (
+          <span key={i} className="skeleton skeleton-line" style={{ width: `${w}%` }} />
+        ))}
+      </div>
     </div>
   );
 }

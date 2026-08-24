@@ -145,6 +145,12 @@ carries the full account so nobody re-adds it.
 editor was laid out by Studio's `.editor` rule — a two-column grid — and came
 out a third of its width. Grep the other sheets before naming a new class.
 
+**`next dev` over a `next build` output looks exactly like the bug above.**
+`pnpm build` and `pnpm dev` share `.next`, and starting the dev server on a
+production build produces the same symptom — a complete page that never
+hydrates. `rm -rf .next` between them. Half an hour went into re-diagnosing a
+bug that was already fixed because of this.
+
 **`--silent` hides the reason.** The grader runs
 `npm run --silent test:harness`, and when the harness entrypoint is missing npm
 fails without saying why, so the learner gets "crashed" and an empty output

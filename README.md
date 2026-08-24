@@ -52,7 +52,19 @@ pnpm seed:course --dry-run    # assemble the course without touching Postgres
 
 ## Creating a course
 
-`/studio` → name it → paste source material → **Build**. The builder plans the
+`/studio` → name it → add source material → **Build**. Sources come from pasted
+text, a fetched URL, or uploaded text files.
+
+**Fetching a creator-supplied URL is the platform's real SSRF surface**, and it
+is guarded rather than trusted: http/https only; every *resolved* address
+checked against loopback, RFC1918, link-local, CGNAT and multicast ranges;
+IPv4-mapped IPv6 forms unwrapped so `::ffff:169.254.169.254` cannot slip
+through; redirects followed by hand with the check repeated on every hop,
+because a public hostname is free to redirect to the metadata endpoint; and
+hard caps on time and bytes enforced while streaming. `tests/ingest.test.ts`
+covers it offline — 19 assertions, no request issued for anything refused.
+
+The builder plans the
 curriculum from an inventory of your sources, then writes each lesson from only
 the sources that lesson mapped to. Two passes, because asking for 12 lesson
 bodies in one response blows the output budget and degrades badly toward the end.
@@ -173,9 +185,10 @@ than assumed.
 
 Known gaps found while verifying, not yet fixed:
 
-- **Sources are paste-only.** `courseSources` models URL, PDF, git and
-  transcript types, but the Studio only accepts pasted text. `lib/course/ingest.ts`
-  does not exist yet.
+- **PDF and git sources.** `courseSources` models both; `lib/course/ingest.ts`
+  handles pasted text, fetched URLs and uploaded text files. PDF is refused
+  outright rather than half-supported — naive extraction produces gibberish that
+  would poison a course with no visible error.
 - **Publish-time widgets are never rendered.** `readWidget` exists and the seed
   course ships one in the snapshot, but nothing calls it — only the tutor's
   runtime `emitWidget` path reaches the pane.

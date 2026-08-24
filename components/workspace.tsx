@@ -62,23 +62,28 @@ export function Workspace({
 
   // Server and client must first render the same thing, so the stored widths
   // are adopted in an effect rather than in the initial state.
-  const hydrated = useRef(false);
-  useEffect(() => {
-    setW(load());
-    hydrated.current = true;
-  }, []);
+  useEffect(() => setW(load()), []);
 
-  useEffect(() => {
-    // Until the stored widths have been adopted, `w` is still the defaults —
-    // and writing those back would erase the learner's saved layout on every
-    // single page load, silently, before they could notice.
-    if (!hydrated.current) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(w));
-    } catch {
-      /* not worth failing a lesson over */
-    }
-  }, [w]);
+  /**
+   * Persist on change, NOT from an effect on `w`.
+   *
+   * An effect keyed on `w` also fires for the mount render, where `w` is still
+   * the defaults — so every page load wrote the defaults back over the saved
+   * layout before the stored values had been adopted. Widths only ever change
+   * from a drag, a key press, or a double-click, so saving at the point of
+   * change is both simpler and free of that race.
+   */
+  const commit = useCallback((next: Widths | ((prev: Widths) => Widths)) => {
+    setW((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      } catch {
+        /* not worth failing a lesson over */
+      }
+      return value;
+    });
+  }, []);
 
   /**
    * Pointer capture, not a window listener attached from an effect.
@@ -99,7 +104,7 @@ export function Workspace({
       const move = (ev: PointerEvent) => {
         const box = rootRef.current?.getBoundingClientRect();
         if (!box) return;
-        setW((prev) =>
+        commit((prev) =>
           which === "rail"
             ? { ...prev, rail: clamp(ev.clientX - box.left, LIMITS.rail.min, LIMITS.rail.max) }
             : { ...prev, chat: clamp(box.right - ev.clientX, LIMITS.chat.min, LIMITS.chat.max) },
@@ -131,7 +136,7 @@ export function Workspace({
     const dir = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (!dir) return;
     e.preventDefault();
-    setW((prev) =>
+    commit((prev) =>
       which === "rail"
         ? { ...prev, rail: clamp(prev.rail + dir * step, LIMITS.rail.min, LIMITS.rail.max) }
         : { ...prev, chat: clamp(prev.chat - dir * step, LIMITS.chat.min, LIMITS.chat.max) },
@@ -151,7 +156,7 @@ export function Workspace({
       data-dragging={dragging === which}
       onPointerDown={startDrag(which)}
       onDoubleClick={() =>
-        setW((prev) => ({ ...prev, [which]: LIMITS[which].initial }))
+        commit((prev) => ({ ...prev, [which]: LIMITS[which].initial }))
       }
       onKeyDown={onKey(which)}
     />

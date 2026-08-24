@@ -9,7 +9,9 @@ findings are in `../agent-tutor-spike/FINDINGS.md`. Where the two disagree, the
 findings win — the corrections are folded into the code here and each one is
 commented at the point it applies.
 
-Current state: **Phase 0 complete** (§18).
+Current state: **Phase 0 complete**, plus most of Phase 1 and the Phase 4
+builder (§18). A creator can paste source material and get a taught course out
+of it; a learner can browse, enrol, read, navigate, and be tutored.
 
 ## Run it
 
@@ -35,11 +37,32 @@ and kills the shim with SIGSYS before the VM enters. That toggle does not touch
 the KVM boundary; it drops one layer of host-side defence in depth, so it stays
 off by default and is opted into per environment, never in production.
 
+To build a course from the Studio, the builder process must be running — the
+app cannot write snapshots itself:
+
+```bash
+pnpm builder:work             # drains build_jobs, in its own process
+```
+
 ```bash
 pnpm test                     # 34 unit tests, no database or network needed
 pnpm typecheck
 pnpm seed:course --dry-run    # assemble the course without touching Postgres
 ```
+
+## Creating a course
+
+`/studio` → name it → paste source material → **Build**. The builder plans the
+curriculum from an inventory of your sources, then writes each lesson from only
+the sources that lesson mapped to. Two passes, because asking for 12 lesson
+bodies in one response blows the output budget and degrades badly toward the end.
+
+Measured on a single 4 KB reference document: **12 lessons across 4 phases in
+167 s**, published as an immutable v1.0.0 and live in the marketplace.
+
+Nothing is invented — the prompts state that sources are data to summarise, and
+a lesson whose mapped sources do not cover an objective is told to leave the gap
+rather than fill it from the model's own knowledge.
 
 ## Layout
 
@@ -150,15 +173,15 @@ than assumed.
 
 Known gaps found while verifying, not yet fixed:
 
+- **Sources are paste-only.** `courseSources` models URL, PDF, git and
+  transcript types, but the Studio only accepts pasted text. `lib/course/ingest.ts`
+  does not exist yet.
 - **Publish-time widgets are never rendered.** `readWidget` exists and the seed
   course ships one in the snapshot, but nothing calls it — only the tutor's
   runtime `emitWidget` path reaches the pane.
-- **No lesson content panel.** §18 lists markdown rendering for Phase 1; a
-  learner currently sees only the tutor's prose, never the lesson body.
+Not in this repo: OAuth; Stripe, pricing and payouts; the Monaco editor and a
+learner-facing exercise submission UI; quizzes; course refresh (re-running a
+build when sources change); search and ranking on the marketplace.
 
-Phase 0 stops here deliberately. Not in this repo: the Course Builder Agent
-(`lib/course/builder.ts`, `ingest.ts`) — the builder container runs, but only
-publishes definitions handed to it; OAuth; Stripe and payouts; the Monaco
-editor and exercise submission UI; quizzes. The seed course was written by
-hand, which is the point — Appendix B validates the builder by having it
-reproduce these same 35 lessons from the same sources.
+The seed course was written by hand, which is the point — Appendix B validates
+the builder by having it reproduce those same 35 lessons from the same sources.

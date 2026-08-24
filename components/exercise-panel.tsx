@@ -10,6 +10,7 @@ import {
   XCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { CodeEditor } from "@/components/code-editor";
+import { Markdown } from "@/components/markdown";
 import type { ExerciseView } from "@/app/actions/course";
 
 /** What the shell knows about the exercise the learner last ran. */
@@ -81,7 +82,13 @@ export function ExercisePanel({
     <section className="exercise" aria-label="Exercise">
       <p className="nano faint exercise-eyebrow">Exercise</p>
       <h2 className="title-m">{exercise.title}</h2>
-      <p className="small dim">{exercise.instructions}</p>
+      {/* Instructions are authored as markdown — the seed course and the
+          builder's own prompt both write `code` spans into them — so they get
+          the same renderer the lesson body does rather than being printed with
+          the backticks showing. */}
+      <div className="exercise-instructions">
+        <Markdown>{exercise.instructions}</Markdown>
+      </div>
 
       <CodeEditor
         value={code}
@@ -259,7 +266,7 @@ function Results({
         </p>
       )}
 
-      {output && (
+      {output ? (
         <>
           <button
             type="button"
@@ -271,6 +278,15 @@ function Results({
           </button>
           {showOutput && <pre className="results-output">{output}</pre>}
         </>
+      ) : (
+        // A crash with nothing to read is the harness image's doing, not a
+        // dropped panel. The grader runs `npm run --silent test:harness`, and
+        // `--silent` suppresses npm's own reason for failing along with its
+        // noise — so a missing entrypoint fails completely mutely. Say that,
+        // rather than leaving a blank space where an explanation should be.
+        <p className="micro faint results-none">
+          The harness produced no output.
+        </p>
       )}
     </div>
   );

@@ -116,7 +116,18 @@ export function CodeEditor({
       fitHeight(host, editor, minLines, maxLines);
       setStatus("ready");
 
+      // One forced layout after the browser has actually placed the container.
+      // `automaticLayout` measures on its own schedule and the editor is built
+      // inside a pane that is still settling, so without this it keeps whatever
+      // width it was born with — which shows up as an editor a third the width
+      // of its own box, wrapping every line.
+      const framed = requestAnimationFrame(() => {
+        editor.layout();
+        fitHeight(host, editor, minLines, maxLines);
+      });
+
       disposeEditor = () => {
+        cancelAnimationFrame(framed);
         changed.dispose();
         submit.dispose();
         editor.getModel()?.dispose();
@@ -170,10 +181,10 @@ export function CodeEditor({
   }
 
   return (
-    <div className="editor" data-status={status}>
-      <div ref={hostRef} className="editor-host" role="group" aria-label={ariaLabel} />
+    <div className="code-editor" data-status={status}>
+      <div ref={hostRef} className="code-editor-host" role="group" aria-label={ariaLabel} />
       {status === "loading" && (
-        <div className="editor-loading stack-2" aria-live="polite">
+        <div className="code-editor-loading stack-2" aria-live="polite">
           <span className="skeleton skeleton-line" style={{ width: "60%" }} />
           <span className="skeleton skeleton-line" style={{ width: "80%" }} />
           <span className="skeleton skeleton-line" style={{ width: "45%" }} />
@@ -248,7 +259,6 @@ function fitHeight(
   const lines = editor.getModel()?.getLineCount() ?? minLines;
   const clamped = Math.min(Math.max(lines, minLines), maxLines);
   const height = clamped * LINE_HEIGHT + PADDING;
-  if (host.style.height === `${height}px`) return;
-  host.style.height = `${height}px`;
+  if (host.style.height !== `${height}px`) host.style.height = `${height}px`;
   editor.layout();
 }

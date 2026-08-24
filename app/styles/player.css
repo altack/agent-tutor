@@ -323,6 +323,17 @@
   text-transform: uppercase;
   font-weight: 600;
 }
+/* The exercise brief is a paragraph, not a lesson: same prose rules, but it
+   must not inherit the reader's serif measure and rhythm. */
+.exercise-instructions .prose {
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  max-width: none;
+}
+.exercise-instructions .prose > *:first-child { margin-top: 0; }
+.exercise-instructions .prose > *:last-child { margin-bottom: 0; }
+
 .exercise-actions {
   display: flex;
   align-items: center;
@@ -350,34 +361,39 @@
 /* -- Code editor ---------------------------------------------------------
    Monaco brings its own layout; this only frames it. The host element's
    HEIGHT is set imperatively by the component, because it grows with the
-   line count. */
+   line count.
 
-.editor {
+   NOT `.editor` — Studio already owns that class for its lesson editor
+   (`studio.css`, a two-column grid), and every stylesheet here is imported
+   globally in `app/layout.tsx`. The collision laid Monaco out in a 298px
+   column with the rest of the row empty beside it. */
+
+.code-editor {
   position: relative;
   border: 1px solid var(--line);
   border-radius: var(--r-control);
   background: var(--surface-2);
   overflow: hidden;
 }
-.editor-host { width: 100%; }
+.code-editor-host { width: 100%; }
 
 /* The skeleton OVERLAYS the host; it must never collapse it. Monaco measures
    its viewport from the container at construction, and a container squashed to
    zero — even for the moment before the editor reports ready — produces an
    editor that mounts, says it is fine, and draws no lines. */
-.editor-loading {
+.code-editor-loading {
   position: absolute;
   inset: 0;
   padding: var(--s4);
   background: var(--surface-2);
 }
-.editor[data-status="ready"] .editor-loading { display: none; }
+.code-editor[data-status="ready"] .code-editor-loading { display: none; }
 
 /* Monaco paints its own focus ring inside the box; the outer border carries it
    so the editor reads as one control rather than two nested ones. */
-.editor:focus-within { border-color: var(--accent); }
+.code-editor:focus-within { border-color: var(--accent); }
 
-.editor-fallback {
+.code-editor-fallback {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.62;

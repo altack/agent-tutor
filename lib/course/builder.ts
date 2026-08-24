@@ -78,6 +78,8 @@ export interface BuildPlan {
       objectives: string[];
       estimatedMinutes: number;
       sourceUris: string[];
+      /** Whether this lesson ends in code the learner writes and runs. */
+      needsExercise: boolean;
     }[];
   }[];
 }
@@ -157,8 +159,22 @@ const PLAN_TOOL: Anthropic.Tool = {
                     items: { type: "string" },
                     description: "uri values from the <source> blocks this lesson uses.",
                   },
+                  needsExercise: {
+                    type: "boolean",
+                    description:
+                      "True when this lesson should end in code the learner " +
+                      "writes and runs. Decide it here, across the whole " +
+                      "curriculum, rather than lesson by lesson: you can see " +
+                      "the shape of the course and honour the creator's " +
+                      "guidance about where practice belongs. Prefer it " +
+                      "wherever the mistake is easy to make and quiet when " +
+                      "made; omit it for a lesson that is genuinely only " +
+                      "conceptual.",
+                  },
                 },
-                required: ["title", "objectives", "estimatedMinutes", "sourceUris"],
+                required: [
+                  "title", "objectives", "estimatedMinutes", "sourceUris", "needsExercise",
+                ],
                 additionalProperties: false,
               },
             },
@@ -193,7 +209,11 @@ const LESSON_TOOL: Anthropic.Tool = {
       },
       exercise: {
         type: "object",
-        description: "Optional practice task. Omit when the lesson is conceptual.",
+        description:
+          "Practice the learner writes and runs. Include it when the prompt " +
+          "says this lesson needs one, and leave it out when the prompt says " +
+          "it does not — that call was made across the whole curriculum, not " +
+          "for this lesson alone.",
         properties: {
           title: { type: "string" },
           instructions: { type: "string" },
@@ -218,6 +238,34 @@ function forcedInput(message: Anthropic.Message, toolName: string): Record<strin
     throw new Error(`builder did not call ${toolName} (stop_reason: ${reason})`);
   }
   return block.input as Record<string, unknown>;
+}
+
+/**
+ * Coerce a model-supplied list of strings.
+ *
+ * A forced tool call guarantees the tool was called. It does NOT guarantee the
+ * arguments match their declared types, and `as string[]` is a cast that does
+ * nothing at runtime. The planner declares `tags` as an array of strings and
+ * has returned "angular, signals, reactivity, ..." as one comma-separated
+ * string — which went into a `jsonb` column typed `string[]`, into the
+ * snapshot, and then crashed Studio on `course.tags.join(" ")`, three layers
+ * from the mistake.
+ *
+ * `estimatedHours` was already defended this way ("the column is an integer and
+ * the model happily returns 3.5"). This is the same lesson applied to every
+ * other field instead of one.
+ */
+export function normalizePlanLists(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  }
+  if (typeof value === "string") {
+    return value
+      .split(/[,;\n]/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  return [];
 }
 
 export async function planCourse(
@@ -270,22 +318,36 @@ export async function planCourse(
       // The column is an integer and the model happily returns 3.5.
       estimatedHours: Math.max(1, Math.round(Number(p.estimatedHours) || 1)),
       targetAudience: String(p.targetAudience),
-      prerequisites: (p.prerequisites as string[]) ?? [],
-      tags: (p.tags as string[]) ?? [],
+      prerequisites: normalizePlanLists(p.prerequisites),
+      tags: normalizePlanLists(p.tags),
     },
     persona: {
       name: String(p.personaName),
       personality: String(p.personality),
-      expertise: (p.expertise as string[]) ?? [],
+      expertise: normalizePlanLists(p.expertise),
       tone: p.tone as BuildPlan["persona"]["tone"],
     },
     pedagogy: {
       approach: p.approach as BuildPlan["pedagogy"]["approach"],
       useRunningExample: Boolean(p.useRunningExample),
-      runningExampleSuggestions: (p.runningExampleSuggestions as string[]) ?? [],
+      runningExampleSuggestions: normalizePlanLists(p.runningExampleSuggestions),
     },
     systemPromptExtensions: String(p.systemPromptExtensions ?? ""),
-    phases: phases.map((ph, i) => ({ ...ph, id: String(i) })),
+    // Lessons get the same treatment: `objectives` and `sourceUris` are the
+    // fields a lesson is written from, and a string where an array belongs
+    // means a lesson mapped to no source at all.
+    phases: phases.map((ph, i) => ({
+      ...ph,
+      id: String(i),
+      title: String(ph.title),
+      lessons: (ph.lessons ?? []).map((l) => ({
+        title: String(l.title),
+        objectives: normalizePlanLists(l.objectives),
+        estimatedMinutes: Math.max(1, Math.round(Number(l.estimatedMinutes) || 15)),
+        sourceUris: normalizePlanLists(l.sourceUris),
+        needsExercise: Boolean(l.needsExercise),
+      })),
+    })),
   };
 }
 
@@ -295,6 +357,7 @@ async function writeLesson(
   phaseTitle: string,
   lessonId: number,
   byUri: Map<string, BuilderSource>,
+  instructions: string | null,
 ): Promise<Lesson> {
   const picked = spec.sourceUris
     .map((u) => byUri.get(u))
@@ -331,8 +394,17 @@ async function writeLesson(
         content:
           `Phase: ${phaseTitle}\n` +
           `Lesson ${lessonId}: ${spec.title}\n` +
-          `Objectives:\n${spec.objectives.map((o) => `- ${o}`).join("\n")}\n\n` +
-          `Sources:\n\n${renderSources(sources, perSource)}`,
+          `Objectives:\n${spec.objectives.map((o) => `- ${o}`).join("\n")}\n` +
+          (spec.needsExercise
+            ? "This lesson NEEDS an exercise: end it with something the " +
+              "learner writes and runs, with starter code and hints.\n"
+            : "This lesson needs NO exercise. Omit it.\n") +
+          // The creator's guidance reaches the writer as well as the planner.
+          // It used to stop at the plan, so a creator asking for practice on
+          // particular lessons was heard only by the call that cannot produce
+          // an exercise, and never by the one that can.
+          (instructions ? `\nCreator's guidance: ${instructions}\n` : "") +
+          `\nSources:\n\n${renderSources(sources, perSource)}`,
       },
     ],
   });
@@ -427,7 +499,14 @@ export async function buildCourse(input: {
 
   let written = 0;
   const lessons = await mapLimit(flat, WRITE_CONCURRENCY, async (item, i) => {
-    const lesson = await writeLesson(plan, item.spec, item.phaseTitle, i + 1, byUri);
+    const lesson = await writeLesson(
+      plan,
+      item.spec,
+      item.phaseTitle,
+      i + 1,
+      byUri,
+      instructions,
+    );
     log(`  [${++written}/${flat.length}] ${lesson.title}`);
     return { phaseId: item.phaseId, lesson };
   });

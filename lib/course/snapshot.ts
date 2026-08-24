@@ -139,7 +139,56 @@ export async function loadSnapshot(
     })),
   }));
 
-  return { ...manifest, version: v, courseId, dir, phases };
+  return {
+    ...manifest,
+    version: v,
+    courseId,
+    dir,
+    phases,
+    metadata: {
+      ...manifest.metadata,
+      tags: asList(manifest.metadata?.tags),
+      prerequisites: asList(manifest.metadata?.prerequisites),
+    },
+    agentConfig: {
+      ...manifest.agentConfig,
+      persona: {
+        ...manifest.agentConfig.persona,
+        expertise: asList(manifest.agentConfig?.persona?.expertise),
+      },
+      pedagogy: {
+        ...manifest.agentConfig.pedagogy,
+        runningExampleSuggestions: asList(
+          manifest.agentConfig?.pedagogy?.runningExampleSuggestions,
+        ),
+      },
+    },
+  };
+}
+
+/**
+ * Coerce a list field read back off disk.
+ *
+ * A snapshot is frozen model output. The builder validates these fields on the
+ * way in now, but snapshots published before it did are immutable and still on
+ * disk — and a `string` where the type says `string[]` does not fail here, it
+ * fails four layers away inside `buildCourseLayer` on `.join(", ")`, which
+ * takes the whole session page down with it.
+ *
+ * Deterministic, so layer 2 stays byte-stable for the same snapshot, which is
+ * the property the prompt cache depends on.
+ */
+function asList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((v): v is string => typeof v === "string");
+  }
+  if (typeof value === "string") {
+    return value
+      .split(/[,;\n]/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  return [];
 }
 
 /** Read one lesson body from a loaded snapshot. Backs the `readLesson` tool. */

@@ -160,6 +160,17 @@ production build produces the same symptom — a complete page that never
 hydrates. `rm -rf .next` between them. Half an hour went into re-diagnosing a
 bug that was already fixed because of this.
 
+**The builder's tool output is not validated by the schema.** A forced tool
+call guarantees the tool was called, not that the arguments match their declared
+types. The planner declared `tags` as `string[]` and returned one
+comma-separated string; it went into a `jsonb` column, into the snapshot, and
+surfaced two layers later as `course.tags.join is not a function` in the Studio
+layout and `persona.expertise.join is not a function` in `buildCourseLayer`,
+which took the whole session page down. `normalizePlanLists` in the builder and
+`asList` in the snapshot reader now coerce on the way in and on the way out —
+the second because snapshots published before the fix are immutable and still
+on disk.
+
 **`--silent` hides the reason.** The grader runs
 `npm run --silent test:harness`, and when the harness entrypoint is missing npm
 fails without saying why, so the learner gets "crashed" and an empty output
@@ -174,9 +185,12 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
 - A widget's own state resets on reload. It only ever existed inside the VM; the
   source is rehydrated from history, the state is not.
 - Two `Encountered a script tag while rendering React component` errors appear
-  in the console on lesson 1. They come from inside `@arrow-js/sandbox`, which
-  mounts a script into its shadow root, and the widget works. React only warns
-  about this in development.
+  in the console on every page. They come from `app/layout.tsx:33` — the
+  `THEME_BOOTSTRAP` inline script that sets `data-theme` before first paint —
+  not from the widget sandbox, which is where they first looked like they came
+  from. The script does its job on the server-rendered HTML; React is warning
+  that it will not re-run on a client render, where the theme is already set.
+  Noisy rather than broken, and it warns only in development.
 - A submission comes back `crash` with no output. No course here pins a harness
   image that has a `test:harness` script, so there is nothing to run. The
   grading path itself is fine — see the next candidate above.

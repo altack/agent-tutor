@@ -121,11 +121,34 @@ Two things fell out of it that are worth knowing before touching the grader:
 2. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.
-3. **Publish-time widgets.** `readWidget` exists, the seed course ships one in
-   its snapshot, nothing renders it — only the tutor's runtime `emitWidget`
-   path reaches the pane.
+3. **More than one widget per course.** Publish-time widgets now render — the
+   seed course's single widget is on screen for the first time — but one widget
+   across 35 lessons is the real problem, and it is a content problem, not a
+   plumbing one. The builder never emits any; `lib/course/builder.ts` does not
+   ask the writing model for widgets at all.
 
 Full list of known gaps is at the end of `README.md`.
+
+## Traps
+
+**Never add a `loading.tsx` to `/learn`.** On Next 16.3.2 with Turbopack it
+leaves the page unhydrated on a hard load: complete server HTML, React attached
+to `<html>` and `<body>` and nothing below, no console error, no dev overlay,
+no failed chunk. The reading pane sits on its skeleton and every control is
+inert; client-side navigation into the route works fine, which is what makes it
+read as a data problem. Reproduced with a three-line fallback, under
+`next build` as well as `next dev`, and with the CSP header off. The page file
+carries the full account so nobody re-adds it.
+
+**Class names are global.** All four stylesheets are imported in
+`app/layout.tsx`, so `app/styles/*.css` share one namespace. The learner's code
+editor was laid out by Studio's `.editor` rule — a two-column grid — and came
+out a third of its width. Grep the other sheets before naming a new class.
+
+**`--silent` hides the reason.** The grader runs
+`npm run --silent test:harness`, and when the harness entrypoint is missing npm
+fails without saying why, so the learner gets "crashed" and an empty output
+panel. The same flag wasted the first run of `measure-harness.ts`.
 
 ## Things that will look like bugs and are not
 
@@ -135,3 +158,10 @@ Full list of known gaps is at the end of `README.md`.
   stops following. That is deliberate.
 - A widget's own state resets on reload. It only ever existed inside the VM; the
   source is rehydrated from history, the state is not.
+- Two `Encountered a script tag while rendering React component` errors appear
+  in the console on lesson 1. They come from inside `@arrow-js/sandbox`, which
+  mounts a script into its shadow root, and the widget works. React only warns
+  about this in development.
+- A submission comes back `crash` with no output. No course here pins a harness
+  image that has a `test:harness` script, so there is nothing to run. The
+  grading path itself is fine — see the next candidate above.

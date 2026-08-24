@@ -23,7 +23,7 @@ export interface LessonPaneProps {
   widget: WidgetMount | null;
   /** The most recent graded run, whichever exercise it belongs to. */
   exerciseRun: ExerciseRun | null;
-  onWidgetEvent: (event: WidgetEvent) => void;
+  onWidgetEvent: (event: WidgetEvent, widgetTitle: string) => void;
   onNavigate: (lessonId: number) => void;
   onAskTutor: (text: string) => void;
   onSubmitExercise: (exerciseId: string, code: string) => void;
@@ -103,7 +103,7 @@ export function LessonPane({
               key={widget.key}
               source={widget.source}
               context={widget.context}
-              onEvent={onWidgetEvent}
+              onEvent={(e) => onWidgetEvent(e, widget.title)}
             />
           </div>
           <p className="island-foot">
@@ -151,6 +151,30 @@ export function LessonPane({
           </header>
 
           <Markdown>{lesson.content}</Markdown>
+
+          {/* Widgets the COURSE ships, as opposed to the one the tutor may have
+              written above. They sit after the prose because they illustrate
+              what was just read, and they are part of the lesson rather than a
+              reaction to this learner — so they carry no "built for you just
+              now" framing. Until now nothing rendered these at all: the seed
+              course has shipped one since Phase 0 and no learner had seen it. */}
+          {lesson.widgets.map((w) => (
+            <section className="island" key={w.id} aria-label={`Interactive: ${w.title}`}>
+              <div className="island-head">
+                <SparkleIcon size={15} weight="fill" style={{ color: "var(--accent)" }} />
+                <span className="island-title">{w.title}</span>
+                <span className="spacer" />
+                <span className="nano faint">Part of this lesson</span>
+              </div>
+              <div className="island-body">
+                <ArrowIsland
+                  source={w.source}
+                  context={w.context}
+                  onEvent={(e) => onWidgetEvent(e, w.title)}
+                />
+              </div>
+            </section>
+          ))}
 
           {lesson.exercise && (
             <ExercisePanel

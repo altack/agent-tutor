@@ -18,10 +18,13 @@ import {
   readLesson,
 } from "@/lib/course/snapshot";
 import type { CourseSnapshot } from "@/lib/course/types";
+import { buildWidgetContext } from "@/lib/course/widget-context";
 import { recordSubmission } from "@/lib/exercises";
 import { applyProgress } from "@/lib/progress";
 import { graderSandbox, sandboxEnabled } from "@/lib/sandbox";
 import type { TutorEvent } from "./events";
+
+export { buildWidgetContext };
 
 /** What a handler is allowed to touch. Narrow on purpose. */
 export interface ToolContext {
@@ -32,35 +35,6 @@ export interface ToolContext {
   /** The learner's current lesson, so a widget asking for `lessonTitle` gets one. */
   currentLesson: number;
   emit: (event: TutorEvent) => void;
-}
-
-/**
- * The read-only slice a widget may pull across the host bridge.
- *
- * Shared by the live `emitWidget` path and by rehydration on page load. If
- * these two ever built the context separately they would drift, and a widget
- * would silently see different values after a refresh than it saw when the
- * tutor emitted it.
- *
- * Only declared keys are exposed, and everything here is already visible to the
- * learner it belongs to — no tokens, no identifiers beyond the session's own.
- */
-export function buildWidgetContext(
-  snapshot: CourseSnapshot,
-  currentLesson: number,
-  contextKeys: unknown,
-): Record<string, unknown> {
-  const keys = Array.isArray(contextKeys) ? (contextKeys as string[]) : [];
-  const lesson = findLesson(snapshot, currentLesson);
-  const available: Record<string, unknown> = {
-    courseName: snapshot.metadata.name,
-    lessonTitle: lesson?.lesson.title ?? snapshot.metadata.name,
-    lessonId: currentLesson,
-    phaseTitle: lesson?.phase.title ?? "",
-  };
-  return Object.fromEntries(
-    keys.filter((k) => k in available).map((k) => [k, available[k]]),
-  );
 }
 
 const TOOL_DEFINITIONS: Anthropic.Tool[] = [

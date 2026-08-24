@@ -7,6 +7,7 @@ import { enrollments, sessions } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { findLesson, loadSnapshot, readLesson } from "@/lib/course/snapshot";
 import { stripRedundantTitle } from "@/lib/course/lesson-body";
+import { buildWidgetContext } from "@/lib/course/widget-context";
 import { latestSubmission, type LastSubmission } from "@/lib/exercises";
 
 const Args = z.object({
@@ -26,6 +27,20 @@ export interface ExerciseView {
   lastSubmission: LastSubmission | null;
 }
 
+/**
+ * A widget the course ships, as opposed to one the tutor writes mid-session.
+ *
+ * Same shape `ArrowIsland` mounts either way — the difference is provenance and
+ * lifetime. A published widget is part of the lesson, identical for every
+ * learner, and it is there before the tutor says anything.
+ */
+export interface PublishedWidget {
+  id: string;
+  title: string;
+  source: Record<string, string>;
+  context: Record<string, unknown>;
+}
+
 export interface LessonView {
   id: number;
   title: string;
@@ -34,6 +49,7 @@ export interface LessonView {
   objectives: string[];
   content: string;
   exercise: ExerciseView | null;
+  widgets: PublishedWidget[];
   prevId: number | null;
   nextId: number | null;
 }
@@ -81,6 +97,20 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
 
   const exercise = lesson.exercise;
 
+  // Read from the lesson body, which inlines them, rather than through
+  // `readWidget` — that is a second file read for source we already hold. The
+  // context slice is built by the same function the tutor's live widgets use,
+  // so a widget cannot see one set of values when the course ships it and
+  // another when the tutor emits it.
+  const widgets: PublishedWidget[] = (lesson.widgets ?? [])
+    .filter((w) => w.source?.["main.ts"] || w.source?.["main.js"])
+    .map((w) => ({
+      id: w.id,
+      title: w.title,
+      source: w.source,
+      context: buildWidgetContext(snapshot, lessonId, w.contextKeys),
+    }));
+
   return {
     id: lesson.id,
     title: lesson.title,
@@ -101,6 +131,7 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
           lastSubmission: await latestSubmission(learner.id, courseId, exercise.id),
         }
       : null,
+    widgets,
     prevId: i > 0 ? (flat[i - 1] ?? null) : null,
     nextId: i >= 0 && i < flat.length - 1 ? (flat[i + 1] ?? null) : null,
   };

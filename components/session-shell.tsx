@@ -331,22 +331,21 @@ export function SessionShell(props: SessionShellProps) {
    * because a widget must not be able to speak as the learner.
    */
   const onWidgetEvent = useCallback(
-    (event: WidgetEvent) => {
+    (event: WidgetEvent, widgetTitle: string) => {
       if (state.busy) return;
       // Every slider drag is noise and tokens. Only completion reaches the
       // tutor by default; the right threshold is per widget type and this is
       // the one place to tune it.
       if (event.type !== "complete") return;
+      // The title comes from whichever island fired, not from the live one:
+      // a lesson can show a widget the course shipped and a widget the tutor
+      // wrote at the same time, and the tutor has to be told which was used.
       void run(
-        {
-          kind: "widget_interaction",
-          widgetTitle: state.widget?.title ?? "widget",
-          detail: event.data,
-        },
-        `[used the "${state.widget?.title ?? "widget"}" widget]`,
+        { kind: "widget_interaction", widgetTitle, detail: event.data },
+        `[used the "${widgetTitle}" widget]`,
       );
     },
-    [run, state.busy, state.widget],
+    [run, state.busy],
   );
 
   const flat = useMemo(() => props.phases.flatMap((p) => p.lessons), [props.phases]);

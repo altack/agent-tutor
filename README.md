@@ -172,6 +172,19 @@ is not reading.
 
 Three things are worth knowing before changing any of it:
 
+**Two kinds of widget reach the pane, and they are not the same thing.** A
+course ships widgets in its snapshot; the tutor writes them mid-session. Both
+mount through `ArrowIsland` and both pull the same context slice through
+`lib/course/widget-context.ts`, so a widget cannot see one set of values when
+the course ships it and another when the tutor emits it. What differs is
+framing: a published widget is part of the lesson and says so, a tutor's is
+labelled as built for this learner just now.
+
+**There is no `loading.tsx` on `/learn`, and adding one breaks the page.** On
+Next 16.3.2 with Turbopack its streamed Suspense boundary leaves the resolved
+content unhydrated on a hard load — complete HTML, inert page, no error
+anywhere. `app/(app)/learn/[courseId]/page.tsx` carries the full account.
+
 **Course covers are generated, not photographed.** There is no stock image of
 "Row-Level Security", so `lib/brand/cover.ts` resolves each course to one wash,
 one motif and one palette, derived from its slug and biased by subject. Same
@@ -313,9 +326,6 @@ Known gaps found while verifying, not yet fixed:
   handles pasted text, fetched URLs and uploaded text files. PDF is refused
   outright rather than half-supported — naive extraction produces gibberish that
   would poison a course with no visible error.
-- **Publish-time widgets are never rendered.** `readWidget` exists and the seed
-  course ships one in the snapshot, but nothing calls it — only the tutor's
-  runtime `emitWidget` path reaches the pane.
 - **No course on this machine ships a gradeable harness.** The editor submits,
   the tutor grades, and `classify()` parses per-test results — but only from a
   harness image that emits the `AGENTTUTOR_RESULT:` line, and the seeded courses

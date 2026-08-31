@@ -21,7 +21,7 @@
  *     tab should stop the tokens we are paying for.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sessions, sessionMessages } from "@/lib/db/schema";
 import type { Session } from "@/lib/db/schema";
@@ -161,10 +161,24 @@ export class TutorSession {
     });
   }
 
-  /** Newest-last slice for hydrating the chat panel. */
+  /**
+   * Newest-last slice for hydrating the chat panel.
+   *
+   * `system` rows are excluded for the same reason `history()` excludes them,
+   * arrived at from the other direction: they are the per-turn state message,
+   * persisted for audit only. Without the filter every reload replayed them
+   * into the dock, where anything not roled "user" renders as the tutor — so
+   * roughly a third of the visible history was lines like "Learner is on
+   * Lesson 3, Phase 1. Running example: none yet", attributed to a tutor that
+   * never said them. That is a large part of what made the dock read as a
+   * wall of text.
+   */
   async recentMessages(limit = 50) {
     const rows = await db.query.sessionMessages.findMany({
-      where: eq(sessionMessages.sessionId, this.row.id),
+      where: and(
+        eq(sessionMessages.sessionId, this.row.id),
+        ne(sessionMessages.role, "system"),
+      ),
       orderBy: desc(sessionMessages.seq),
       limit,
     });
@@ -223,12 +237,15 @@ export class TutorSession {
    * that state only ever existed inside the VM.
    */
   async latestWidget(): Promise<{
+    id: string;
     title: string;
     source: Record<string, string>;
     context: Record<string, unknown>;
+    slot: "reader" | "exercise";
+    lessonId: number;
   } | null> {
-    const rows = await db.execute<{ input: unknown }>(sql`
-      select b->'input' as input
+    const rows = await db.execute<{ input: unknown; id: string }>(sql`
+      select b->'input' as input, b->>'id' as id
       from ${sessionMessages} s,
            lateral jsonb_array_elements(
              case when jsonb_typeof(s.content) = 'array' then s.content else '[]'::jsonb end
@@ -240,8 +257,9 @@ export class TutorSession {
       limit 1
     `);
 
-    const input = (rows as unknown as { input: unknown }[])[0]?.input as
-      | { title?: unknown; source?: unknown; contextKeys?: unknown }
+    const row = (rows as unknown as { input: unknown; id: string }[])[0];
+    const input = row?.input as
+      | { title?: unknown; source?: unknown; contextKeys?: unknown; slot?: unknown }
       | undefined;
     if (!input) return null;
 
@@ -253,9 +271,20 @@ export class TutorSession {
 
     const progress = await getOrCreateProgress(this.row.learnerId, this.row.courseId);
     return {
+      // Historical calls predate the id being carried, hence the fallback.
+      id: row?.id ?? "restored",
       title: String(input.title ?? "Widget"),
       source,
-      context: buildWidgetContext(this.snapshot, progress.currentLesson, input.contextKeys),
+      context: await buildWidgetContext(
+        this.snapshot,
+        progress.currentLesson,
+        input.contextKeys,
+      ),
+      slot: input.slot === "exercise" ? "exercise" : "reader",
+      // The lesson it was emitted for is not recorded anywhere, so the closest
+      // true answer is where the learner is now — which is also the lesson the
+      // context above was built against, so the two cannot disagree.
+      lessonId: progress.currentLesson,
     };
   }
 
@@ -427,6 +456,17 @@ export class TutorSession {
       messages.push({ role: "assistant", content: response.content });
       await this.append("assistant", response.content as Anthropic.ContentBlockParam[]);
 
+      // Commit every round, not just the last one. Text the tutor streamed
+      // before reaching for a tool used to be visible while it streamed and
+      // then vanish when the turn ended — `message` carried only the final
+      // round's content and the streaming buffer was wiped — and then reappear
+      // on the next page load, because Postgres had it all along. One
+      // assistant row per round is what history replays, so emitting one event
+      // per round is what makes the live view match it.
+      if (response.stop_reason === "tool_use") {
+        yield { type: "message", content: response.content };
+      }
+
       if (response.stop_reason !== "tool_use") {
         if (response.stop_reason === "max_tokens") {
           yield {
@@ -444,6 +484,16 @@ export class TutorSession {
       const toolUses = response.content.filter(
         (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
       );
+
+      // Announce the work BEFORE doing it. `runTool` emits its own start/end
+      // pair into `pending`, but `pending` only drains after every tool in the
+      // round has resolved — so start and end used to arrive microseconds
+      // apart, and the "running evaluateExercise" line was never on screen
+      // during the 700ms+ the learner actually spends waiting for a grade.
+      for (const block of toolUses) {
+        yield { type: "tool", name: block.name, phase: "start" };
+      }
+
       const results = await Promise.all(toolUses.map((b) => runTool(toolCtx, b)));
 
       while (pending.length) yield pending.shift()!;

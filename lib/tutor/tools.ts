@@ -22,6 +22,7 @@ import { buildWidgetContext } from "@/lib/course/widget-context";
 import { recordSubmission } from "@/lib/exercises";
 import { applyProgress } from "@/lib/progress";
 import { graderSandbox, sandboxEnabled } from "@/lib/sandbox";
+import { renderRecipes } from "./recipes";
 import type { TutorEvent } from "./events";
 
 export { buildWidgetContext };
@@ -43,13 +44,27 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
     description:
       "Write an interactive widget and render it into the lesson pane — your " +
       "source, authored now, for this learner. This is the platform's main " +
-      "teaching surface for anything with MOVING PARTS: a value that updates, " +
-      "a derived value that only recomputes sometimes, a diff between two " +
-      "states, an order of operations, a toggle that changes behaviour. " +
-      "Prefer building one over describing such a thing in prose.\n\n" +
+      "teaching surface, and it does two distinct jobs.\n\n" +
+      "SHOW something with MOVING PARTS: a value that updates, a derived value " +
+      "that only recomputes sometimes, a diff between two states, an order of " +
+      "operations, a toggle that changes behaviour. Prefer building one over " +
+      "describing such a thing in prose.\n\n" +
+      "ASK the learner something and take their answer here rather than in the " +
+      "chat: a multiple-choice check, 'predict what this prints before you run " +
+      "it', order these steps, fill the blank, which of these three would you " +
+      "reach for. This is the natural way to challenge them after a concept — " +
+      "they answer next to the thing being asked about, and you get a " +
+      "structured answer instead of a paragraph to interpret. Use `slot` to " +
+      "put the widget in the exercise panel when the question is about the " +
+      "exercise.\n\n" +
       "Prose and a code block are right for syntax, a definition, or a " +
-      "one-shot example. They cannot show behaviour over time. When the point " +
-      "of a concept is what HAPPENS, build it and let the learner drive it.\n\n" +
+      "one-shot example. They cannot show behaviour over time and they cannot " +
+      "take an answer. When the point of a concept is what HAPPENS, or when " +
+      "you want to know whether it landed, build it.\n\n" +
+      "Call readReference({what:'widget_recipes'}) for worked, tested source " +
+      "for the four shapes that cover most of this: a multiple-choice check, a " +
+      "two-state comparison, a stepper through an execution, and a live demo " +
+      "with a driveable input. Start from one rather than from memory.\n\n" +
       "RUNTIME SURFACE. The source runs in a QuickJS VM against a REDUCED " +
       "reimplementation of Arrow, not the published @arrow-js/core package. " +
       "Idiomatic Arrow that the standalone library documents will fail here, " +
@@ -63,8 +78,23 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "items.map(i => html`...`.key(i.id)) throws 'not a function' at mount. " +
       "Map to plain templates and accept unkeyed reconciliation.\n" +
       "- output({ type, data }) is a VM GLOBAL. Do not import it. It is the " +
-      "only outbound channel, so the discriminator lives in the payload: use " +
-      "type 'interact' for ongoing use and 'complete' when the learner is done.\n" +
+      "only outbound channel, so the discriminator lives in the payload:\n" +
+      "    type 'answer'   — the learner answered. Send " +
+      "{type:'answer', data:{prompt, answer}} where `prompt` is the question " +
+      "you asked and `answer` is what they chose. This ALWAYS reaches you, as " +
+      "a turn attributed to the learner, and you should reply to it the way " +
+      "you would reply to them typing it. Send it once, when they commit — not " +
+      "on every keystroke.\n" +
+      "    type 'interact' — ongoing use: a drag, a hover, an intermediate " +
+      "state. This does NOT interrupt you and does NOT produce a turn. The " +
+      "most recent one is delivered as context alongside the next answer, so " +
+      "use it for how they got there, never for something you need a reply to.\n" +
+      "    type 'complete' — the widget is finished with. Produces a turn.\n" +
+      "- Input events give you event.value and event.checked directly (also " +
+      "event.target.value / .checked). That is the whole forms surface: " +
+      "@click, @change and @input on buttons, radios, checkboxes, selects and " +
+      "text inputs all work, which is what makes a quiz or a questionnaire " +
+      "possible here.\n" +
       "- console.log works and is forwarded to the host.\n" +
       "- Session context is an ASYNC PULL, not a live binding: " +
       "import { getContext } from 'host-bridge:tutor' and await it once at " +
@@ -89,7 +119,18 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
           items: { type: "string" },
           description:
             "Session context keys this widget needs. Anything not listed is " +
-            "withheld from the host bridge.",
+            "withheld from the host bridge. Available: courseName, " +
+            "lessonTitle, lessonId, phaseTitle, exerciseId, exerciseTitle.",
+        },
+        slot: {
+          type: "string",
+          enum: ["reader", "exercise"],
+          description:
+            "Where it mounts. 'reader' (default) is above the lesson prose. " +
+            "'exercise' puts it inside the exercise panel, under the " +
+            "instructions — use that when the widget is about the exercise the " +
+            "learner is working on, so they answer beside the editor rather " +
+            "than scrolling away from it.",
         },
       },
       required: ["title", "source", "contextKeys"],
@@ -127,12 +168,17 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
   {
     name: "readReference",
     description:
-      "List the curriculum index, or read the objectives and exercise brief " +
-      "for one lesson without pulling its full body.",
+      "List the curriculum index, read the objectives and exercise brief for " +
+      "one lesson without pulling its full body, or fetch 'widget_recipes' — " +
+      "worked, tested widget source for this runtime to adapt rather than " +
+      "writing one from memory.",
     input_schema: {
       type: "object",
       properties: {
-        what: { type: "string", enum: ["curriculum", "lesson_summary"] },
+        what: {
+          type: "string",
+          enum: ["curriculum", "lesson_summary", "widget_recipes"],
+        },
         lessonId: { type: "integer" },
       },
       required: ["what"],
@@ -190,6 +236,12 @@ export const TUTOR_TOOLS: Anthropic.Tool[] = [...TOOL_DEFINITIONS].sort((a, b) =
 type Handler = (
   ctx: ToolContext,
   input: Record<string, unknown>,
+  /**
+   * The call's `tool_use_id`. `emitWidget` puts it on the widget so that an
+   * answer coming back can name which widget asked — two widgets with the same
+   * title were otherwise indistinguishable on the wire.
+   */
+  toolUseId: string,
 ) => Promise<string>;
 
 const handlers: Record<string, Handler> = {
@@ -222,6 +274,11 @@ const handlers: Record<string, Handler> = {
   async readReference(ctx, input) {
     if (input.what === "curriculum") {
       return JSON.stringify(lessonIndex(ctx.snapshot));
+    }
+    // Not JSON: it is source to read and adapt, and escaping four widgets into
+    // a JSON string makes it harder to read for no gain.
+    if (input.what === "widget_recipes") {
+      return renderRecipes();
     }
     const found = findLesson(ctx.snapshot, Number(input.lessonId));
     if (!found) return JSON.stringify({ error: "lesson not found" });
@@ -256,7 +313,7 @@ const handlers: Record<string, Handler> = {
     });
   },
 
-  async emitWidget(ctx, input) {
+  async emitWidget(ctx, input, toolUseId) {
     const source = input.source as Record<string, string> | undefined;
     if (!source || typeof source !== "object") {
       return "source must be an object of filename -> source text";
@@ -265,7 +322,8 @@ const handlers: Record<string, Handler> = {
       return "source must contain exactly one main.ts or main.js whose default export is the template";
     }
 
-    const context = buildWidgetContext(
+    const slot = input.slot === "exercise" ? "exercise" : "reader";
+    const context = await buildWidgetContext(
       ctx.snapshot,
       ctx.currentLesson,
       input.contextKeys,
@@ -273,11 +331,19 @@ const handlers: Record<string, Handler> = {
 
     ctx.emit({
       type: "widget",
+      id: toolUseId,
       title: String(input.title ?? "Widget"),
       source,
       context,
+      slot,
+      lessonId: ctx.currentLesson,
     });
-    return "Widget sent to the lesson pane. The learner sees it now; their interactions will arrive as observed-interaction turns.";
+    return (
+      `Widget mounted in the ${slot === "exercise" ? "exercise panel" : "lesson pane"}. ` +
+      "The learner sees it now. If they answer inside it, that answer arrives as " +
+      "their own turn and you should respond to it as you would to a typed reply. " +
+      "Ongoing fiddling does not interrupt you; it arrives as context on the answer."
+    );
   },
 
   async runCode(ctx, input) {
@@ -380,10 +446,17 @@ export async function runTool(
   block: Anthropic.ToolUseBlock,
 ): Promise<Anthropic.ToolResultBlockParam> {
   const handler = handlers[block.name];
-  ctx.emit({ type: "tool", name: block.name, phase: "start" });
+  // No `start` event here. The caller yields it directly before awaiting this,
+  // because everything emitted through `ctx.emit` is buffered until the whole
+  // tool round resolves — which for a start event means arriving after the work
+  // it was supposed to announce.
   try {
     if (!handler) throw new Error(`unknown tool: ${block.name}`);
-    const output = await handler(ctx, (block.input ?? {}) as Record<string, unknown>);
+    const output = await handler(
+      ctx,
+      (block.input ?? {}) as Record<string, unknown>,
+      block.id,
+    );
     return { type: "tool_result", tool_use_id: block.id, content: output };
   } catch (err) {
     const message =

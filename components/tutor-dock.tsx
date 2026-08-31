@@ -9,6 +9,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { Markdown } from "@/components/markdown";
+import { describeTranscript } from "@/lib/tutor/turn-display";
 import type { ChatMessage } from "@/components/session-shell";
 
 export interface TutorCommand {
@@ -47,6 +48,44 @@ function renderContent(content: ChatMessage["content"]): string {
     })
     .filter(Boolean)
     .join("\n\n");
+}
+
+/**
+ * One turn in the log.
+ *
+ * Long answers collapse. Nothing capped a turn before, against a 32,000-token
+ * output ceiling, so a single answer could push everything that came before it
+ * — including the learner's own question — off the top of a narrow dock. The
+ * cap is a scroll-and-expand rather than a truncation: the whole answer is
+ * always there, it just stops being the only thing on screen.
+ *
+ * The threshold is deliberately generous. Most turns should be well under it,
+ * and one that is not is a signal about the prompt, not about the dock.
+ */
+const LONG_TURN_CHARS = 900;
+
+function Turn({ role, body }: { role: ChatMessage["role"]; body: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = body.length > LONG_TURN_CHARS;
+
+  return (
+    <div className={`turn ${role}`}>
+      <span className="turn-who">{role === "user" ? "You" : "Tutor"}</span>
+      <div className="turn-body" data-clamped={long && !expanded ? "true" : undefined}>
+        <Markdown>{body}</Markdown>
+      </div>
+      {long && (
+        <button
+          type="button"
+          className="turn-more"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+        >
+          {expanded ? "Show less" : "Show all"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -150,15 +189,13 @@ export function TutorDock(props: TutorDockProps) {
         )}
 
         {props.messages.map((m) => {
-          const body = renderContent(m.content);
-          if (!body) return null;
+          const raw = renderContent(m.content);
+          if (!raw) return null;
+          // A learner's own turn was recorded as text written for the model.
+          // Show them what they did, not how it was labelled for the prompt.
+          const body = m.role === "user" ? describeTranscript(raw) : raw;
           return (
-            <div key={m.id} className={`turn ${m.role}`}>
-              <span className="turn-who">{m.role === "user" ? "You" : "Tutor"}</span>
-              <div className="turn-body">
-                <Markdown>{body}</Markdown>
-              </div>
-            </div>
+            <Turn key={m.id} role={m.role} body={body} />
           );
         })}
 

@@ -23,7 +23,7 @@ export interface LessonPaneProps {
   widget: WidgetMount | null;
   /** The most recent graded run, whichever exercise it belongs to. */
   exerciseRun: ExerciseRun | null;
-  onWidgetEvent: (event: WidgetEvent, widgetTitle: string) => void;
+  onWidgetEvent: (event: WidgetEvent, widgetTitle: string, widgetId?: string) => void;
   onNavigate: (lessonId: number) => void;
   onAskTutor: (text: string) => void;
   onSubmitExercise: (exerciseId: string, code: string) => void;
@@ -88,7 +88,7 @@ export function LessonPane({
 
   return (
     <div className="reader-inner">
-      {widget && (
+      {widget?.slot === "reader" && (
         <section className="island" aria-label={`Interactive: ${widget.title}`}>
           <div className="island-head">
             <SparkleIcon size={15} weight="fill" style={{ color: "var(--accent)" }} />
@@ -103,13 +103,13 @@ export function LessonPane({
               key={widget.key}
               source={widget.source}
               context={widget.context}
-              onEvent={(e) => onWidgetEvent(e, widget.title)}
+              onEvent={(e) => onWidgetEvent(e, widget.title, widget.id)}
             />
           </div>
           <p className="island-foot">
             {widget.key === 0
               ? "Restored from earlier in this session. Its own state resets on reload; the tutor's memory of it does not."
-              : "Using this tells the tutor something a chat message would not have."}
+              : "Answer or explore here — it reaches the tutor the same way typing does."}
           </p>
         </section>
       )}
@@ -170,7 +170,7 @@ export function LessonPane({
                 <ArrowIsland
                   source={w.source}
                   context={w.context}
-                  onEvent={(e) => onWidgetEvent(e, w.title)}
+                  onEvent={(e) => onWidgetEvent(e, w.title, w.id)}
                 />
               </div>
             </section>
@@ -185,6 +185,11 @@ export function LessonPane({
               exercise={lesson.exercise}
               lessonId={lesson.id}
               run={exerciseRun}
+              // A widget the tutor addressed to the exercise renders inside the
+              // panel rather than at the top of the pane, so the learner answers
+              // beside the editor instead of scrolling away from it.
+              check={widget?.slot === "exercise" ? widget : null}
+              onWidgetEvent={onWidgetEvent}
               onSubmit={onSubmitExercise}
               onAskTutor={onAskTutor}
             />

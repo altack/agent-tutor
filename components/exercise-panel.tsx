@@ -6,12 +6,15 @@ import {
   CheckCircleIcon,
   LightbulbIcon,
   PlayIcon,
+  SparkleIcon,
   WarningCircleIcon,
   XCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
+import { ArrowIsland, type WidgetEvent } from "@/components/arrow-island";
 import { CodeEditor } from "@/components/code-editor";
 import { Markdown } from "@/components/markdown";
 import type { ExerciseView } from "@/app/actions/course";
+import type { WidgetMount } from "@/components/session-shell";
 
 /** What the shell knows about the exercise the learner last ran. */
 export interface ExerciseRun {
@@ -33,6 +36,17 @@ export interface ExercisePanelProps {
   lessonId: number;
   /** Only ever the run for THIS exercise; the pane filters by id. */
   run: ExerciseRun | null;
+  /**
+   * A widget the tutor addressed to this exercise.
+   *
+   * Not every question about an exercise is answered by writing code. "Which of
+   * these would you reach for first?" and "what do you expect this to print?"
+   * are worth asking before the editor, and asking them in the chat dock means
+   * the learner answers somewhere other than where they are working. This
+   * mounts under the instructions instead.
+   */
+  check: WidgetMount | null;
+  onWidgetEvent: (event: WidgetEvent, widgetTitle: string, widgetId?: string) => void;
   onSubmit: (exerciseId: string, code: string) => void;
   onAskTutor: (text: string) => void;
 }
@@ -52,6 +66,8 @@ export function ExercisePanel({
   exercise,
   lessonId,
   run,
+  check,
+  onWidgetEvent,
   onSubmit,
   onAskTutor,
 }: ExercisePanelProps) {
@@ -89,6 +105,27 @@ export function ExercisePanel({
       <div className="exercise-instructions">
         <Markdown>{exercise.instructions}</Markdown>
       </div>
+
+      {check && (
+        <section className="island exercise-check" aria-label={`Interactive: ${check.title}`}>
+          <div className="island-head">
+            <SparkleIcon size={15} weight="fill" style={{ color: "var(--accent)" }} />
+            <span className="island-title">{check.title}</span>
+            <span className="spacer" />
+            <span className="nano faint">
+              {check.key === 0 ? "Restored" : "From the tutor"}
+            </span>
+          </div>
+          <div className="island-body">
+            <ArrowIsland
+              key={check.key}
+              source={check.source}
+              context={check.context}
+              onEvent={(e) => onWidgetEvent(e, check.title, check.id)}
+            />
+          </div>
+        </section>
+      )}
 
       <CodeEditor
         value={code}

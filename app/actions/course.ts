@@ -109,14 +109,16 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
   // context slice is built by the same function the tutor's live widgets use,
   // so a widget cannot see one set of values when the course ships it and
   // another when the tutor emits it.
-  const widgets: PublishedWidget[] = (lesson.widgets ?? [])
-    .filter((w) => w.source?.["main.ts"] || w.source?.["main.js"])
-    .map((w) => ({
-      id: w.id,
-      title: w.title,
-      source: w.source,
-      context: buildWidgetContext(snapshot, lessonId, w.contextKeys),
-    }));
+  const widgets: PublishedWidget[] = await Promise.all(
+    (lesson.widgets ?? [])
+      .filter((w) => w.source?.["main.ts"] || w.source?.["main.js"])
+      .map(async (w) => ({
+        id: w.id,
+        title: w.title,
+        source: w.source,
+        context: await buildWidgetContext(snapshot, lessonId, w.contextKeys),
+      })),
+  );
 
   return {
     id: lesson.id,

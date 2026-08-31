@@ -26,9 +26,32 @@ import { useEffect, useRef, useState } from "react";
  * channel name.
  */
 export type WidgetEvent =
+  /** Ongoing use — a drag, a toggle. Cheap, frequent, not worth a tutor turn. */
   | { type: "interact"; data: unknown }
+  /**
+   * The learner answered something the widget asked.
+   *
+   * Distinct from `interact` because it is the one payload the learner
+   * *intends* to send: a choice made in a quiz, a form submitted, an ordering
+   * settled. It is what makes answering inside the widget a real alternative to
+   * typing in the chat, so unlike `interact` it always reaches the tutor.
+   */
+  | { type: "answer"; data: unknown }
+  /** The widget considers itself done. */
   | { type: "complete"; data: unknown }
+  /**
+   * The island failed. NOT emittable by the widget — this is the host
+   * reporting that model-authored code did not boot or threw at mount.
+   */
   | { type: "error"; data: string };
+
+/**
+ * Types a widget may put in its own payload.
+ *
+ * `error` is deliberately absent: a widget that could emit it would be able to
+ * fake its own failure report to the tutor.
+ */
+const WIDGET_EMITTABLE = new Set(["interact", "answer", "complete"]);
 
 export interface ArrowIslandProps {
   /** Agent-authored source. Must contain exactly one `main.ts` or `main.js`. */
@@ -118,10 +141,17 @@ export function ArrowIsland({
           {
             output: (payload: unknown) => {
               const e = (payload ?? {}) as { type?: string; data?: unknown };
+              // Anything unrecognised degrades to `interact`, which is the
+              // channel that costs nothing — a widget cannot promote its own
+              // chatter to an answer by inventing a type name.
+              const type =
+                typeof e.type === "string" && WIDGET_EMITTABLE.has(e.type)
+                  ? (e.type as "interact" | "answer" | "complete")
+                  : "interact";
               onEventRef.current({
-                type: e.type === "complete" ? "complete" : "interact",
+                type,
                 data: "data" in e ? e.data : payload,
-              });
+              } as WidgetEvent);
             },
           },
           {

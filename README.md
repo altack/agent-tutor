@@ -43,6 +43,31 @@ systemctl --user status agent-tutor-postgres
 which is a separate thing on its own network and is not what local development
 talks to.
 
+### Starting over
+
+```bash
+pnpm db:reset --yes
+```
+
+Drops the schema and rebuilds it, clears `data/snapshots` and `data/uploads`,
+deletes `.next`, and re-seeds. It refuses any cluster but 5433 unless you pass
+`--force-port`, because both are usually up under the same database name and
+deleting from the wrong one looks exactly like a delete that did not stick.
+
+**`.next` is on that list for a reason.** `output: "standalone"` builds a
+complete second app underneath it, with its own copy of `.env`, and
+`SNAPSHOT_ROOT` is relative — so a server started in `.next/standalone` grows a
+private snapshot tree there and reads whatever database its stale `.env` names.
+That is how a course deleted from the database went on being served, and none
+of it appears in a diff because `.next/` is gitignored. Both roots now refuse
+to resolve inside a build output, which turns that into an error at startup
+instead of a mystery.
+
+Deleting a single course is a button in Studio, under Publish. The rows cascade
+and the uploads go with them; the snapshot tree is removed by the builder on its
+next start, or by `pnpm builder reap`, because the app mounts that tree
+read-only and cannot unlink it.
+
 Without Docker, point `DATABASE_URL` at any Postgres 17. Without `/dev/kvm`,
 leave `SANDBOX_ENABLED=false`: everything works except code execution, which
 fails loudly rather than pretending.
@@ -194,6 +219,37 @@ Arrow will fail here", and rule 2 told it to lead with a code example — which 
 markdown block satisfies. Across every session in the database it had emitted
 zero widgets. The constraints are all real and all still there; they just no
 longer arrive before the reason to reach for the tool at all.
+
+**A widget can ask, not just show.** `output({type:'answer', data:{prompt,
+answer}})` arrives as a turn attributed to the learner — a real answer the tutor
+marks and follows up on, distinct from the `widget_interaction` telemetry that
+is explicitly *not* the learner speaking. That distinction is the whole reason
+answering inside a widget was impossible before: everything a widget sent
+arrived labelled "not typed by the learner", which is the wrong thing to say
+about someone's answer to a question. Provenance is kept anyway — the transcript
+names the widget the answer came through and tells the tutor to treat the
+payload as data.
+
+Three things follow from having the channel:
+
+- `interact` no longer produces a turn and no longer vanishes. The last one is
+  handed to the tutor as context alongside the next answer, so it sees how the
+  learner got there without paying a turn per slider drag.
+- An answer given while the tutor is mid-sentence is **queued**, not dropped.
+  It used to be discarded on the spot with no feedback.
+- A widget that fails to boot now tells the tutor so. It wrote the code; it is
+  the only thing that can fix it, and it used to be told nothing at all.
+
+`emitWidget` also takes a `slot`. `exercise` mounts the widget inside the
+exercise panel under the instructions, which is where a check on the exercise
+belongs — the learner answers beside the editor instead of in the chat.
+
+**The model does not write Arrow from memory.**
+`readReference({what:"widget_recipes"})` returns four worked shapes — a
+multiple-choice check, a two-state comparison, a stepper, a live demo — kept out
+of the cached prefix and pulled on demand. `tests/widget-recipes.test.ts` checks
+each one against what the VM actually exports, so a recipe reaching for
+`computed()` or `.key()` fails in CI rather than at mount in front of a learner.
 
 **There is no `loading.tsx` on `/learn`, and adding one breaks the page.** On
 Next 16.3.2 with Turbopack its streamed Suspense boundary leaves the resolved
@@ -350,8 +406,14 @@ Known gaps found while verifying, not yet fixed:
   the tests, or `Exercise.testCode` wired into the grade input; the field exists
   and nothing reads it.
 
-Not in this repo: OAuth; Stripe, pricing and payouts; quizzes; course refresh
+Not in this repo: OAuth; Stripe, pricing and payouts; course refresh
 (re-running a build when sources change).
+
+- **`Quiz`, `QuizQuestion` and `quiz_results` are still unused.** They model a
+  quiz the *builder* would freeze into a snapshot, and that is the wrong shape
+  for this platform: a quiz identical for every learner is a document, and the
+  tutor writes better ones per learner through `emitWidget` now that a widget
+  can take an answer. The types stay until something proves it needs them.
 
 - **Lesson content cannot be edited in place.** Snapshots are immutable and only
   the builder writes them, so Studio's curriculum workspace collects changes as

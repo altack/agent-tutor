@@ -21,6 +21,7 @@ import { LessonPane } from "@/components/lesson-pane";
 import { Workspace, type PaneId } from "@/components/workspace";
 import { Cover } from "@/components/ui/cover";
 import { addNote } from "@/app/actions/progress";
+import { describeTurn } from "@/lib/tutor/turn-display";
 import { percent } from "@/lib/format";
 
 export interface ChatMessage {
@@ -31,9 +32,21 @@ export interface ChatMessage {
 
 export interface WidgetMount {
   key: number;
+  /** The emitWidget call's tool_use_id — travels back with an answer. */
+  id: string;
   title: string;
   source: Record<string, string>;
   context: Record<string, unknown>;
+  /** Above the prose, or inside the exercise panel beside the editor. */
+  slot: "reader" | "exercise";
+  /**
+   * The lesson it was written for.
+   *
+   * A widget used to stay pinned to the top of the reading pane no matter where
+   * the learner navigated, so an explanation of lesson 3 sat above lesson 7
+   * claiming to have been "built for you just now".
+   */
+  lessonId: number;
 }
 
 export interface SessionShellProps {
@@ -123,7 +136,15 @@ function reducer(state: State, action: Action): State {
         case "widget":
           return {
             ...state,
-            widget: { key: Date.now(), title: e.title, source: e.source, context: e.context },
+            widget: {
+              key: Date.now(),
+              id: e.id,
+              title: e.title,
+              source: e.source,
+              context: e.context,
+              slot: e.slot,
+              lessonId: e.lessonId,
+            },
           };
         case "progress":
           return {
@@ -245,14 +266,17 @@ export function SessionShell(props: SessionShellProps) {
   }, [state.messages.length, pane]);
 
   const run = useCallback(
-    async (input: TurnInput, echo: string) => {
+    async (input: TurnInput) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
       dispatch({
         type: "send",
-        text: echo,
+        // Derived, never passed in. The optimistic echo and the text a reload
+        // recovers from Postgres are two renderings of one turn, and every
+        // call site writing its own meant they said different things.
+        text: describeTurn(input),
         exerciseId: input.kind === "exercise_submit" ? input.exerciseId : undefined,
       });
       try {
@@ -279,14 +303,14 @@ export function SessionShell(props: SessionShellProps) {
   const send = useCallback(
     (text: string) => {
       setPane("tutor");
-      void run({ kind: "message", text }, text);
+      void run({ kind: "message", text });
     },
     [run],
   );
   const command = useCallback(
     (cmd: string) => {
       setPane("tutor");
-      void run({ kind: "command", command: cmd }, `/${cmd}`);
+      void run({ kind: "command", command: cmd });
     },
     [run],
   );
@@ -300,10 +324,7 @@ export function SessionShell(props: SessionShellProps) {
    */
   const submitExercise = useCallback(
     (exerciseId: string, code: string) => {
-      void run(
-        { kind: "exercise_submit", exerciseId, code },
-        `Submitted my solution to \`${exerciseId}\`.`,
-      );
+      void run({ kind: "exercise_submit", exerciseId, code });
     },
     [run],
   );
@@ -326,24 +347,90 @@ export function SessionShell(props: SessionShellProps) {
   );
 
   /**
+   * The last `interact` payload. Not a turn of its own — every slider drag
+   * would be one — but kept so that when an answer does arrive the tutor sees
+   * how the learner got there, which is the part a bare answer loses.
+   */
+  const workingsRef = useRef<unknown>(undefined);
+
+  /**
+   * One deferred widget turn.
+   *
+   * Answering inside a widget while the tutor is still streaming used to be
+   * discarded on the spot, with no feedback and nothing to retry — which is
+   * the worst thing that can happen to a reply the learner meant. It waits
+   * here instead. The latest answer wins: two in one turn means they changed
+   * their mind.
+   */
+  const queuedRef = useRef<TurnInput | null>(null);
+
+  useEffect(() => {
+    if (state.busy) return;
+    const queued = queuedRef.current;
+    if (!queued) return;
+    queuedRef.current = null;
+    void run(queued);
+  }, [state.busy, run]);
+
+  /**
    * The plasticity feedback loop: the tutor emits a widget, watches how the
-   * learner uses it, and adapts. Sent as `widget_interaction`, not as prose,
-   * because a widget must not be able to speak as the learner.
+   * learner uses it, and adapts.
+   *
+   * Four channels, three of which reach the tutor:
+   *
+   *   interact  telemetry. Cheap, frequent, kept as context for the next
+   *             answer rather than spent as a turn.
+   *   answer    the learner replying inside the widget instead of in the
+   *             chat. Always a turn — this is the whole point of the channel.
+   *   complete  the widget saying it is done.
+   *   error     the island failed to boot or threw. The tutor wrote the code,
+   *             so it is the only thing that can fix it, and it used to be
+   *             told nothing at all.
+   *
+   * The title and id come from whichever island fired, not from the live one:
+   * a lesson can show a widget the course shipped and a widget the tutor wrote
+   * at the same time, and the tutor has to be told which was used.
    */
   const onWidgetEvent = useCallback(
-    (event: WidgetEvent, widgetTitle: string) => {
-      if (state.busy) return;
-      // Every slider drag is noise and tokens. Only completion reaches the
-      // tutor by default; the right threshold is per widget type and this is
-      // the one place to tune it.
-      if (event.type !== "complete") return;
-      // The title comes from whichever island fired, not from the live one:
-      // a lesson can show a widget the course shipped and a widget the tutor
-      // wrote at the same time, and the tutor has to be told which was used.
-      void run(
-        { kind: "widget_interaction", widgetTitle, detail: event.data },
-        `[used the "${widgetTitle}" widget]`,
-      );
+    (event: WidgetEvent, widgetTitle: string, widgetId?: string) => {
+      if (event.type === "interact") {
+        workingsRef.current = event.data;
+        return;
+      }
+
+      let input: TurnInput;
+
+      if (event.type === "answer") {
+        const payload = (event.data ?? {}) as { prompt?: unknown; answer?: unknown };
+        const prompt = typeof payload.prompt === "string" ? payload.prompt : undefined;
+        // `{prompt, answer}` is the shape the tool description asks for, but a
+        // widget that sends the bare value is answering too — take the whole
+        // payload rather than dropping it on the floor.
+        const answer = "answer" in payload ? payload.answer : event.data;
+        input = {
+          kind: "widget_answer",
+          widgetTitle,
+          widgetId,
+          prompt,
+          answer,
+          workings: workingsRef.current,
+        };
+        workingsRef.current = undefined;
+      } else if (event.type === "complete") {
+        input = { kind: "widget_interaction", widgetTitle, detail: event.data };
+      } else {
+        input = {
+          kind: "widget_interaction",
+          widgetTitle,
+          detail: { widgetFailed: true, reason: event.data },
+        };
+      }
+
+      if (state.busy) {
+        queuedRef.current = input;
+        return;
+      }
+      void run(input);
     },
     [run, state.busy],
   );
@@ -457,7 +544,13 @@ export function SessionShell(props: SessionShellProps) {
           courseName={props.courseName}
           lessonId={state.viewingLesson}
           completed={state.progress.completedLessons.includes(state.viewingLesson)}
-          widget={state.widget}
+          // Only over the lesson it was written for. Elsewhere the pane shows
+          // whatever that lesson ships and nothing borrowed from another.
+          widget={
+            state.widget && state.widget.lessonId === state.viewingLesson
+              ? state.widget
+              : null
+          }
           exerciseRun={state.exercise}
           onWidgetEvent={onWidgetEvent}
           onNavigate={(id) => dispatch({ type: "view", lessonId: id, manual: true })}

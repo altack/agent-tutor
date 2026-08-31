@@ -1,7 +1,7 @@
 # Handoff
 
-State as of **2026-08-24**, commit `84c835b`. Read `README.md` first for what the
-thing *is*; this file is about picking the work back up.
+State as of **2026-08-31**. Read `README.md` first for what the thing *is*; this
+file is about picking the work back up.
 
 ## Bring the stack up
 
@@ -66,18 +66,32 @@ thing finished was the **exercise submission UI** — a Monaco editor in the
 lesson pane, wired to `evaluateExercise` through the grader, drawing per-test
 results under the editor while the tutor talks about them in the dock.
 
-**The database was empty when this picked up.** Settling on the one Postgres on
-5433 left the seeded data behind on the cluster that was dropped, so both
-courses and the demo learner were gone. Re-seeded with:
+**The database was reset deliberately on 31 Aug and holds one course** — the
+hand-built NgRx SignalStore, 35 lessons — plus the demo learner and the seed
+creator. `pnpm db:reset --yes` gets back to exactly that state.
 
-```bash
-pnpm exec tsx --env-file-if-exists=.env scripts/seed-course.ts   # needs SEED_SOURCE_ROOT
-pnpm seed:db
-```
+That reset closed the "deleted courses keep coming back" problem, which was
+three compounding causes and no caching at all:
 
-Only the hand-built NgRx SignalStore (35 lessons) is back. The agent-built
-Postgres RLS course is not — it came from a pasted document that was not kept,
-so rebuilding it means pasting sources into Studio again.
+- `.next/standalone` was a complete second app with its own `.env` on port
+  **5432** and its own `data/snapshots`, holding the Postgres RLS course this
+  file used to record as lost. It was on disk the whole time. `SNAPSHOT_ROOT`
+  and `UPLOAD_ROOT` now refuse to resolve inside a `.next` directory.
+- `publishSnapshot` upserted the `courses` row, so any builder job or seed run
+  holding a stale id recreated the course, published. It now refuses unless the
+  caller passes `create: true`.
+- `currentVersion()` listed the snapshot directory rather than reading
+  `course_snapshots`, so an orphan tree stayed readable. It is the builder's
+  version counter now; anything user-facing goes through `publishedVersion` in
+  `lib/course/owner.ts`.
+
+There is a real **delete** in Studio now (under Publish, confirmed by typing the
+slug). It deletes rows and uploads; the snapshot tree is reaped by the builder
+at startup or via `pnpm builder reap`, because the app mounts that tree `:ro`.
+
+**The agent-built Postgres RLS course is gone for good.** Its snapshot was
+deleted with the rest of `.next`; it came from a pasted document that was not
+kept, so rebuilding it means pasting sources into Studio again.
 
 **The sandbox is now on.** `SANDBOX_ENABLED=true` and `BOXLITE_SECCOMP=false`
 are set in the WSL `.env`; grading actually runs. Turn it off and submissions
@@ -108,6 +122,34 @@ Two things fell out of it that are worth knowing before touching the grader:
   separate lab box with egress to the registry for that one number, and needs
   `diskSizeGb: 8` on it or npm dies `ENOSPC` partway through the install.
 
+## The answer channel, and what is unverified about it
+
+A widget can now ASK. `output({type:'answer', data:{prompt, answer}})` becomes a
+`widget_answer` turn attributed to the learner, which the tutor is told to treat
+as a real reply. `interact` no longer costs a turn and is delivered as context
+on the next answer; `complete` and a boot failure both reach the tutor; an
+answer arriving mid-stream is queued rather than dropped. `emitWidget` takes a
+`slot`, and `exercise` mounts it inside the exercise panel. Full account in
+`README.md` under "The interface".
+
+The prompt and the tool description were rewritten to match — a length budget in
+layer 1, the ASK job spelled out, and four tested recipes behind
+`readReference({what:"widget_recipes"})` rather than in the cached prefix.
+
+**None of the model-facing half is verified.** The Anthropic account is out of
+credits — `live-turn.sh` returns `credit balance is too low` — so no tutor turn
+has run against any of it. What IS verified: 136 unit tests, typecheck, the
+whole app serving (`http-checks.sh` all green), and the reset end to end. What
+is NOT: whether the tutor actually reaches for `emitWidget` more often, whether
+it writes a working quiz from the recipes, and whether an answer round-trips
+through a real session. Do that first, with `live-turn.sh`, before building on
+any of it.
+
+Two numbers to take while doing it, since both changed and neither was measured:
+`session.measurePrefix()` for the cached prefix — the README's 3,549 is stale,
+the tools and layer-1 strings both grew substantially — and words per turn out
+of `session_messages`, which is what the length budget is supposed to move.
+
 ## Next candidates
 
 1. **A gradeable harness image.** The submission path is complete and per-test
@@ -117,24 +159,19 @@ Two things fell out of it that are worth knowing before touching the grader:
    Either bake an image that emits `AGENTTUTOR_RESULT:`, or wire
    `Exercise.testCode` — the field exists in the schema and in the snapshot
    format, and nothing reads it. Given the measurement above, bake `node --test`
-   and not Vitest.
+   and not Vitest. **This was the agreed next piece before the widget work
+   jumped the queue.**
 2. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.
-3. **Keep pushing the tutor to build UI, and do NOT teach the builder to ship
-   it.** Widgets are the agent's medium, not the course's: they are supposed to
-   be written for one learner about the thing they are stuck on, not frozen
-   into a snapshot for everyone. The tutor had emitted zero in the whole
-   database until the tool description was rebalanced; the next question is
-   whether it now does so often enough and well enough, which needs real
-   sessions rather than one turn.
-
-   The publish-time path still works and the seed course's specimen renders,
-   but it is a fixture demonstrating the runtime's shape — not a content
-   strategy. Adding widget authoring to `lib/course/builder.ts` would be the
-   wrong direction and would also freeze model-authored executable code into an
+3. **Do NOT teach the builder to ship widgets.** Widgets are the agent's medium,
+   not the course's: written for one learner about the thing they are stuck on,
+   not frozen into a snapshot for everyone. Adding widget authoring to
+   `lib/course/builder.ts` would freeze model-authored executable code into an
    immutable snapshot reviewed once at publish, where the runtime path is
-   contained per session.
+   contained per session. The same argument is why `Quiz`/`QuizQuestion` and
+   `quiz_results` are still deliberately unused now that the tutor can ask a
+   question itself.
 
 Full list of known gaps is at the end of `README.md`.
 
@@ -153,6 +190,14 @@ carries the full account so nobody re-adds it.
 `app/layout.tsx`, so `app/styles/*.css` share one namespace. The learner's code
 editor was laid out by Studio's `.editor` rule — a two-column grid — and came
 out a third of its width. Grep the other sheets before naming a new class.
+
+**`.next` is a second application, not a cache.** `output: "standalone"` writes
+a complete app under it, including a copy of `.env` frozen at build time. Run
+`node .next/standalone/server.js` — the command the Dockerfile uses — and you
+get a server on a different database with a different snapshot tree, both
+gitignored. Half a day went into "deleted courses keep coming back" before that
+was found sitting on disk. `pnpm db:reset` deletes `.next`, and both roots now
+throw at startup rather than quietly resolving inside it.
 
 **`next dev` over a `next build` output looks exactly like the bug above.**
 `pnpm build` and `pnpm dev` share `.next`, and starting the dev server on a
@@ -184,6 +229,13 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
   stops following. That is deliberate.
 - A widget's own state resets on reload. It only ever existed inside the VM; the
   source is rehydrated from history, the state is not.
+- A widget stops showing when you navigate to another lesson. It records the
+  lesson it was written for and is not drawn over an unrelated one — it used to
+  stay pinned to the top of the pane claiming to have been "built for you just
+  now" above a lesson it had nothing to do with.
+- Dragging a slider in a widget produces no reply. `interact` is telemetry and
+  deliberately costs no turn; the tutor sees the most recent one as context when
+  the learner next answers something.
 - Two `Encountered a script tag while rendering React component` errors appear
   in the console on every page. They come from `app/layout.tsx:33` — the
   `THEME_BOOTSTRAP` inline script that sets `data-theme` before first paint —

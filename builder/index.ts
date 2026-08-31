@@ -12,6 +12,7 @@
  *   node dist/builder.js run <jobId>           run one job and exit
  *   node dist/builder.js publish <file.json>   write a prepared definition
  *   node dist/builder.js list [courseId]       show published snapshots
+ *   node dist/builder.js reap                  drop snapshot trees with no course
  */
 
 // Declared BEFORE anything imports the snapshot manager. `writeSnapshot` reads
@@ -37,6 +38,15 @@ async function main(): Promise<void> {
     case "list":
       await list(args[0]);
       break;
+    case "reap": {
+      const removed = await reapOrphanSnapshots();
+      console.log(
+        removed
+          ? `reaped ${removed} orphan snapshot tree(s)`
+          : "no orphan snapshot trees",
+      );
+      break;
+    }
     default:
       console.log(
         [
@@ -46,6 +56,7 @@ async function main(): Promise<void> {
           "  run <jobId>              run a single job and exit",
           "  publish <definition.json>  write an immutable snapshot directly",
           "  list [courseId]          show published snapshots",
+          "  reap                     delete snapshot trees no course row points at",
         ].join("\n"),
       );
       process.exitCode = command ? 1 : 0;
@@ -74,7 +85,56 @@ async function claimNext(): Promise<string | null> {
   return (rows as unknown as { id: string }[])[0]?.id ?? null;
 }
 
+/**
+ * Remove snapshot trees no course row points at.
+ *
+ * The builder is the only process allowed to unlink here, so this is where
+ * course deletion finishes. Two things produce an orphan: a course deleted from
+ * Studio (the rows go, the tree cannot), and a publish that crashed between
+ * writing the directory and recording it — the case `publish.ts` already calls
+ * "recoverable" and never actually recovered.
+ *
+ * Keyed on `courses`, not `course_snapshots`: a course that exists but has had
+ * a version pruned still owns its tree, and deleting that would be data loss
+ * rather than cleanup.
+ */
+async function reapOrphanSnapshots(): Promise<number> {
+  const { db } = await import("../lib/db");
+  const { courses } = await import("../lib/db/schema");
+  const { courseIdsOnDisk, removeCourseSnapshots } = await import("../lib/course/snapshot");
+
+  const onDisk = await courseIdsOnDisk();
+  if (onDisk.length === 0) return 0;
+
+  const known = new Set(
+    (await db.select({ id: courses.id }).from(courses)).map((r) => r.id),
+  );
+
+  let removed = 0;
+  for (const courseId of onDisk) {
+    if (known.has(courseId)) continue;
+    try {
+      if (await removeCourseSnapshots(courseId)) {
+        console.log(`builder: reaped orphan snapshot tree ${courseId}`);
+        removed++;
+      }
+    } catch (err) {
+      console.error(`builder: could not reap ${courseId}`, err);
+    }
+  }
+  return removed;
+}
+
 async function work(): Promise<void> {
+  // Once at startup rather than every poll: an orphan is created by a human
+  // deleting a course or by a crashed publish, neither of which happens on a
+  // three-second cadence, and a readdir of the whole tree per tick is waste.
+  const reaped = await reapOrphanSnapshots().catch((err) => {
+    console.error("builder: reap failed", err);
+    return 0;
+  });
+  if (reaped) console.log(`builder: reaped ${reaped} orphan snapshot tree(s)`);
+
   console.log(`builder: draining build_jobs every ${POLL_MS}ms`);
   let stopping = false;
   const stop = () => {
@@ -199,8 +259,11 @@ async function publish(file: string | undefined): Promise<void> {
   const { readFile } = await import("node:fs/promises");
   const { publishSnapshot } = await import("../lib/course/publish");
 
+  // An operator publishing a definition file by hand is the other legitimate
+  // way a course row comes into existence, so this path opts in. The queue
+  // path does not, and refuses a job whose course has been deleted.
   const definition = JSON.parse(await readFile(file, "utf8"));
-  const result = await publishSnapshot(definition);
+  const result = await publishSnapshot({ ...definition, create: true });
   console.log(
     `published ${definition.courseId} ${result.version} ` +
       `(${result.lessonCount} lessons, ${result.phaseCount} phases)`,

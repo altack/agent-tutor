@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { enrollments, sessions } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { findLesson, loadSnapshot, readLesson } from "@/lib/course/snapshot";
+import { publishedVersion } from "@/lib/course/owner";
 import { stripRedundantTitle } from "@/lib/course/lesson-body";
 import { buildWidgetContext } from "@/lib/course/widget-context";
 import { latestSubmission, type LastSubmission } from "@/lib/exercises";
@@ -88,7 +89,13 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
     ),
   });
 
-  const snapshot = await loadSnapshot(courseId, active?.snapshotVersion);
+  // No active session means nothing is pinned yet, so fall back to the version
+  // the DATABASE says is current — never to whatever `loadSnapshot` would find
+  // newest on disk, which outlives the rows that pointed at it.
+  const version = active?.snapshotVersion ?? (await publishedVersion(courseId));
+  if (!version) throw new Error("course has no published version");
+
+  const snapshot = await loadSnapshot(courseId, version);
   const lesson = await readLesson(snapshot, lessonId);
   const found = findLesson(snapshot, lessonId);
 

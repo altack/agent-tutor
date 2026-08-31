@@ -9,7 +9,12 @@ import { buildJobs, courses, courseSources, users } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { IngestError, ingestFile, ingestUrl } from "@/lib/course/ingest";
 import { freeSlug, ownedCourse } from "@/lib/course/owner";
-import { DuplicateSource, dropSource, storeSource } from "@/lib/course/store-source";
+import {
+  DuplicateSource,
+  dropCourseUploads,
+  dropSource,
+  storeSource,
+} from "@/lib/course/store-source";
 
 /**
  * Studio mutations.
@@ -361,6 +366,46 @@ export async function setPublished(courseId: string, published: boolean): Promis
   revalidatePath(`/studio/${courseId}`);
   revalidatePath("/courses");
   revalidatePath(`/courses/${course.slug}`);
+}
+
+/**
+ * Delete a course outright.
+ *
+ * There was no delete at all before this, which is why the only way to remove a
+ * course was hand-written SQL — and hand-written SQL cleans up nothing on disk.
+ *
+ * Two halves, deliberately split by who is allowed to write what:
+ *
+ *   - The rows go here. All nine foreign keys to `courses` are ON DELETE
+ *     CASCADE, so one statement takes sessions, messages, progress,
+ *     submissions, enrollments, sources, snapshots, jobs and analytics with it.
+ *   - The snapshot tree does NOT. The app mounts `snapshots/` read-only, so an
+ *     action that unlinked it would be claiming a permission the container does
+ *     not have (§16.2). The builder reaps the orphan on its next pass; until
+ *     then it is a directory nothing points at, which is exactly the state a
+ *     failed publish already leaves behind.
+ *
+ * Uploads are the app's own, so those go immediately.
+ */
+export async function deleteCourse(courseId: string): Promise<void> {
+  const user = await requireUser();
+  const course = await ownedCourse(courseId, user.id);
+
+  await db.delete(courses).where(eq(courses.id, courseId));
+
+  // After the rows, never before: a failure here leaves files without a course,
+  // which the reaper handles. The reverse leaves a course without its sources.
+  await dropCourseUploads(courseId).catch((err) => {
+    console.error(`[studio] could not remove uploads for ${courseId}`, err);
+  });
+
+  revalidatePath("/studio");
+  revalidatePath("/courses");
+  revalidatePath(`/courses/${course.slug}`);
+  revalidatePath("/dashboard");
+  // No redirect: this is called from a client transition that wraps it in a
+  // try/catch, and `redirect` signals by throwing — the catch would report a
+  // successful delete as a failure. The caller navigates.
 }
 
 // --- Preview ----------------------------------------------------------------

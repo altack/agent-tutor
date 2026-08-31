@@ -21,6 +21,22 @@ export async function ownedCourse(courseId: string, userId: string) {
   return course;
 }
 
+/**
+ * The version a learner should be served, according to the database.
+ *
+ * The counterpart to `currentVersion` in ./snapshot, which lists the directory.
+ * Callers that have no session to pin to must come here instead: a snapshot
+ * directory survives the deletion of every row that referenced it, and reading
+ * the newest one off disk serves a course that no longer exists.
+ */
+export async function publishedVersion(courseId: string): Promise<string | null> {
+  const course = await db.query.courses.findFirst({
+    where: eq(courses.id, courseId),
+    columns: { currentVersion: true },
+  });
+  return course?.currentVersion ?? null;
+}
+
 /** Slugs are derived from creator text, so they are sanitised, not trusted. */
 export function slugify(s: string): string {
   return s

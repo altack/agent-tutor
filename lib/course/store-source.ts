@@ -23,7 +23,33 @@ import { courseSources } from "@/lib/db/schema";
  * output, public folder and all.
  */
 function uploadRoot(): string {
-  return path.resolve(/* turbopackIgnore: true */ process.env.UPLOAD_ROOT ?? "./data/uploads");
+  const dir = path.resolve(
+    /* turbopackIgnore: true */ process.env.UPLOAD_ROOT ?? "./data/uploads",
+  );
+  // The default is relative, so it follows `process.cwd()`. A server started
+  // inside `.next/standalone` therefore grows its own upload tree there,
+  // invisible to git and to every tool that looks at `data/`. See the matching
+  // guard on SNAPSHOT_ROOT in ./snapshot.
+  if (dir.split(path.sep).includes(".next")) {
+    throw new Error(
+      `UPLOAD_ROOT resolved inside a build output: ${dir}. ` +
+        "Set UPLOAD_ROOT to an absolute path, or start the server from the repo root.",
+    );
+  }
+  return dir;
+}
+
+/**
+ * Remove one course's uploaded sources.
+ *
+ * Uploads are the app's to write — unlike snapshots, which only the builder may
+ * touch — so deleting a course can clean these up directly.
+ */
+export async function dropCourseUploads(courseId: string): Promise<void> {
+  const root = uploadRoot();
+  const dir = path.resolve(root, courseId);
+  if (!dir.startsWith(root + path.sep)) return;
+  await fs.rm(dir, { recursive: true, force: true });
 }
 
 export class DuplicateSource extends Error {

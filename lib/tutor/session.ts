@@ -26,6 +26,7 @@ import { db } from "@/lib/db";
 import { sessions, sessionMessages } from "@/lib/db/schema";
 import type { Session } from "@/lib/db/schema";
 import { loadSnapshot } from "@/lib/course/snapshot";
+import { publishedVersion } from "@/lib/course/owner";
 import type { CourseSnapshot } from "@/lib/course/types";
 import { getOrCreateProgress, noteSessionStart } from "@/lib/progress";
 import { recordTurnUsage, track } from "@/lib/analytics";
@@ -99,7 +100,13 @@ export class TutorSession {
       return new TutorSession(existing, snapshot, buildCourseLayer(snapshot));
     }
 
-    const snapshot = await loadSnapshot(courseId);
+    // A new session pins the version the DATABASE calls current. Resolving it
+    // from the newest directory on disk would open sessions against snapshots
+    // whose course rows are gone.
+    const version = await publishedVersion(courseId);
+    if (!version) throw new Error(`course ${courseId} has no published version`);
+
+    const snapshot = await loadSnapshot(courseId, version);
     const [row] = await db
       .insert(sessions)
       .values({

@@ -2,13 +2,15 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowSquareOutIcon,
   CheckCircleIcon,
   CopyIcon,
+  TrashIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { setPublished } from "@/app/actions/studio";
+import { deleteCourse, setPublished } from "@/app/actions/studio";
 
 export interface PublishControlsProps {
   courseId: string;
@@ -138,6 +140,8 @@ export function PublishControls({
             <span>{error}</span>
           </p>
         )}
+
+        <DeleteCourse courseId={courseId} slug={slug} />
       </div>
     );
   }
@@ -175,6 +179,107 @@ export function PublishControls({
           <span>{error}</span>
         </p>
       )}
+
+      <DeleteCourse courseId={courseId} slug={slug} />
     </div>
+  );
+}
+
+/**
+ * Delete, as opposed to unpublish.
+ *
+ * There was no delete at all until now, so the only way to remove a course was
+ * SQL against the database — which cleans up the rows and nothing else, and is
+ * how courses kept coming back. This is the supported way, and it says plainly
+ * what unpublish deliberately does not: everything goes, including other
+ * people's progress.
+ *
+ * Confirmation is by typing the slug rather than clicking twice. Unpublish is
+ * reversible and gets a click; this is not and does not.
+ */
+function DeleteCourse({ courseId, slug }: { courseId: string; slug: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const remove = () => {
+    setError(null);
+    start(async () => {
+      try {
+        await deleteCourse(courseId);
+        router.push("/studio");
+        router.refresh();
+      } catch {
+        setError("Could not delete the course. Nothing was removed.");
+      }
+    });
+  };
+
+  if (!open) {
+    return (
+      <>
+        <div className="rule" />
+        <button
+          type="button"
+          className="btn btn-sm btn-quiet"
+          style={{ justifySelf: "start" }}
+          onClick={() => setOpen(true)}
+        >
+          <TrashIcon size={15} />
+          Delete this course
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="rule" />
+      <div className="notice notice-danger">
+        <WarningCircleIcon size={16} />
+        <span className="stack-3">
+          <span>
+            <strong>Delete this course permanently?</strong> The curriculum,
+            every source you added, every enrolled learner&rsquo;s progress and
+            submissions, and the whole tutoring history go with it. This cannot
+            be undone.
+          </span>
+          <label className="stack-2 small">
+            Type <code>{slug}</code> to confirm.
+            <input
+              className="input"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder={slug}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+          <span className="cluster-tight">
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              disabled={pending || typed !== slug}
+              onClick={remove}
+            >
+              {pending ? "Deleting" : "Delete permanently"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-quiet"
+              onClick={() => {
+                setOpen(false);
+                setTyped("");
+              }}
+            >
+              Cancel
+            </button>
+          </span>
+          {error && <span role="alert">{error}</span>}
+        </span>
+      </div>
+    </>
   );
 }

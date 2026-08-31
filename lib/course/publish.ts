@@ -14,7 +14,7 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { courses, courseSnapshots, courseSources } from "@/lib/db/schema";
-import { writeSnapshot } from "./snapshot";
+import { chmodTreeWritable, writeSnapshot } from "./snapshot";
 import type { CourseSnapshot, SourceEntry } from "./types";
 
 export interface PublishInput {
@@ -24,6 +24,20 @@ export interface PublishInput {
   snapshot: Omit<CourseSnapshot, "dir" | "version" | "courseId">;
   /** Publish without flipping `courses.currentVersion` — for a preview build. */
   draft?: boolean;
+  /**
+   * Create the `courses` row when it does not exist.
+   *
+   * OFF by default, and that default is the point. The insert below is an
+   * upsert on `courses.id`, so without this check a publish for a deleted
+   * course silently recreates it — published, in the marketplace, enrollable.
+   * That is how deleted courses came back: any builder job or seed run holding
+   * a stale id resurrected it, and nothing in the delete path could have
+   * prevented that.
+   *
+   * The two callers that legitimately create a course from nothing — the seed
+   * script and `builder publish <definition.json>` — say so explicitly.
+   */
+  create?: boolean;
 }
 
 export interface PublishResult {
@@ -33,9 +47,25 @@ export interface PublishResult {
   phaseCount: number;
 }
 
+export class PublishError extends Error {}
+
 export async function publishSnapshot(input: PublishInput): Promise<PublishResult> {
   const { courseId, version, snapshot } = input;
-  const meta = snapshot.metadata;
+
+  // Before anything is written. A publish for a course that no longer exists
+  // is either a stale job or a resurrection, and neither should leave a
+  // directory behind for `currentVersion` to find.
+  if (!input.create) {
+    const existing = await db.query.courses.findFirst({
+      where: eq(courses.id, courseId),
+    });
+    if (!existing) {
+      throw new PublishError(
+        `course ${courseId} does not exist — refusing to publish. ` +
+          "Pass create: true to publish a course that has no row yet.",
+      );
+    }
+  }
 
   const written = await writeSnapshot({ courseId, version, snapshot });
 
@@ -128,15 +158,6 @@ async function discardSnapshot(dir: string): Promise<void> {
     await fs.rm(dir, { recursive: true, force: true });
   } catch (err) {
     console.error(`[publish] could not roll back ${dir}`, err);
-  }
-}
-
-async function chmodTreeWritable(dir: string): Promise<void> {
-  await fs.chmod(dir, 0o755).catch(() => {});
-  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) await chmodTreeWritable(full);
-    else await fs.chmod(full, 0o644).catch(() => {});
   }
 }
 

@@ -859,7 +859,9 @@ async function main(): Promise<void> {
   const { ensureSeedUsers } = await import("./seed-users");
 
   await ensureSeedUsers(CREATOR_ID);
-  const result = await publishSnapshot(definition);
+  // Seeding is the one path whose whole job is to create the course row from a
+  // fixed id, so it opts in to what `publishSnapshot` otherwise refuses.
+  const result = await publishSnapshot({ ...definition, create: true });
 
   console.log(
     `seeded "NgRx SignalStore" v${result.version} — ${lessonCount} lessons across ${phases.length} phases`,

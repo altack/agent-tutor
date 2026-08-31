@@ -31,13 +31,42 @@ import type {
   WidgetDef,
 } from "./types";
 
+// Declared before SNAPSHOT_ROOT because the root guard below throws one at
+// module evaluation, which is earlier than a class declaration further down
+// would have been initialised.
+export class SnapshotError extends Error {}
+
 // turbopackIgnore keeps Next's file tracer from concluding that a runtime
 // path.resolve on an env var means the whole project should be bundled into the
 // standalone output. The snapshot tree is a bind mount, not build input — it is
 // resolved at runtime and must never be traced.
-export const SNAPSHOT_ROOT = path.resolve(
-  /*turbopackIgnore: true*/ process.env.SNAPSHOT_ROOT ?? "./data/snapshots",
+export const SNAPSHOT_ROOT = assertRealRoot(
+  path.resolve(/*turbopackIgnore: true*/ process.env.SNAPSHOT_ROOT ?? "./data/snapshots"),
 );
+
+/**
+ * Refuse a root inside a build output directory.
+ *
+ * `SNAPSHOT_ROOT` defaults to a RELATIVE path, so it resolves against
+ * `process.cwd()` — and `output: "standalone"` produces a second, complete app
+ * under `.next/standalone` whose cwd is itself. Starting that server (the
+ * command the Dockerfile uses) silently grows a private snapshot tree there,
+ * with its own copy of `.env`. That is how a course deleted from the database
+ * kept re-appearing: it was still on disk under `.next/`, being served by a
+ * build nobody remembered starting, against a different Postgres.
+ *
+ * `.next/` is gitignored, so nothing about it shows up in a diff. Fail loudly
+ * instead.
+ */
+function assertRealRoot(dir: string): string {
+  if (dir.split(path.sep).includes(".next")) {
+    throw new SnapshotError(
+      `SNAPSHOT_ROOT resolved inside a build output: ${dir}. ` +
+        "Set SNAPSHOT_ROOT to an absolute path, or start the server from the repo root.",
+    );
+  }
+  return dir;
+}
 
 /**
  * The builder process sets this. Nothing else may. It is a second lock behind
@@ -49,8 +78,6 @@ const IS_BUILDER = process.env.AGENT_TUTOR_ROLE === "builder";
 
 /** courseId and version reach us from user input. Nothing else is accepted. */
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
-export class SnapshotError extends Error {}
 
 function versionDir(courseId: string, version: string): string {
   if (!SAFE_ID.test(courseId)) throw new SnapshotError(`invalid courseId: ${courseId}`);
@@ -73,7 +100,16 @@ async function readJson<T>(file: string): Promise<T> {
   return JSON.parse(await fs.readFile(file, "utf8")) as T;
 }
 
-/** Newest version directory by semver-ish ordering, or null if the course has none. */
+/**
+ * Newest version DIRECTORY by semver-ish ordering, or null if there is none.
+ *
+ * This reads the filesystem, not the database, which makes it the right answer
+ * to "what version number is free?" and the WRONG answer to "what should a
+ * learner be served?" — an orphaned directory outlives the rows that pointed at
+ * it, and answering the second question from here is what kept deleted courses
+ * readable. The builder uses it for numbering; anything user-facing passes
+ * `courses.currentVersion` (see `publishedVersion` in ./owner).
+ */
 export async function currentVersion(courseId: string): Promise<string | null> {
   if (!SAFE_ID.test(courseId)) throw new SnapshotError(`invalid courseId: ${courseId}`);
   let entries: string[];
@@ -366,4 +402,66 @@ async function chmodTreeReadOnly(dir: string): Promise<void> {
   }
 }
 
-export const __test = { versionDir, compareVersions };
+/**
+ * Take the read-only bits back off a tree so it can be removed.
+ *
+ * `writeSnapshot` leaves 0o444 files inside a 0o555 directory, so `fs.rm`
+ * fails on a snapshot without this. Lives here rather than in `publish.ts`
+ * because it is the exact inverse of `chmodTreeReadOnly` above, and the two
+ * drift apart if they sit in different files.
+ */
+export async function chmodTreeWritable(dir: string): Promise<void> {
+  await fs.chmod(dir, 0o755).catch(() => {});
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) await chmodTreeWritable(full);
+    else await fs.chmod(full, 0o644).catch(() => {});
+  }
+}
+
+/** Every version of one course. Validated the same way `versionDir` is. */
+function courseDir(courseId: string): string {
+  if (!SAFE_ID.test(courseId)) throw new SnapshotError(`invalid courseId: ${courseId}`);
+  const dir = path.resolve(SNAPSHOT_ROOT, courseId);
+  const root = SNAPSHOT_ROOT.endsWith(path.sep) ? SNAPSHOT_ROOT : SNAPSHOT_ROOT + path.sep;
+  if (!dir.startsWith(root)) throw new SnapshotError("snapshot path escapes root");
+  return dir;
+}
+
+/**
+ * Delete every version of one course.
+ *
+ * Builder-only, for the same reason writing is: the app container mounts this
+ * tree `:ro`, so a Server Action that deleted snapshots would be claiming a
+ * permission it does not have. Deleting a course from Studio removes the
+ * database rows; `reapOrphanSnapshots` in the builder removes what they
+ * pointed at.
+ */
+export async function removeCourseSnapshots(courseId: string): Promise<boolean> {
+  if (!IS_BUILDER) {
+    throw new SnapshotError(
+      "snapshots are removable only by the builder process (AGENT_TUTOR_ROLE=builder)",
+    );
+  }
+  const dir = courseDir(courseId);
+  try {
+    await fs.access(dir);
+  } catch {
+    return false;
+  }
+  await chmodTreeWritable(dir);
+  await fs.rm(dir, { recursive: true, force: true });
+  return true;
+}
+
+/** Course ids with a directory in the tree, whether or not the database knows them. */
+export async function courseIdsOnDisk(): Promise<string[]> {
+  try {
+    const entries = await fs.readdir(SNAPSHOT_ROOT, { withFileTypes: true });
+    return entries.filter((e) => e.isDirectory() && SAFE_ID.test(e.name)).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+export const __test = { versionDir, compareVersions, courseDir };

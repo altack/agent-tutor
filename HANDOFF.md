@@ -75,13 +75,24 @@ invocations, so helper scripts must live under `~`.
 ## Where the work stopped
 
 Phase 0 complete, most of Phase 1, and the Phase 4 Course Builder. The last
-thing finished was the **exercise submission UI** — a Monaco editor in the
-lesson pane, wired to `evaluateExercise` through the grader, drawing per-test
-results under the editor while the tutor talks about them in the dock.
+thing finished, on 8 Dec, is **grading that actually grades**: exercise tests
+ship in the snapshot as `testCode`, a grader image bakes the course's packages
+and a `node:test` harness, and a submission comes back as per-test rows with
+assertion messages. Full account in `README.md` under "What grades it".
 
-**The database was reset deliberately on 31 Aug and holds one course** — the
-hand-built NgRx SignalStore, 35 lessons — plus the demo learner and the seed
-creator. `pnpm db:reset --yes` gets back to exactly that state.
+Verified: `pnpm grader:image` builds the NgRx image without Docker in ~10 s,
+reproducibly, and its self-test passes 4/4 through the real port.
+`pnpm check:exercises` grades both seed exercises: each reference solution
+passes 6/6, each starter fails 6/6. A buggy submission sent as a real
+`exercise_submit` turn came back as six rows, four failing, and the tutor
+explained each from its message. Not verified: the exercise panel drawing those
+rows. No browser was connected; the event shape is the one it already consumed.
+
+**The seed course is now v1.1.0**, adding the tests, reference solutions and
+the new image pin. The dev database holds both 1.0.0 and 1.1.0;
+`pnpm db:reset --yes` seeds 1.1.0 only. **Grading needs the image built first**:
+`data/images/` is gitignored and survives a reset, so it is once per machine.
+Rebuild it after any change under `grader/`.
 
 That reset closed the "deleted courses keep coming back" problem, which was
 three compounding causes and no caching at all:
@@ -217,19 +228,22 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
 
 ## Next candidates
 
-1. **A gradeable harness image.** The submission path is complete and per-test
-   parsing is proven, but no course on this machine can produce per-test rows:
-   the seeded snapshots pin a stock `node:22-alpine` with no `test:harness`
-   script, so a submission comes back `crash` with the npm error as its output.
-   Either bake an image that emits `AGENTTUTOR_RESULT:`, or wire
-   `Exercise.testCode` — the field exists in the schema and in the snapshot
-   format, and nothing reads it. Given the measurement above, bake `node --test`
-   and not Vitest. **This was the agreed next piece before the widget work
-   jumped the queue.**
-2. **Course refresh.** `courseSources.contentHash` exists to detect changed
+1. **Look at the exercise panel with real rows in it.** Open lesson 11 in the
+   browser, submit something wrong, and check the per-test table. It has only
+   ever drawn the single-row fallback. Cheap, and the last unverified piece of
+   grading.
+2. **Make the builder write graded exercises.** Builder-made courses still get
+   exercises with no `testCode`, pinned to a stock Node image, so their
+   submissions come back `crash`. The builder should write `testCode` and
+   `solutionCode` and run `check:exercises` before publishing: a solution that
+   fails or a starter that passes is a broken exercise. It also needs an image
+   for the course's packages, either by picking a known one or by building from
+   a generated `grader/images/<course>/package.json`. That last part is the real
+   design question: whether image builds happen per course or per stack.
+3. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.
-3. **Do NOT teach the builder to ship widgets.** Widgets are the agent's medium,
+4. **Do NOT teach the builder to ship widgets.** Widgets are the agent's medium,
    not the course's: written for one learner about the thing they are stuck on,
    not frozen into a snapshot for everyone. Adding widget authoring to
    `lib/course/builder.ts` would freeze model-authored executable code into an
@@ -239,6 +253,17 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
    question itself.
 
 Full list of known gaps is at the end of `README.md`.
+
+**Other sandboxes, looked at on 8 Dec and not adopted.** qbox is a self-hosted
+Firecracker control plane with a Python SDK, marked alpha: it would turn an
+embedded library into a service to run. microsandbox is the real alternative:
+the same shape as Boxlite (no daemon, a Node SDK, OCI images, secrets that never
+enter the VM), claiming <100 ms boot, but self-described beta with breaking
+changes. Its pages do not state a full network-off switch, process limits, its
+file-write API, local OCI layouts, or WSL2. Boot is not where the time goes
+(the harness is 90-98% of a warm grade), and only `lib/sandbox/boxlite.ts`
+names the runtime. Revisit if Boxlite stalls; the test would be
+`measure-harness.ts` against it, plus booting `data/images/` layouts.
 
 ## Traps
 
@@ -312,6 +337,14 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
   from. The script does its job on the server-rendered HTML; React is warning
   that it will not re-run on a client render, where the theme is already set.
   Noisy rather than broken, and it warns only in development.
-- A submission comes back `crash` with no output. No course here pins a harness
-  image that has a `test:harness` script, so there is nothing to run. The
-  grading path itself is fine — see the next candidate above.
+- A submission comes back `crash` with no output. Either the exercise has no
+  `testCode` (anything builder-made) and its stock image has no
+  `test:harness`, or the course's grader image has not been built on this
+  machine. The stderr names which: "has no /opt/agenttutor/grade. Build one
+  with pnpm grader:image" is the second.
+- The first submission in a session takes 1.5–2 s and the rest about 0.5 s.
+  The first one boots the box. A warm grade is mostly Angular loading — see
+  README.
+- A session started before 8 Dec still grades with no per-test rows. It is
+  pinned to seed v1.0.0, which has no tests and the stock image. Sessions keep
+  the version they opened with.

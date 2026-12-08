@@ -85,8 +85,16 @@ app cannot write snapshots itself:
 pnpm builder:work             # drains build_jobs, in its own process
 ```
 
+To grade exercises, build the course's grader image once (WSL/Linux, needs
+`SANDBOX_ENABLED=true` for its self-test). It survives `db:reset`:
+
 ```bash
-pnpm test                     # 139 unit tests, no database or network needed
+pnpm grader:image             # grader/images/ngrx-signals → data/images/
+pnpm check:exercises          # every solution passes, every starter fails
+```
+
+```bash
+pnpm test                     # 150 unit tests, no database or network needed
 pnpm typecheck
 ```
 
@@ -151,6 +159,62 @@ Every attempt is written to `exercise_submissions`, failures included: the table
 is the only record of how a learner got to a passing answer, and `durationMs` on
 each row is one more sample of the harness question above.
 
+### What grades it
+
+**The snapshot carries the tests; the image carries the runtime.** An
+exercise's `testCode` is a `node:test` file, written into the grader box as
+`solution.test.ts` beside the learner's `solution.ts`. The course pins an image
+*name* (`runtime.harnessImage`), and the image bakes Node, the course's
+packages at exact versions, and the harness under `/opt/agenttutor`. Tests are
+versioned with the course and frozen with it; packages are a runtime concern and
+do not belong in every snapshot. The model supplies neither, so the tutor still
+cannot swap in tests of its own.
+
+**The harness is `node --test` with a reporter of ours**, not Vitest: the
+measurement below is the whole reason. `grader/harness/reporter.mjs` turns the
+run into the `AGENTTUTOR_RESULT:` line `classify()` parses, with each failure's
+assertion message, and lifts a file that cannot load (a syntax error, a bad
+import) into a row carrying the source line and the error rather than "crashed".
+
+**A learner cannot forge a pass.** The reporter runs in the test runner's parent
+process; the learner's code runs in the child, whose stdout is a pipe to the
+reporter, not the box's stdout. Learner output is shown indented, so no line of
+it can start with the marker, and `classify()` reads the last marker anyway.
+`process.exit(0)` at import, which `node:test` itself counts as a passing file,
+comes back as a failing row and a `failed` outcome. `tests/grader-harness.test.ts`
+runs each of those cases for real.
+
+**Images are built without Docker.** `pnpm grader:image` fetches the base image
+from its registry, installs the packages on the host, and writes base + one
+layer as a standard OCI layout under `data/images/`. Boxlite boots it directly
+(`rootfsPath`), and `lib/sandbox/images.ts` prefers a local layout to the
+registry for the same name. The build is reproducible: the same inputs give the
+same digest. Then it boots the result and grades its own self-test through the
+real port. `skopeo copy oci:<dir> docker://…` publishes the layout unchanged
+when a deployment needs a registry.
+
+**The NgRx image needs Angular's JIT compiler preloaded.** `signalStore()`
+returns an injectable class in Angular's partial-compilation format, which
+nothing has linked outside an Angular build; `setup.mjs` loads
+`@angular/compiler` so Angular links it at runtime.
+
+Measured through the port on the NgRx image (one warm box, 1 CPU):
+
+| what | time |
+|---|---:|
+| first grade of a session (boot + run) | 1.5–2.2 s |
+| a warm grade, 6 tests | 510–540 ms |
+
+That is about 3× the 154 ms the harness measurement below got for four bare
+tests. The difference is loading Angular, twice: `--import` preloads the
+compiler in the runner's parent as well as in the child that runs the tests.
+Preloading in the child only measured ~70 ms faster, but needs Node's internal
+`NODE_TEST_CONTEXT` variable, so it is not done.
+
+`runCode` no longer goes through `npx tsx`. It runs the image's
+`/opt/agenttutor/run`, or plain `node` on an image without one. Node strips the
+types itself.
+
 ## Layout
 
 ```
@@ -181,11 +245,19 @@ lib/
   exercises/            submission reads and writes
   auth/  progress/  analytics/  notifications/  client/
 builder/index.ts        separate process — the ONLY snapshot writer
+grader/
+  harness/              grade, run, reporter.mjs → /opt/agenttutor in every image
+  images/ngrx-signals/  the NgRx course's packages, preloads and self-test
+scripts/build-grader-image.ts
+                        pnpm grader:image — an OCI layout, no Docker
+scripts/check-exercises.ts
+                        pnpm check:exercises — solutions pass, starters fail
 scripts/measure-harness.ts
                         how much of a graded submission is the harness
 scripts/seed-course.ts  the hand-built NgRx course. Not part of setup: it
                         needs ../learn-signal-store, which is not in this repo.
                         Run it directly with tsx when those sources are present.
+scripts/seed-exercises/ its exercise tests and reference solutions
 ```
 
 ## The interface
@@ -344,11 +416,12 @@ Two things fell out of the same run:
 - The per-test protocol works. A harness printing `AGENTTUTOR_RESULT:` came back
   through the port as three parsed tests in 65 ms, so `classify()`'s marker path
   is exercised, not assumed.
-- **`npx` on a network-denied box hangs rather than fails.** `runCode` shells out
-  to `npx tsx`, and against an image without `tsx` baked in it does not error —
-  it sits there for the full 20 s timeout and returns as if the learner's code
-  were slow. One binary missing from the pinned image turns every demonstration
-  the tutor tries to run into a 20-second stall with a misleading cause.
+- **`npx` on a network-denied box hangs rather than fails.** `runCode` shelled
+  out to `npx tsx`, and against an image without `tsx` baked in it does not
+  error — it sits there for the full 20 s timeout and returns as if the
+  learner's code were slow. One binary missing from the pinned image turned
+  every demonstration the tutor tried to run into a 20-second stall with a
+  misleading cause. Fixed: `runCode` now runs `node`, which strips types itself.
 
 Vitest had to be measured in a lab box with egress to the registry, because
 nothing on this machine has it baked into an image. That install is a build
@@ -402,14 +475,14 @@ Known gaps found while verifying, not yet fixed:
   handles pasted text, fetched URLs and uploaded text files. PDF is refused
   outright rather than half-supported — naive extraction produces gibberish that
   would poison a course with no visible error.
-- **No course on this machine ships a gradeable harness.** The editor submits,
-  the tutor grades, and `classify()` parses per-test results — but only from a
-  harness image that emits the `AGENTTUTOR_RESULT:` line, and the seeded courses
-  pin a stock `node:22-alpine` with no `test:harness` script in it. Submissions
-  come back `crash` with the npm error as output, which is a true answer to a
-  broken setup rather than a fake pass. Per-test rows need an image that bakes
-  the tests, or `Exercise.testCode` wired into the grade input; the field exists
-  and nothing reads it.
+- **Only the seed course is graded.** Its two exercises ship `testCode` and
+  `solutionCode` (`scripts/seed-exercises/`) and pin
+  `agent-tutor/grader-ngrx-signals:20`. The builder writes exercises without
+  tests and pins `GRADER_IMAGE`, a stock Node image, so a builder-made course's
+  submissions still come back `crash`, which is a true answer rather than a fake
+  pass. Closing that means the builder writing `testCode` and `solutionCode`,
+  running `check:exercises` before publish, and picking or building an image for
+  the course's packages.
 
 Not in this repo: OAuth; Stripe, pricing and payouts; course refresh
 (re-running a build when sources change).

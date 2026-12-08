@@ -30,11 +30,19 @@ export interface GradeInput {
    * nothing about isolation is given up.
    */
   sessionId: string;
-  /** Learner submission ONLY. The harness itself lives in the image. */
+  /**
+   * Written into the box's working directory before the command runs: the
+   * learner's submission, and for an exercise with `testCode`, the course's
+   * test file beside it. Never anything the model wrote as a test.
+   */
   files: Record<string, string>;
-  /** OCI image pinned to the course snapshot — bakes node_modules + the harness. */
+  /**
+   * Image NAME pinned to the course snapshot. It bakes the runtime: Node, the
+   * course's packages, and the harness under /opt/agenttutor. Resolved to a
+   * local OCI layout first, then the registry — see `images.ts`.
+   */
   harnessImage: string;
-  /** Command the harness runs. Defaults to the image's own test entrypoint. */
+  /** Command to run. Defaults to the image's own test entrypoint. */
   command?: string;
   timeoutMs: number;
 }

@@ -30,7 +30,17 @@ import type {
 
 const COURSE_ID = "11111111-1111-4111-8111-111111111111";
 const CREATOR_ID = "22222222-2222-4222-8222-222222222222";
-const VERSION = "1.0.0";
+// 1.1.0: the exercises are graded — testCode, solutionCode, and an image that
+// can run them.
+const VERSION = "1.1.0";
+
+/**
+ * The image built from grader/images/ngrx-signals by `pnpm grader:image`.
+ * Course-specific and deliberately not GRADER_IMAGE: that is the default for
+ * builder-made courses, and a stock Node image cannot import @ngrx/signals
+ * with the network off.
+ */
+const HARNESS_IMAGE = "agent-tutor/grader-ngrx-signals:20";
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes("--dry-run");
@@ -688,6 +698,27 @@ const EXERCISES: Record<number, Lesson["exercise"]> = {
   },
 };
 
+/**
+ * Attach the tests and the reference solution from scripts/seed-exercises.
+ *
+ * Real files rather than strings in this script, so they can be read, edited
+ * and run like code. They are excluded from the app's typecheck because they
+ * import packages that live only in the grader image, and the test file
+ * imports a `./solution.ts` that only exists inside the box.
+ * `pnpm check:exercises` grades each solution (must pass) and each starter
+ * (must not) through the real grader before anyone relies on them.
+ */
+async function withGrading(
+  exercise: Lesson["exercise"],
+): Promise<Lesson["exercise"]> {
+  if (!exercise) return undefined;
+  const read = async (suffix: string) => {
+    const file = new URL(`./seed-exercises/${exercise.id}.${suffix}`, import.meta.url);
+    return (await readFile(file, "utf8")).replace(/\r\n/g, "\n");
+  };
+  return { ...exercise, testCode: await read("test.ts"), solutionCode: await read("solution.ts") };
+}
+
 // --- Assembly ---------------------------------------------------------------
 
 export async function buildCourseDefinition() {
@@ -724,7 +755,7 @@ export async function buildCourseDefinition() {
         // sizes, with the objectives block wedged between them, on all 35
         // lessons.
         content,
-        exercise: EXERCISES[spec.id],
+        exercise: await withGrading(EXERCISES[spec.id]),
         widgets:
           spec.id === 1
             ? [
@@ -818,7 +849,7 @@ export async function buildCourseDefinition() {
           "@ngrx/signals": "^20.0.0",
           rxjs: "^7.8.0",
         },
-        harnessImage: process.env.GRADER_IMAGE ?? "ghcr.io/agent-tutor/grader-node:22-alpine",
+        harnessImage: HARNESS_IMAGE,
       },
       phases,
     },

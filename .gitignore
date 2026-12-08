@@ -9,6 +9,8 @@ next-env.d.ts
 data/pgdata/*
 data/snapshots/*
 data/uploads/*
+# Built grader images (OCI layouts), from `pnpm grader:image`
+data/images/*
 
 .env
 .env.local

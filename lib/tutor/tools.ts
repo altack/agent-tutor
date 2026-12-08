@@ -22,6 +22,7 @@ import { buildWidgetContext } from "@/lib/course/widget-context";
 import { recordSubmission } from "@/lib/exercises";
 import { applyProgress } from "@/lib/progress";
 import { graderSandbox, sandboxEnabled } from "@/lib/sandbox";
+import { gradeFiles, runCommand } from "@/lib/sandbox/harness";
 import { renderRecipes } from "./recipes";
 import type { TutorEvent } from "./events";
 
@@ -348,11 +349,13 @@ const handlers: Record<string, Handler> = {
 
   async runCode(ctx, input) {
     const filename = stringOrUndefined(input.filename) ?? "main.ts";
+    // Throws on anything but a plain relative path: it goes into a shell line.
+    const command = runCommand(filename);
     const result = await graderSandbox.grade({
       sessionId: ctx.sessionId,
       files: { [filename]: String(input.code ?? "") },
       harnessImage: harnessImage(ctx.snapshot),
-      command: `npx tsx ${filename}`,
+      command,
       timeoutMs: 20_000,
     });
     return JSON.stringify({
@@ -370,9 +373,7 @@ const handlers: Record<string, Handler> = {
 
     const result = await graderSandbox.grade({
       sessionId: ctx.sessionId,
-      // Learner submission ONLY. The harness ships inside the pinned image, so
-      // the model cannot substitute its own tests for the course's.
-      files: { "solution.ts": learnerCode },
+      ...gradeFiles(exercise, learnerCode),
       harnessImage: harnessImage(ctx.snapshot),
       timeoutMs: Math.min(exercise.timeout || 30_000, 60_000),
     });

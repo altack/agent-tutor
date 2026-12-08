@@ -1,0 +1,16 @@
+{
+  "name": "agenttutor-grader-ngrx-signals",
+  "private": true,
+  "type": "module",
+  "description": "What the NgRx SignalStore course's grader image bakes. Versions are exact: a range here would let two builds of the same image name grade the same code differently.",
+  "agenttutor": {
+    "image": "agent-tutor/grader-ngrx-signals:20",
+    "base": "docker.io/library/node:22-alpine"
+  },
+  "dependencies": {
+    "@angular/compiler": "20.3.36",
+    "@angular/core": "20.3.36",
+    "@ngrx/signals": "20.1.0",
+    "rxjs": "7.8.2"
+  }
+}

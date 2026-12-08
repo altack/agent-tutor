@@ -23,5 +23,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "data", "dist"]
+  "exclude": ["node_modules", "data", "dist", "grader", "scripts/seed-exercises"]
 }

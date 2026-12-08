@@ -73,10 +73,11 @@ export interface RuntimeConfig {
   nodeVersion?: string;
   dependencies?: Record<string, string>;
   /**
-   * OCI image the grader boots for this course, pinned to the snapshot. It
+   * OCI image NAME the grader boots for this course, pinned to the snapshot. It
    * bakes `node_modules` and the test harness so a warm box needs no install —
    * which is the whole reason the OCI-native runtime was chosen over a
-   * shared-kernel jail.
+   * shared-kernel jail. Built from grader/images/ by `pnpm grader:image`; a
+   * name, never a path, so the snapshot means the same thing on every machine.
    */
   harnessImage?: string;
 }
@@ -114,7 +115,16 @@ export interface Exercise {
   instructions: string;
   starterCode?: string;
   solutionCode?: string; // Hidden from the learner and from the tutor's prompt
-  testCode?: string; // Auto-grading harness, run inside the grader box
+  /**
+   * A node:test file that grades the exercise. It is written into the grader
+   * box as `solution.test.ts` beside the learner's `solution.ts`, and imports
+   * from it with the extension: `import { addTodo } from './solution.ts'`.
+   * TypeScript runs through Node's type stripping, so use erasable syntax only
+   * (no enums, no parameter properties). Needs a grader image with the
+   * AgentTutor harness — see grader/. Hidden from the learner and the tutor;
+   * both see failures, never the tests.
+   */
+  testCode?: string;
   hints: string[];
   timeout: number;
 }

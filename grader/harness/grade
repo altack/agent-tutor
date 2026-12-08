@@ -1,0 +1,18 @@
+#!/bin/sh
+# Grade an exercise: run its test file(s) under node:test with the AgentTutor
+# reporter. Called by evaluateExercise as `/opt/agenttutor/grade solution.test.ts`
+# from the box's working directory, where the learner's solution.ts sits beside
+# the course's test file.
+#
+#   --import setup.mjs   course-specific preloads (Angular's JIT compiler for the
+#                        NgRx image). The test runner forwards it to the child
+#                        process each test file runs in.
+#   --test-reporter      the parent-process reporter that prints the
+#                        AGENTTUTOR_RESULT line. Learner output cannot forge it.
+#
+# TypeScript runs through Node's own type stripping (on by default from 22.18),
+# not tsx: nothing here may need the network, and `npx` on a network-denied box
+# hangs for the whole timeout instead of failing.
+set -eu
+here=/opt/agenttutor
+exec node --import "$here/setup.mjs" --test --test-reporter="$here/reporter.mjs" "$@"

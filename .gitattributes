@@ -1,0 +1,4 @@
+# The grader harness is copied into a Linux image byte for byte. A CRLF
+# checkout on Windows turns `#!/bin/sh` into `#!/bin/sh\r`, which fails inside
+# the box as "not found" — about a file that is plainly there.
+grader/** text eol=lf

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run one file the way the grader would load it, without the test runner.
+# Called by the tutor's runCode tool as `/opt/agenttutor/run main.ts`.
+#
+# Same preloads as `grade`, so a demonstration that works here works when the
+# learner's code is graded, and the reverse.
+set -eu
+exec node --import /opt/agenttutor/setup.mjs "$@"

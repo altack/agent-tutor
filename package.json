@@ -18,7 +18,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:builder": "esbuild builder/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/builder.js",
-    "builder:work": "tsx --env-file-if-exists=.env builder/index.ts work"
+    "builder:work": "tsx --env-file-if-exists=.env builder/index.ts work",
+    "grader:image": "tsx --env-file-if-exists=.env scripts/build-grader-image.ts",
+    "check:exercises": "tsx --env-file-if-exists=.env scripts/check-exercises.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.120.0",

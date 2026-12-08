@@ -86,7 +86,7 @@ pnpm builder:work             # drains build_jobs, in its own process
 ```
 
 ```bash
-pnpm test                     # 75 unit tests, no database or network needed
+pnpm test                     # 139 unit tests, no database or network needed
 pnpm typecheck
 ```
 
@@ -283,14 +283,19 @@ symptom other than the bill.
 
 Verified live against the seeded course — the tutor's own reply cited the state
 message ("the system says no running example is chosen yet"), which is the
-channel doing its job. Measured stable prefix:
+channel doing its job. Measured stable prefix, re-measured on 2026-12-08 by
+`countTokens` differences:
 
-| layer | tokens |
-|---|---:|
-| 0 — tools | 1,597 |
-| 1 — platform prompt | 487 |
-| 2 — course layer | 1,465 |
-| **stable prefix** | **3,549** |
+| layer | Aug 2026 | Dec 2026 |
+|---|---:|---:|
+| 0 — tools | 1,597 | 2,733 |
+| 1 — platform prompt | 487 | 1,612 |
+| 2 — course layer | 1,465 | 1,465 |
+| **stable prefix** | **3,549** | **5,818** |
+
+The growth is the widget work: `emitWidget`'s description now explains the
+ASK job and the answer channel, and layer 1 gained the length budget and widget
+guidance. The worked recipes stay out of it, behind `readReference`.
 
 **Lesson bodies are deliberately not in the prefix.** Inlining all 35 would put
 ~45,000 tokens in layer 2, charged as a cache write on every new session. They
@@ -380,7 +385,7 @@ than assumed.
 |---|---|---|
 | §9.2 one `Sandbox` port (`write`/`exec`/`dispose`) | two ports — `GraderSandbox.grade()`, `BuilderSandbox.build()` | A session-shaped port invited a session-shaped implementation. Grading and course building share almost nothing: frequency, duration, authority, input trust, network, mounts. |
 | §9.2 / §16 CubeSandbox as a compose service | Boxlite, embedded; no sandbox container, `/dev/kvm` passed to `next` and `builder` | CubeSandbox was chosen at v0.1.1 and is now a five-component cluster platform. Boxlite is a library with a Node SDK. It is *not* faster than Docker — it buys a hardware boundary on both paths and one runtime instead of two. |
-| §9.3 30,000-token course layer, 6–7× saving | 3,549-token prefix; lesson bodies read on demand | Measured, not assumed. §9.3 and the spike both assumed the curriculum lives *in* the prompt; it lives on disk and arrives through `readLesson`. Re-run before these numbers inform pricing. |
+| §9.3 30,000-token course layer, 6–7× saving | 5,818-token prefix; lesson bodies read on demand | Measured, not assumed. §9.3 and the spike both assumed the curriculum lives *in* the prompt; it lives on disk and arrives through `readLesson`. Re-run before these numbers inform pricing. |
 | §10.3 `sandbox({source, state, events}) → {el, dispose}` | `sandbox(props, events?, hostBridge?) → ArrowTemplate`, mounted by calling it | The blueprint's sample does not compile. There is no `state` prop (context enters via the host bridge, as a one-shot async pull), one `output` channel rather than named events, and no dispose handle. |
 | §10.3 "the agent emits Arrow" | the agent emits a **subset** of Arrow | The sandbox VM ships a reimplemented runtime, not `@arrow-js/core`. It exports only `component`, `html`, `nextTick`, `onCleanup`, `pick`, `reactive`, `svg`, `watch` — no `computed`, and `.key()` lives on component calls rather than on `html` templates. A model that knows Arrow writes valid Arrow this runtime cannot execute, so `emitWidget` states the surface explicitly. |
 | §15.2 CSP as defence in depth | CSP `connect-src 'self'` as a load-bearing control | `fetch` is EXPOSED inside the widget VM — `document.cookie`, `window.location` and `localStorage` are not. A model-authored widget has real network egress, and this header is what contains it. |

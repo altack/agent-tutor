@@ -1,6 +1,6 @@
 # Handoff
 
-State as of **2026-08-31**. Read `README.md` first for what the thing *is*; this
+State as of **2026-12-08**. Read `README.md` first for what the thing *is*; this
 file is about picking the work back up.
 
 ## Bring the stack up
@@ -46,7 +46,20 @@ it authoritative again.
 `up.sh` still runs `pnpm db:migrate`; `db:push` is the documented setup step
 now, and either one leaves the schema correct.
 
-## Two environment quirks
+**`up.sh` pulls `origin master`, and the work is on `redesign/product-and-studio`.**
+Run as-is on this branch it merges master into the WSL clone. Until the branch
+lands, start the pieces by hand or edit the pull line first.
+
+## Three environment quirks
+
+**Node needs the system CA bundle to reach the API.** Corporate TLS inspection
+re-signs `api.anthropic.com` with the `Buehler AG SSL CA`. curl trusts it through
+the system store; Node uses its own bundled roots and fails every call with
+`Connection error.` → `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, which reads like a
+network outage. `NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` fixes
+it, and is now exported by `wsl-env.sh` and `up.sh`. It is read once at process
+start, so it cannot go in `.env`, and a dev server started from a bare shell
+without it will fail every tutor turn and every prewarm.
 
 **`BOXLITE_SECCOMP=false` is required on this kernel.** WSL2
 `6.18.33.2-microsoft-standard-WSL2` rejects Boxlite's host-side seccomp filter
@@ -122,7 +135,7 @@ Two things fell out of it that are worth knowing before touching the grader:
   separate lab box with egress to the registry for that one number, and needs
   `diskSizeGb: 8` on it or npm dies `ENOSPC` partway through the install.
 
-## The answer channel, and what is unverified about it
+## The answer channel, verified live on 8 Dec
 
 A widget can now ASK. `output({type:'answer', data:{prompt, answer}})` becomes a
 `widget_answer` turn attributed to the learner, which the tutor is told to treat
@@ -136,19 +149,71 @@ The prompt and the tool description were rewritten to match — a length budget 
 layer 1, the ASK job spelled out, and four tested recipes behind
 `readReference({what:"widget_recipes"})` rather than in the cached prefix.
 
-**None of the model-facing half is verified.** The Anthropic account is out of
-credits — `live-turn.sh` returns `credit balance is too low` — so no tutor turn
-has run against any of it. What IS verified: 136 unit tests, typecheck, the
-whole app serving (`http-checks.sh` all green), and the reset end to end. What
-is NOT: whether the tutor actually reaches for `emitWidget` more often, whether
-it writes a working quiz from the recipes, and whether an answer round-trips
-through a real session. Do that first, with `live-turn.sh`, before building on
-any of it.
+**The model-facing half now works against the API.** Credits are back. Four
+turns ran against a fresh session through the real turn endpoint
+(`~/.agent-tutor-scripts/wturn.sh`, which, unlike `live-turn.sh`, prints widget
+events and saves their source to `~/live/`):
 
-Two numbers to take while doing it, since both changed and neither was measured:
-`session.measurePrefix()` for the cached prefix — the README's 3,549 is stale,
-the tools and layer-1 strings both grew substantially — and words per turn out
-of `session_messages`, which is what the length budget is supposed to move.
+| turn | tools | widget | words |
+|---|---|---|---:|
+| "I have just read lesson 1. Check whether it landed." | readLesson, readReference(widget_recipes), emitWidget | multiple choice: how often does a `computed` body run | 54 |
+| `widget_answer`, deliberately wrong | emitWidget | live demo: hand-rolled dirty flag, run counter | 150 |
+| (aborted at the first tool round, see below) | readReference | — | — |
+| "my connection dropped, TodoStore" | updateProgress, emitWidget | multiple choice, TodoStore shape | 83 |
+
+- **It reaches for `emitWidget` unprompted.** "Check whether it landed" never
+  mentions a widget; it pulled the recipes and asked through one.
+- **It writes from the recipes.** Both quizzes are the multiple-choice recipe
+  adapted, and the live demo stays inside the runtime surface: only `html` and
+  `reactive`, no `computed()`, no `.key()`, all writes in handlers.
+- **An answer round-trips.** The wrong answer was treated as the learner's; it
+  said "Not quite — it's 1", explained why, and built a widget to drive.
+- **The length budget mostly holds.** 54 and 83 words. The 150-word turn closes
+  with a paragraph restating the rule ("That's the whole rule…"), which is the
+  recap layer 1 forbids.
+
+**Still unverified: that those widgets mount.** The Chrome extension was not
+connected, so nothing rendered them. Their source passes the rules
+`tests/widget-recipes.test.ts` applies, which is static. Open `/learn` as the
+demo learner. The session is still active and its newest widget remounts from
+history.
+
+**Closing the tab mid-turn is safe.** The worry was that the generator yields
+between persisting an assistant `tool_use` row and its `tool_result`, and a
+dropped connection there would leave an unpaired `tool_use` and 400 every later
+turn. Tested by aborting at the first `tool` event: the server finished the tool
+round, wrote the result, then stopped at the next API call. The next turn worked
+and answered the abandoned question.
+
+**A turn that fails at the API leaves the learner's row behind.** `prompt()`
+appends the user message before calling the model, so a failed call (credits,
+TLS) leaves it unanswered and the next turn sends two consecutive user
+messages. The API merges them and the tutor answers both, so it is not broken,
+but a retried question arrives twice. The two sessions it produced here were
+closed by hand.
+
+Measured, replacing the stale README numbers:
+
+| layer | Aug (README) | now |
+|---|---:|---:|
+| 0 — tools | 1,597 | 2,733 |
+| 1 — platform prompt | 487 | 1,612 |
+| 2 — course layer | 1,465 | 1,465 |
+| **stable prefix** | **3,549** | **5,818** |
+
+The first call of a session writes ~5.85k, and every call after it reads the
+whole history (83-87% hit). Caching is doing its job. The `[cache] … costs
+~14.8x` warning in `dev.log` on a session's first call fires when no prewarm ran.
+A cache write, not a miss.
+
+**`/learn` was 500ing on reload for any session with a tutor reply in it.**
+`Markdown` called `DOMPurify.sanitize` during server rendering, where DOMPurify
+has no DOM and therefore no `sanitize`. It went unnoticed because the August
+reset left no tutor replies to render, and the lesson pane loads client-side.
+Studio's preview server-renders a lesson through the same component and had the
+same crash. Fixed in `components/markdown.tsx`: the server and hydration pass
+render the source as escaped text, and the browser swaps in sanitized HTML.
+`tests/markdown-ssr.test.ts` fails on the old component.
 
 ## Next candidates
 
@@ -222,6 +287,10 @@ fails without saying why, so the learner gets "crashed" and an empty output
 panel. The same flag wasted the first run of `measure-harness.ts`.
 
 ## Things that will look like bugs and are not
+
+- On a hard reload, chat messages show as raw markdown for one frame before
+  they format. The server cannot sanitize HTML, so it sends text and the browser
+  formats it once it can. See `components/markdown.tsx`.
 
 - The rail lesson list is navigation only. Clicking a lesson changes what you
   *read*; it does not change progress. Progress is the tutor's to write.

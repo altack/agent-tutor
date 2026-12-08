@@ -1,12 +1,5 @@
-import { SiteHeader } from "@/components/chrome/site-header";
-import { SiteFooter } from "@/components/chrome/site-footer";
+import { AppShell } from "@/components/shell/app-shell";
 
-export default function LearnerShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="shell">
-      <SiteHeader />
-      <main id="main">{children}</main>
-      <SiteFooter />
-    </div>
-  );
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <AppShell>{children}</AppShell>;
 }

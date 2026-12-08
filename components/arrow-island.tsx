@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
 import { usesLiteralColours, withTheme } from "@/lib/widgets/theme";
 
 /**
@@ -220,22 +221,20 @@ export function ArrowIsland({
         data-palette={usesLiteralColours(source) ? "light" : undefined}
       />
       {status === "booting" && (
-        <div className="stack-2" aria-live="polite">
-          <span className="skeleton skeleton-line" style={{ width: "70%" }} />
-          <span className="skeleton skeleton-line" style={{ width: "45%" }} />
-          <span className="micro faint">Building this for you</span>
+        <div className="widget-booting" aria-live="polite">
+          <span className="ui-skeleton" style={{ width: "70%", height: 12 }} />
+          <span className="ui-skeleton" style={{ width: "45%", height: 12 }} />
+          <span>Building this for you</span>
         </div>
       )}
       {status === "failed" && (
-        <div className="island-error" role="status">
-          <strong>This one failed to run.</strong>
-          <p className="micro" style={{ color: "var(--ink-3)", marginTop: 6 }}>
-            {failure}
-          </p>
-          <p className="micro" style={{ color: "var(--ink-3)", marginTop: 6 }}>
-            Ask the tutor for a different explanation. The lesson itself is
-            unaffected.
-          </p>
+        <div className="widget-failed" role="status">
+          <WarningCircleIcon size={17} weight="fill" />
+          <div>
+            <b>This one failed to run.</b>
+            <p>{failure}</p>
+            <p>Ask the tutor for a different explanation. The lesson itself is unaffected.</p>
+          </div>
         </div>
       )}
     </div>

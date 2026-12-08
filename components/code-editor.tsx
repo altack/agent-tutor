@@ -162,13 +162,13 @@ export function CodeEditor({
 
   if (status === "failed") {
     return (
-      <div className="stack-2">
-        <p className="micro" style={{ color: "var(--warn)" }} role="status">
+      <div className="code-editor-failed">
+        <p role="status">
           The code editor could not load, so this is a plain text box instead.
           Your code still runs. ({failure})
         </p>
         <textarea
-          className="textarea editor-fallback"
+          className="ui-textarea code-editor-fallback"
           aria-label={ariaLabel}
           rows={minLines}
           value={value}
@@ -184,10 +184,10 @@ export function CodeEditor({
     <div className="code-editor" data-status={status}>
       <div ref={hostRef} className="code-editor-host" role="group" aria-label={ariaLabel} />
       {status === "loading" && (
-        <div className="code-editor-loading stack-2" aria-live="polite">
-          <span className="skeleton skeleton-line" style={{ width: "60%" }} />
-          <span className="skeleton skeleton-line" style={{ width: "80%" }} />
-          <span className="skeleton skeleton-line" style={{ width: "45%" }} />
+        <div className="code-editor-loading" aria-live="polite">
+          <span className="ui-skeleton" style={{ width: "60%", height: 12 }} />
+          <span className="ui-skeleton" style={{ width: "80%", height: 12 }} />
+          <span className="ui-skeleton" style={{ width: "45%", height: 12 }} />
         </div>
       )}
     </div>

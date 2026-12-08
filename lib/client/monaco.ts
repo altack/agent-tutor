@@ -107,9 +107,9 @@ export function applyTheme(monaco: MonacoApi): void {
   const ink = token("--ink", dark ? "#f2efe9" : "#17150f");
   const ink2 = token("--ink-2", dark ? "#b3aca2" : "#55504a");
   const ink3 = token("--ink-3", dark ? "#8b857b" : "#837c72");
-  const accent = token("--accent", dark ? "#5fb894" : "#0f6b4a");
+  const accent = token("--lav-ink", dark ? "#aaa0f6" : "#6457e0");
   const line = token("--line", dark ? "#302d2a" : "#e3dfd8");
-  const surface = token("--surface-2", dark ? "#211f1d" : "#f4f2ee");
+  const surface = token("--muted", dark ? "#1e1e23" : "#f8f7f4");
 
   // Monaco wants bare hex in `rules` and `#`-prefixed hex in `colors`.
   const bare = (hex: string) => hex.replace("#", "");
@@ -144,29 +144,21 @@ export function applyTheme(monaco: MonacoApi): void {
 }
 
 function prefersDark(): boolean {
-  const explicit = document.documentElement.dataset.theme;
-  if (explicit === "dark") return true;
-  if (explicit === "light") return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return document.documentElement.dataset.theme === "dark";
 }
 
 /**
- * Call `onChange` whenever the resolved mode flips, by either route: the
- * toggle writes `data-theme` on `<html>`, and "system" is no attribute at all
- * plus whatever the OS says. Returns an unsubscribe.
+ * Call `onChange` whenever the mode flips. The toggle writes `data-theme` on
+ * `<html>`; light is no attribute at all, and the OS setting is not consulted.
+ * Returns an unsubscribe.
  */
 export function watchTheme(onChange: () => void): () => void {
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["data-theme"],
   });
-  media.addEventListener("change", onChange);
-  return () => {
-    observer.disconnect();
-    media.removeEventListener("change", onChange);
-  };
+  return () => observer.disconnect();
 }
 
 export const EDITOR_THEME = THEME;

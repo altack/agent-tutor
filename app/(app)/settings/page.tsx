@@ -1,13 +1,22 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { and, count, eq } from "drizzle-orm";
-import { SignOutIcon } from "@phosphor-icons/react/dist/ssr";
+import {
+  ArrowRightIcon,
+  BookOpenTextIcon,
+  CompassIcon,
+  PencilRulerIcon,
+  SealCheckIcon,
+  SignOutIcon,
+} from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
-import { courses, enrollments } from "@/lib/db/schema";
+import { courses, enrollments, progress } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { signOut } from "@/app/actions/auth";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { initials, plural } from "@/lib/format";
+import { personTone } from "@/lib/ui/course-theme";
+import { Avatar } from "@/components/ui/bits";
+import { CourseArt } from "@/components/ui/course-art";
+import { ThemePicker } from "@/components/ui/theme-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -15,80 +24,97 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireUser();
+  const name = user.name || user.email;
 
-  const [[enrolledRow], [createdRow]] = await Promise.all([
+  const [[enrolledRow], [createdRow], rows] = await Promise.all([
     db
       .select({ n: count() })
       .from(enrollments)
       .where(and(eq(enrollments.learnerId, user.id), eq(enrollments.status, "active"))),
     db.select({ n: count() }).from(courses).where(eq(courses.creatorId, user.id)),
+    db.select({ done: progress.completedLessons }).from(progress).where(eq(progress.learnerId, user.id)),
   ]);
+  const lessonsDone = rows.reduce((n, r) => n + (r.done?.length ?? 0), 0);
+
+  const stats = [
+    { icon: BookOpenTextIcon, value: Number(enrolledRow?.n ?? 0), label: "Courses enrolled" },
+    { icon: SealCheckIcon, value: lessonsDone, label: "Lessons completed" },
+    { icon: PencilRulerIcon, value: Number(createdRow?.n ?? 0), label: "Courses built" },
+  ];
 
   return (
-    <div className="page page-narrow" style={{ paddingBlock: "var(--s7) var(--s9)" }}>
-      <h1 className="display-m" style={{ marginBottom: "var(--s6)" }}>
-        Settings
-      </h1>
-
-      <section className="stack-4" style={{ marginBottom: "var(--s7)" }}>
-        <div className="row" style={{ gap: "var(--s4)" }}>
-          <span className="avatar avatar-lg" aria-hidden="true">
-            {initials(user.name || user.email)}
-          </span>
-          <div className="stack-2" style={{ minWidth: 0 }}>
-            <p className="title-m">{user.name}</p>
-            <p className="small faint truncate">{user.email}</p>
-          </div>
+    <div className="pg st-page">
+      <header className="pg-head ui-rise">
+        <div>
+          <h1 className="pg-title">Settings</h1>
+          <p className="pg-sub">Your account, and how the app looks in this browser.</p>
         </div>
+      </header>
 
-        <dl className="spec">
-          <div className="spec-row">
-            <dt>Role</dt>
-            <dd style={{ textTransform: "capitalize" }}>{user.role}</dd>
-          </div>
-          <div className="spec-row">
-            <dt>Enrolled in</dt>
-            <dd>{plural(Number(enrolledRow?.n ?? 0), "course")}</dd>
-          </div>
-          <div className="spec-row">
-            <dt>Created</dt>
-            <dd>{plural(Number(createdRow?.n ?? 0), "course")}</dd>
-          </div>
-        </dl>
+      <section className={`st-profile tone-${personTone(name)} ui-rise`} aria-label="Profile">
+        <CourseArt shape="clover" className="st-profile-art" />
+        <Avatar name={name} size={72} className="st-avatar" />
+        <div className="st-profile-text">
+          <h2>{name}</h2>
+          <p>{user.email}</p>
+        </div>
+        <span className="ui-badge lg st-role">{user.role === "learner" ? "Learner" : "Learner · Creator"}</span>
       </section>
 
-      <section className="stack-4" style={{ marginBottom: "var(--s7)" }}>
-        <h2 className="title-l">Appearance</h2>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <div className="stack-2">
-            <p className="small strong">Theme</p>
-            <p className="micro faint">
-              Follows your system by default. The choice is kept in this browser.
-            </p>
-          </div>
-          <ThemeToggle />
+      <ul className="st-stats ui-stagger" aria-label="Your numbers">
+        {stats.map(({ icon: Icon, value, label }) => (
+          <li key={label}>
+            <Icon size={20} weight="fill" />
+            <b>{value}</b>
+            <span>{label}</span>
+          </li>
+        ))}
+      </ul>
+
+      <section className="st-card" aria-labelledby="st-h-look">
+        <div className="st-card-head">
+          <h2 id="st-h-look">Appearance</h2>
+          <p>Kept in this browser. The lesson player, figures and code editor follow it too.</p>
+        </div>
+        <ThemePicker />
+      </section>
+
+      <section className="st-card" aria-labelledby="st-h-courses">
+        <div className="st-card-head">
+          <h2 id="st-h-courses">Your courses</h2>
+          <p>Courses you build join the catalogue when they finish. Unpublish any of them from Studio without losing the work.</p>
+        </div>
+        <div className="st-links">
+          <Link href="/studio" className="st-link tone-lav">
+            <PencilRulerIcon size={18} />
+            <span>
+              <b>Open Studio</b>
+              <small>Sources, curriculum, reviews and publishing</small>
+            </span>
+            <ArrowRightIcon size={15} />
+          </Link>
+          <Link href="/courses" className="st-link tone-sky">
+            <CompassIcon size={18} />
+            <span>
+              <b>Explore</b>
+              <small>Everything published here</small>
+            </span>
+            <ArrowRightIcon size={15} />
+          </Link>
         </div>
       </section>
 
-      <section className="stack-4" style={{ marginBottom: "var(--s7)" }}>
-        <h2 className="title-l">Your courses</h2>
-        <p className="small dim">
-          Courses you build are listed in the catalogue once they finish. You can
-          unpublish any of them from Studio without deleting the work.
-        </p>
-        <Link href="/studio" className="btn" style={{ justifySelf: "start" }}>
-          Open Studio
-        </Link>
+      <section className="st-card st-session" aria-labelledby="st-h-session">
+        <div className="st-card-head">
+          <h2 id="st-h-session">Session</h2>
+          <p>Signing out ends this browser&apos;s session. Your progress stays with your account.</p>
+        </div>
+        <form action={signOut}>
+          <button type="submit" className="ui-btn danger">
+            <SignOutIcon size={16} /> Sign out
+          </button>
+        </form>
       </section>
-
-      <div className="rule" style={{ marginBlock: "var(--s6)" }} />
-
-      <form action={signOut}>
-        <button type="submit" className="btn btn-danger">
-          <SignOutIcon size={16} />
-          Sign out
-        </button>
-      </form>
     </div>
   );
 }

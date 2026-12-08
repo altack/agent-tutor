@@ -20,7 +20,7 @@ import { reviewView, type EvidenceView, type FindingView, type LessonView } from
  */
 
 const STATUS: Record<CourseReview["status"], { label: string; tone: string }> = {
-  running: { label: "Running", tone: "info" },
+  running: { label: "Running", tone: "tone-lav" },
   passed: { label: "Passed", tone: "ok" },
   needs_attention: { label: "Needs attention", tone: "warn" },
   failed: { label: "Failed", tone: "bad" },
@@ -28,7 +28,7 @@ const STATUS: Record<CourseReview["status"], { label: string; tone: string }> = 
 
 const STATE: Record<FindingView["state"], { label: string; tone: string }> = {
   fixed: { label: "Fixed", tone: "ok" },
-  upheld: { label: "Kept: author proved it", tone: "info" },
+  upheld: { label: "Kept: author proved it", tone: "tone-sky" },
   unresolved: { label: "Unresolved", tone: "bad" },
   open: { label: "Open", tone: "warn" },
 };
@@ -49,14 +49,13 @@ export function AdversarialReview({
 }) {
   if (!loaded) {
     return (
-      <section className="rv">
-        <div className="severity-head">
-          <h2>Adversarial review</h2>
+      <section className="cs-panel cr cr-empty" aria-labelledby="cr-h">
+        <div className="cs-panel-head">
+          <h3 id="cr-h">Adversarial review</h3>
         </div>
-        <p className="small dim">
-          No review yet. Every build now has a second agent attack each lesson against
-          your sources, the author agent fix or disprove each finding, and the record
-          land here.
+        <p className="cs-panel-note">
+          No review yet. Every build has a second agent attack each lesson against your sources, the author agent fix
+          or disprove each finding, and the record lands here.
         </p>
       </section>
     );
@@ -68,22 +67,25 @@ export function AdversarialReview({
   const s = review.summary;
 
   return (
-    <section className="rv">
-      <div className="severity-head">
-        <h2>Adversarial review</h2>
-        <span className="rv-chip" data-tone={status.tone}>
-          {status.label}
-        </span>
+    <section className="cr" aria-labelledby="cr-h">
+      <div className="cr-top">
+        <div>
+          <h3 id="cr-h">
+            Adversarial review <span className={`ui-badge ${status.tone}`}>{status.label}</span>
+          </h3>
+          <p className="cr-meta">
+            {review.version ? `Version ${review.version}` : "Not published"} · reviewer {review.reviewerModel} ·
+            author {review.authorModel} · {when(review.startedAt)} to {when(review.finishedAt)}
+          </p>
+        </div>
+        <a className="ui-btn ghost sm" href={`/api/studio/${courseId}/reviews/${review.id}`} download>
+          <DownloadSimpleIcon size={14} weight="bold" /> Full trail
+        </a>
       </div>
 
-      <p className="micro dim rv-meta">
-        {review.version ? `Version ${review.version}` : "Not published"} · reviewer {review.reviewerModel} · author{" "}
-        {review.authorModel} · {when(review.startedAt)} to {when(review.finishedAt)}
-      </p>
-
-      <div className="rv-integrity" data-ok={check.ok}>
+      <div className="cr-integrity" data-ok={check.ok}>
         {check.ok ? <ShieldCheckIcon size={18} weight="fill" /> : <ShieldWarningIcon size={18} weight="fill" />}
-        <span className="small">
+        <span>
           {check.ok ? (
             <>
               Audit trail intact: {check.count} entries, hash chain verified
@@ -95,55 +97,51 @@ export function AdversarialReview({
             </>
           )}
         </span>
-        <a className="btn btn-sm btn-quiet" href={`/api/studio/${courseId}/reviews/${review.id}`} download>
-          <DownloadSimpleIcon size={14} weight="bold" />
-          Full trail (JSON)
-        </a>
       </div>
 
       {s && (
-        <dl className="rv-counts">
+        <dl className="cr-counts">
           <div>
             <dt>Findings</dt>
-            <dd className="num">{s.findings}</dd>
+            <dd>{s.findings}</dd>
           </div>
           <div>
             <dt>Fixed</dt>
-            <dd className="num">{s.fixed}</dd>
+            <dd>{s.fixed}</dd>
           </div>
           <div>
             <dt>Kept, with proof</dt>
-            <dd className="num">{s.upheld}</dd>
+            <dd>{s.upheld}</dd>
           </div>
           <div data-tone={s.unresolved ? "bad" : undefined}>
             <dt>Unresolved</dt>
-            <dd className="num">{s.unresolved}</dd>
+            <dd>{s.unresolved}</dd>
           </div>
           <div data-tone={s.unreviewed ? "warn" : undefined}>
             <dt>Not reviewed</dt>
-            <dd className="num">{s.unreviewed}</dd>
+            <dd>{s.unreviewed}</dd>
           </div>
           <div>
             <dt>Rounds</dt>
-            <dd className="num">{s.rounds}</dd>
+            <dd>{s.rounds}</dd>
           </div>
         </dl>
       )}
 
-      <div className="rv-lessons">
+      <div className="cr-lessons">
         {lessons.map((l) => (
           <LessonBlock key={l.lessonId} lesson={l} />
         ))}
       </div>
 
       {history.length > 1 && (
-        <details className="rv-history">
-          <summary className="small">Earlier reviews ({history.length - 1})</summary>
+        <details className="cr-history">
+          <summary>Earlier reviews ({history.length - 1})</summary>
           <ul>
             {history
               .filter((h) => h.id !== review.id)
               .map((h) => (
-                <li key={h.id} className="small">
+                <li key={h.id}>
                   <Link href={`/studio/${courseId}/review?review=${h.id}`}>
                     {when(h.startedAt)} · {h.version ? `v${h.version}` : "unpublished"} · {STATUS[h.status].label}
                     {h.summary ? ` · ${h.summary.findings} findings, ${h.summary.unresolved} unresolved` : ""}
@@ -170,26 +168,26 @@ function LessonBlock({ lesson }: { lesson: LessonView }) {
           .join(", ");
 
   return (
-    <details className="rv-lesson" open={unresolved > 0 || !lesson.reviewed}>
+    <details className="cr-lesson" open={unresolved > 0 || !lesson.reviewed}>
       <summary>
         {!lesson.reviewed || unresolved ? (
-          <WarningCircleIcon size={16} weight="fill" className="rv-ico-warn" />
+          <WarningCircleIcon size={16} weight="fill" className="cr-ico-warn" />
         ) : (
-          <CheckCircleIcon size={16} weight="fill" className="rv-ico-ok" />
+          <CheckCircleIcon size={16} weight="fill" className="cr-ico-ok" />
         )}
-        <span className="rv-lesson-title">
+        <span className="cr-lesson-title">
           {lesson.lessonId}. {lesson.title}
         </span>
-        <span className="micro dim">
+        <span className="cr-verdict">
           {verdict}
           {lesson.revised ? " · revised" : ""}
         </span>
       </summary>
 
-      <div className="rv-lesson-body">
+      <div className="cr-lesson-body">
         {lesson.notes.map((n) => (
-          <p key={n.seq} className="micro rv-note" data-kind={n.kind}>
-            <span className="rv-seq">#{n.seq}</span> Host: {n.text}
+          <p key={n.seq} className="cr-note" data-kind={n.kind}>
+            <span className="cr-seq">#{n.seq}</span> Host: {n.text}
           </p>
         ))}
 
@@ -198,18 +196,18 @@ function LessonBlock({ lesson }: { lesson: LessonView }) {
         ))}
 
         {lesson.revisions.map((r) => (
-          <details key={r.seq} className="rv-revision">
-            <summary className="small">
-              <span className="rv-seq">#{r.seq}</span> Revision in round {r.round}
+          <details key={r.seq} className="cr-revision">
+            <summary>
+              <span className="cr-seq">#{r.seq}</span> Revision in round {r.round}
             </summary>
-            <div className="diff">
+            <div className="cr-diff">
               {r.diff.map((d, i) =>
                 d.kind === "gap" ? (
-                  <div key={i} className="diff-line rv-gap">
+                  <div key={i} className="cr-diff-line cr-gap">
                     … {d.text}
                   </div>
                 ) : (
-                  <div key={i} className="diff-line" data-kind={d.kind}>
+                  <div key={i} className="cr-diff-line" data-kind={d.kind}>
                     {d.kind === "add" ? "+ " : d.kind === "del" ? "- " : "  "}
                     {d.text}
                   </div>
@@ -220,13 +218,13 @@ function LessonBlock({ lesson }: { lesson: LessonView }) {
         ))}
 
         {lesson.discarded.length > 0 && (
-          <details className="rv-discarded">
-            <summary className="micro dim">Findings the host discarded ({lesson.discarded.length})</summary>
+          <details className="cr-discarded">
+            <summary>Findings the host discarded ({lesson.discarded.length})</summary>
             {lesson.discarded.map((d) => (
-              <div key={d.seq} className="micro rv-discard">
-                <span className="rv-seq">#{d.seq}</span> Round {d.round}: “{d.quote}” — {d.problem}
+              <div key={d.seq} className="cr-discard">
+                <span className="cr-seq">#{d.seq}</span> Round {d.round}: “{d.quote}” — {d.problem}
                 <br />
-                <span className="dim">Why: {d.reasons.join("; ")}</span>
+                <span className="cr-dim">Why: {d.reasons.join("; ")}</span>
               </div>
             ))}
           </details>
@@ -239,39 +237,39 @@ function LessonBlock({ lesson }: { lesson: LessonView }) {
 function FindingBlock({ finding: f }: { finding: FindingView }) {
   const state = STATE[f.state];
   return (
-    <article className="rv-finding" data-severity={f.severity}>
-      <header className="rv-finding-head">
-        <span className="rv-chip" data-tone={f.severity === "blocking" ? "bad" : f.severity === "major" ? "warn" : "info"}>
+    <article className="cr-finding" data-severity={f.severity}>
+      <header className="cr-finding-head">
+        <span className={`ui-badge ${f.severity === "blocking" ? "bad" : f.severity === "major" ? "warn" : ""}`}>
           {f.severity}
         </span>
-        <span className="micro dim">
-          {f.category} · {f.id} · raised in round {f.round} · <span className="rv-seq">#{f.seq}</span>
+        <span className="cr-dim">
+          {f.category} · {f.id} · raised in round {f.round} · <span className="cr-seq">#{f.seq}</span>
         </span>
-        <span className="rv-chip rv-state" data-tone={state.tone}>
+        <span className={`ui-badge cr-state ${state.tone}`}>
           {state.label}
         </span>
       </header>
-      <blockquote className="rv-quote">{f.quote}</blockquote>
-      <p className="small">{f.problem}</p>
+      <blockquote className="cr-quote">{f.quote}</blockquote>
+      <p className="cr-problem">{f.problem}</p>
       <Evidence items={f.evidence} />
-      {f.suggestion && <p className="micro dim">Suggested: {f.suggestion}</p>}
+      {f.suggestion && <p className="cr-dim">Suggested: {f.suggestion}</p>}
 
       {f.thread.length > 0 && (
-        <ol className="rv-thread">
+        <ol className="cr-thread">
           {f.thread.map((t) => (
             <li key={t.seq} data-actor={t.actor} data-label={t.label ?? undefined}>
-              <span className="micro rv-who">
-                <span className="rv-seq">#{t.seq}</span> {ACTOR[t.actor] ?? t.actor}
+              <span className="cr-who">
+                <span className="cr-seq">#{t.seq}</span> {ACTOR[t.actor] ?? t.actor}
                 {t.round ? `, round ${t.round}` : ""}
                 {t.label ? `: ${t.label}` : ""}
               </span>
-              <span className="small">{t.text}</span>
+              <span className="cr-text">{t.text}</span>
               <Evidence items={t.evidence} />
             </li>
           ))}
         </ol>
       )}
-      {f.closedWhy && <p className="micro dim rv-closed">{f.closedWhy}</p>}
+      {f.closedWhy && <p className="cr-dim cr-closed">{f.closedWhy}</p>}
     </article>
   );
 }
@@ -279,10 +277,10 @@ function FindingBlock({ finding: f }: { finding: FindingView }) {
 function Evidence({ items }: { items: EvidenceView[] }) {
   if (!items.length) return null;
   return (
-    <ul className="rv-evidence">
+    <ul className="cr-evidence">
       {items.map((e, i) => (
-        <li key={i} className="micro" data-verified={e.verified}>
-          <span className="rv-verified">{e.verified ? "found in" : "NOT found in"}</span>{" "}
+        <li key={i} data-verified={e.verified}>
+          <span className="cr-verified">{e.verified ? "found in" : "NOT found in"}</span>{" "}
           <code>{e.source}</code>: “{e.quote}”
         </li>
       ))}

@@ -33,6 +33,24 @@ export interface Command {
  * a lesson title is a bug, not a power feature. Everything reachable here is
  * also reachable by clicking; the palette is a shortcut, never the only route.
  */
+const PALETTE_EVENT = "studio:palette";
+
+/** Opens the palette from anywhere in the workspace. */
+export function PaletteButton() {
+  return (
+    <button
+      type="button"
+      className="ui-btn ghost cs-palette-btn"
+      onClick={() => window.dispatchEvent(new Event(PALETTE_EVENT))}
+      aria-keyshortcuts="Control+K Meta+K"
+    >
+      <MagnifyingGlassIcon size={16} />
+      Actions
+      <kbd className="ui-kbd">Ctrl K</kbd>
+    </button>
+  );
+}
+
 export function CommandPalette({ courseId }: { courseId?: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -49,7 +67,7 @@ export function CommandPalette({ courseId }: { courseId?: string }) {
         label: "Create a course",
         group: "Studio",
         icon: PlusIcon,
-        href: "/studio/new",
+        href: "/create",
       },
       {
         id: "home",
@@ -97,8 +115,17 @@ export function CommandPalette({ courseId }: { courseId?: string }) {
         setQ("");
       }
     };
+    // The header's Actions button, so the palette is findable without the key.
+    const onOpen = () => {
+      setOpen(true);
+      setQ("");
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(PALETTE_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(PALETTE_EVENT, onOpen);
+    };
   }, []);
 
   const go = useCallback(
@@ -121,23 +148,23 @@ export function CommandPalette({ courseId }: { courseId?: string }) {
 
   return (
     <>
-      <div className="sheet-backdrop" aria-hidden="true" />
-      <div className="dialog">
+      <div className="cs-pal-backdrop" aria-hidden="true" />
+      <div className="cs-pal-wrap">
         <div
-          className="dialog-card palette"
+          className="cs-pal"
           ref={cardRef}
           role="dialog"
           aria-modal="true"
           aria-label="Studio commands"
         >
-          <div className="palette-input-row">
+          <div className="cs-pal-search">
             <MagnifyingGlassIcon size={17} />
             <label htmlFor="palette-q" className="sr-only">
               Search commands
             </label>
             <input
               id="palette-q"
-              className="palette-input"
+              className="cs-pal-input"
               autoFocus
               value={q}
               placeholder="Search actions"
@@ -157,13 +184,13 @@ export function CommandPalette({ courseId }: { courseId?: string }) {
             />
           </div>
 
-          <div className="palette-list">
+          <div className="cs-pal-list">
             {results.length === 0 ? (
-              <p className="menu-note">Nothing matches that.</p>
+              <p className="cs-pal-empty">Nothing matches that.</p>
             ) : (
               Object.entries(groups).map(([group, list]) => (
-                <div className="palette-group" key={group}>
-                  <p className="menu-head">{group}</p>
+                <div className="cs-pal-group" key={group}>
+                  <p className="cs-pal-head">{group}</p>
                   {list.map((c) => {
                     index += 1;
                     const i = index;
@@ -171,14 +198,14 @@ export function CommandPalette({ courseId }: { courseId?: string }) {
                       <button
                         key={c.id}
                         type="button"
-                        className="palette-item"
+                        className="cs-pal-item"
                         data-active={i === active}
                         onMouseEnter={() => setActive(i)}
                         onClick={() => go(c)}
                       >
                         <c.icon size={16} />
                         {c.label}
-                        {c.hint && <span className="palette-hint">{c.hint}</span>}
+                        {c.hint && <span className="cs-pal-hint">{c.hint}</span>}
                       </button>
                     );
                   })}
@@ -187,15 +214,15 @@ export function CommandPalette({ courseId }: { courseId?: string }) {
             )}
           </div>
 
-          <div className="palette-foot">
+          <div className="cs-pal-foot">
             <span>
-              <kbd>up</kbd> <kbd>down</kbd> to move
+              <kbd className="ui-kbd">↑</kbd> <kbd className="ui-kbd">↓</kbd> to move
             </span>
             <span>
-              <kbd>enter</kbd> to open
+              <kbd className="ui-kbd">Enter</kbd> to open
             </span>
             <span>
-              <kbd>esc</kbd> to close
+              <kbd className="ui-kbd">Esc</kbd> to close
             </span>
           </div>
         </div>

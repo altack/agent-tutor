@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowSquareOutIcon,
-  CheckCircleIcon,
+  CheckIcon,
   CopyIcon,
+  RocketLaunchIcon,
   TrashIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
@@ -70,118 +71,91 @@ export function PublishControls({
 
   if (published) {
     return (
-      <div className="stack-4">
-        {justPublished && (
-          <p className="notice notice-accent" role="status">
-            <CheckCircleIcon size={18} weight="fill" />
-            <span>
-              <strong>Published.</strong> It is in the catalogue now and anyone
-              can start it.
-            </span>
-          </p>
-        )}
-
-        <div className="cluster">
-          <Link href={`/courses/${slug}`} className="btn btn-primary">
-            <ArrowSquareOutIcon size={15} />
-            View the public page
-          </Link>
-          <button type="button" className="btn" onClick={copy}>
-            <CopyIcon size={15} />
-            {copied ? "Link copied" : "Copy link"}
-          </button>
+      <section className="cs-panel cs-live" aria-labelledby="pub-h">
+        <div className="cs-live-head">
+          <span className="cs-live-dot" aria-hidden="true" />
+          <div>
+            <h3 id="pub-h">{justPublished ? "Published. It is live." : "Live in Explore"}</h3>
+            <p>Anyone can find it and start it. Unpublishing takes it out again and deletes nothing.</p>
+          </div>
         </div>
 
-        <div className="rule" />
+        <div className="cs-live-actions">
+          <Link href={`/courses/${slug}`} className="ui-btn primary">
+            <ArrowSquareOutIcon size={15} /> View the public page
+          </Link>
+          <button type="button" className="ui-btn outline" onClick={copy}>
+            {copied ? <CheckIcon size={15} weight="bold" /> : <CopyIcon size={15} />}
+            {copied ? "Link copied" : "Copy link"}
+          </button>
+          <span className="cs-grow" />
+          {confirming ? null : (
+            <button type="button" className="ui-btn ghost" onClick={() => setConfirming(true)}>
+              Unpublish
+            </button>
+          )}
+        </div>
 
-        {confirming ? (
-          <div className="notice notice-warn">
-            <WarningCircleIcon size={16} />
-            <span className="stack-3">
-              <span>
-                <strong>Unpublish this course?</strong> It leaves the catalogue
-                and stops accepting new learners. Nothing is deleted, anyone
-                partway through keeps their progress, and you can publish it
-                again at any time.
-              </span>
-              <span className="cluster-tight">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-danger"
-                  disabled={pending}
-                  onClick={() => run(false)}
-                >
+        {confirming && (
+          <div className="cs-confirm" role="group" aria-labelledby="unpub-h">
+            <WarningCircleIcon size={18} weight="fill" />
+            <div>
+              <b id="unpub-h">Unpublish this course?</b>
+              <p>
+                It leaves Explore and stops taking new learners. Nothing is deleted, anyone partway through keeps their
+                progress, and you can publish again at any time.
+              </p>
+              <div className="cs-inline">
+                <button type="button" className="ui-btn danger sm" disabled={pending} onClick={() => run(false)}>
                   {pending ? "Working" : "Yes, unpublish"}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-quiet"
-                  onClick={() => setConfirming(false)}
-                >
+                <button type="button" className="ui-btn ghost sm" onClick={() => setConfirming(false)} autoFocus>
                   Keep it listed
                 </button>
-              </span>
-            </span>
+              </div>
+            </div>
           </div>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-danger"
-            style={{ justifySelf: "start" }}
-            onClick={() => setConfirming(true)}
-          >
-            Unpublish
-          </button>
         )}
 
         {error && (
-          <p className="notice notice-danger" role="alert">
+          <p className="cs-error" role="alert">
             <WarningCircleIcon size={16} />
             <span>{error}</span>
           </p>
         )}
-
-        <DeleteCourse courseId={courseId} slug={slug} />
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="stack-4">
-      <button
-        type="button"
-        className="btn btn-primary btn-lg"
-        style={{ justifySelf: "start" }}
-        disabled={pending || !canPublish}
-        onClick={() => run(true)}
-      >
-        {pending ? "Publishing" : "Publish to the catalogue"}
-      </button>
-
-      {!canPublish && (
-        <p className="small faint">
-          The course has to be built before there is anything to publish.
+    <section className="cs-panel cs-golive" aria-labelledby="pub-h">
+      <div>
+        <h3 id="pub-h">Put it in Explore</h3>
+        <p>
+          {canPublish
+            ? "It shows up in Explore and anyone can start it. You can take it back out at any time."
+            : "Build the course first. Until then there is nothing to publish."}
         </p>
-      )}
+      </div>
       {canPublish && blocking > 0 && (
-        <p className="notice notice-warn">
-          <WarningCircleIcon size={16} />
+        <p className="cs-warnbox">
+          <WarningCircleIcon size={15} weight="fill" />
           <span>
-            {blocking} check{blocking === 1 ? "" : "s"} still failing. You can
-            publish anyway, but learners will hit whatever those describe.
+            {blocking} check{blocking === 1 ? "" : "s"} still failing. You can publish anyway, but learners will hit
+            whatever {blocking === 1 ? "it describes" : "they describe"}.
           </span>
         </p>
       )}
-
+      <button type="button" className="ui-btn primary lg" disabled={pending || !canPublish} onClick={() => run(true)}>
+        <RocketLaunchIcon size={17} weight="fill" /> {pending ? "Publishing" : "Publish"}
+      </button>
       {error && (
-        <p className="notice notice-danger" role="alert">
+        <p className="cs-error" role="alert">
           <WarningCircleIcon size={16} />
           <span>{error}</span>
         </p>
       )}
-
-      <DeleteCourse courseId={courseId} slug={slug} />
-    </div>
+    </section>
   );
 }
 
@@ -197,7 +171,7 @@ export function PublishControls({
  * Confirmation is by typing the slug rather than clicking twice. Unpublish is
  * reversible and gets a click; this is not and does not.
  */
-function DeleteCourse({ courseId, slug }: { courseId: string; slug: string }) {
+export function DeleteCourse({ courseId, slug }: { courseId: string; slug: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
@@ -217,58 +191,49 @@ function DeleteCourse({ courseId, slug }: { courseId: string; slug: string }) {
     });
   };
 
-  if (!open) {
-    return (
-      <>
-        <div className="rule" />
-        <button
-          type="button"
-          className="btn btn-sm btn-quiet"
-          style={{ justifySelf: "start" }}
-          onClick={() => setOpen(true)}
-        >
-          <TrashIcon size={15} />
-          Delete this course
-        </button>
-      </>
-    );
-  }
-
   return (
-    <>
-      <div className="rule" />
-      <div className="notice notice-danger">
-        <WarningCircleIcon size={16} />
-        <span className="stack-3">
-          <span>
-            <strong>Delete this course permanently?</strong> The curriculum,
-            every source you added, every enrolled learner&rsquo;s progress and
-            submissions, and the whole tutoring history go with it. This cannot
-            be undone.
-          </span>
-          <label className="stack-2 small">
-            Type <code>{slug}</code> to confirm.
+    <section className="cs-panel cs-danger" aria-labelledby="del-h">
+      <div className="cs-panel-head">
+        <h3 id="del-h">Delete the course</h3>
+      </div>
+      {!open ? (
+        <div className="cs-danger-row">
+          <p className="cs-panel-note">
+            Removes the curriculum, sources, every learner&rsquo;s progress and the tutoring history. Unpublish if you
+            only want it out of Explore.
+          </p>
+          <button type="button" className="ui-btn danger sm" onClick={() => setOpen(true)}>
+            <TrashIcon size={15} /> Delete
+          </button>
+        </div>
+      ) : (
+        <div className="cs-form">
+          <p className="cs-panel-note">
+            <strong>This cannot be undone.</strong> The curriculum, every source you added, every enrolled learner&rsquo;s
+            progress and submissions, and the whole tutoring history go with it.
+          </p>
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="del-slug">
+              Type <code className="cs-code">{slug}</code> to confirm
+            </label>
             <input
-              className="input"
+              id="del-slug"
+              className="ui-input"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               placeholder={slug}
               autoComplete="off"
               spellCheck={false}
+              autoFocus
             />
-          </label>
-          <span className="cluster-tight">
-            <button
-              type="button"
-              className="btn btn-sm btn-danger"
-              disabled={pending || typed !== slug}
-              onClick={remove}
-            >
+          </div>
+          <div className="cs-inline">
+            <button type="button" className="ui-btn danger" disabled={pending || typed !== slug} onClick={remove}>
               {pending ? "Deleting" : "Delete permanently"}
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-quiet"
+              className="ui-btn ghost"
               onClick={() => {
                 setOpen(false);
                 setTyped("");
@@ -276,10 +241,15 @@ function DeleteCourse({ courseId, slug }: { courseId: string; slug: string }) {
             >
               Cancel
             </button>
-          </span>
-          {error && <span role="alert">{error}</span>}
-        </span>
-      </div>
-    </>
+          </div>
+          {error && (
+            <p className="cs-error" role="alert">
+              <WarningCircleIcon size={16} />
+              <span>{error}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

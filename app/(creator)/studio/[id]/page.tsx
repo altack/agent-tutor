@@ -2,31 +2,30 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { count, desc, eq } from "drizzle-orm";
-import {
-  ArrowRightIcon,
-  CircleNotchIcon,
-  HammerIcon,
-  PlusIcon,
-} from "@phosphor-icons/react/dist/ssr";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
 import { buildJobs, courseSnapshots, courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownedCourse } from "@/lib/course/owner";
 import { OverviewEditor } from "@/components/studio/overview-editor";
+import { nextStep } from "@/components/studio/status";
 import { plural, relativeTime } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const user = await requireUser();
   const course = await ownedCourse(id, user.id).catch(() => null);
   return { title: course ? `${course.name} · Studio` : "Studio" };
 }
+
+const JOB: Record<string, { label: string; cls: string }> = {
+  succeeded: { label: "Succeeded", cls: "ok" },
+  failed: { label: "Failed", cls: "bad" },
+  queued: { label: "Queued", cls: "tone-lav" },
+  running: { label: "Running", cls: "tone-lav" },
+};
 
 export default async function OverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,14 +34,8 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
   if (!course) notFound();
 
   const [[counts], job, snapshots] = await Promise.all([
-    db
-      .select({ n: count() })
-      .from(courseSources)
-      .where(eq(courseSources.courseId, id)),
-    db.query.buildJobs.findFirst({
-      where: eq(buildJobs.courseId, id),
-      orderBy: desc(buildJobs.createdAt),
-    }),
+    db.select({ n: count() }).from(courseSources).where(eq(courseSources.courseId, id)),
+    db.query.buildJobs.findFirst({ where: eq(buildJobs.courseId, id), orderBy: desc(buildJobs.createdAt) }),
     db.query.courseSnapshots.findMany({
       where: eq(courseSnapshots.courseId, id),
       orderBy: desc(courseSnapshots.createdAt),
@@ -51,125 +44,93 @@ export default async function OverviewPage({ params }: { params: Promise<{ id: s
   ]);
 
   const sourceCount = Number(counts?.n ?? 0);
-  const building = job?.status === "queued" || job?.status === "running";
-
-  const next = building
-    ? { label: "Watch the build", href: `/build/${id}`, icon: CircleNotchIcon }
-    : sourceCount === 0
-      ? { label: "Add source material", href: `/studio/${id}/sources`, icon: PlusIcon }
-      : !course.currentVersion
-        ? { label: "Build the course", href: `/studio/${id}/sources`, icon: HammerIcon }
-        : !course.published
-          ? { label: "Publish it", href: `/studio/${id}/publish`, icon: ArrowRightIcon }
-          : { label: "Review and improve", href: `/studio/${id}/review`, icon: ArrowRightIcon };
+  const next = nextStep({
+    id,
+    sources: sourceCount,
+    version: course.currentVersion,
+    published: course.published,
+    job: job?.status,
+  });
+  const jobState = job ? (JOB[job.status] ?? { label: job.status, cls: "" }) : null;
 
   return (
-    <>
-      <header className="studio-head">
-        <div>
-          <h1>Overview</h1>
-          <p className="studio-head-sub">
-            Everything on this page is stored on the course itself, so it can be
-            changed at any time without rebuilding.
-          </p>
-        </div>
-        <Link href={next.href} className="btn btn-primary">
-          <next.icon size={16} weight="bold" />
-          {next.label}
-        </Link>
-      </header>
+    <OverviewEditor
+      courseId={course.id}
+      name={course.name}
+      description={course.description}
+      difficulty={course.difficulty}
+      tags={course.tags}
+      lessons={course.totalLessons}
+      aside={
+        <>
+          <Link href={next.href} className="cs-next" data-urgent={next.urgent || undefined}>
+            <span className="cs-next-icon">
+              <next.icon size={17} weight="bold" />
+            </span>
+            <span>
+              <small>Next</small>
+              <b>{next.label}</b>
+              <span>{next.why}</span>
+            </span>
+            <ArrowRightIcon size={15} />
+          </Link>
 
-      <div className="editor">
-        <div className="editor-canvas" style={{ maxWidth: 620 }}>
-          <OverviewEditor
-            courseId={course.id}
-            name={course.name}
-            description={course.description}
-            difficulty={course.difficulty}
-            tags={course.tags}
-          />
-        </div>
-
-        <aside className="inspector">
-          <div className="inspector-group">
-            <h3>State</h3>
-            <dl className="spec" style={{ borderTop: 0 }}>
-              <div className="spec-row" style={{ paddingTop: 0 }}>
+          <section className="cs-panel" aria-labelledby="ov-state">
+            <div className="cs-panel-head">
+              <h3 id="ov-state">At a glance</h3>
+            </div>
+            <dl className="cs-facts">
+              <div>
                 <dt>Sources</dt>
                 <dd>{sourceCount}</dd>
               </div>
-              <div className="spec-row">
+              <div>
                 <dt>Lessons</dt>
-                <dd>{course.totalLessons || "-"}</dd>
+                <dd>{course.totalLessons || "None yet"}</dd>
               </div>
-              <div className="spec-row">
-                <dt>Phases</dt>
-                <dd>{course.totalPhases || "-"}</dd>
+              <div>
+                <dt>Parts</dt>
+                <dd>{course.totalPhases || "None yet"}</dd>
               </div>
-              <div className="spec-row">
-                <dt>Version</dt>
-                <dd className="mono">
-                  {course.currentVersion ? `v${course.currentVersion}` : "not built"}
-                </dd>
-              </div>
-              <div className="spec-row">
+              <div>
                 <dt>Visibility</dt>
-                <dd>{course.published ? "Listed" : "Private"}</dd>
+                <dd>{course.published ? "Listed in Explore" : "Only you"}</dd>
               </div>
+              {job && jobState ? (
+                <div>
+                  <dt>Last build</dt>
+                  <dd>
+                    <Link href={`/build/${id}`} className={`ui-badge ${jobState.cls}`}>
+                      {jobState.label} · {relativeTime(job.createdAt.toISOString())}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
-          </div>
-
-          {job && (
-            <div className="inspector-group">
-              <h3>Last build</h3>
-              <p className="small dim">
-                <span
-                  className={`status ${
-                    job.status === "succeeded"
-                      ? "status-live"
-                      : job.status === "failed"
-                        ? "status-danger"
-                        : "status-live"
-                  }`}
-                >
-                  {job.status === "succeeded"
-                    ? "Succeeded"
-                    : job.status === "failed"
-                      ? "Failed"
-                      : "Running"}
-                </span>
-              </p>
-              <p className="micro faint">{relativeTime(job.createdAt.toISOString())}</p>
-              <Link href={`/build/${id}`} className="btn btn-sm">
-                Open the build
-              </Link>
-            </div>
-          )}
+          </section>
 
           {snapshots.length > 0 && (
-            <div className="inspector-group">
-              <h3>Versions</h3>
-              <p className="micro faint">
-                Every build writes a new immutable version. Sessions already
-                running stay on the one they started with.
+            <section className="cs-panel" aria-labelledby="ov-versions">
+              <div className="cs-panel-head">
+                <h3 id="ov-versions">Versions</h3>
+                <span>{plural(snapshots.length, "build")}</span>
+              </div>
+              <p className="cs-panel-note">
+                Each build is frozen. Learners stay on the version they started with.
               </p>
-              <table className="data-table">
-                <tbody>
-                  {snapshots.map((s) => (
-                    <tr key={s.id}>
-                      <td className="mono">v{s.version}</td>
-                      <td className="num">{plural(s.lessonCount, "lesson")}</td>
-                      <td className="num faint">
-                        {relativeTime(s.createdAt.toISOString())}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              <ul className="cs-versions">
+                {snapshots.map((s) => (
+                  <li key={s.id}>
+                    <b>v{s.version}</b>
+                    <span>{plural(s.lessonCount, "lesson")}</span>
+                    <span>{relativeTime(s.createdAt.toISOString())}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
-        </aside>
-      </div>
-    </>
+        </>
+      }
+    />
   );
 }

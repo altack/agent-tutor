@@ -118,6 +118,23 @@ export type TutorEvent =
       stderr: string;
       durationMs: number;
     }
+  /**
+   * A snippet the tutor ran to show something, and what it printed.
+   *
+   * The output goes back to the model as a tool result, which the learner
+   * never sees, so a turn that says "here is the actual run:" pointed at
+   * nothing. This carries the same run to the chat. Keyed by the runCode
+   * call's `tool_use_id`, which is how a reloaded transcript pairs them too.
+   */
+  | {
+      type: "run";
+      id: string;
+      code: string;
+      outcome: string;
+      stdout: string;
+      stderr: string;
+      durationMs: number;
+    }
   | { type: "tool"; name: string; phase: "start" | "end" }
   | { type: "refusal"; category: string | null }
   | { type: "error"; message: string };

@@ -229,6 +229,25 @@ function asList(value: unknown): string[] {
 }
 
 /** Read one lesson body from a loaded snapshot. Backs the `readLesson` tool. */
+/**
+ * Lessons that carry an exercise, read from the manifest's own flags.
+ *
+ * `loadSnapshot` drops `hasExercise` on purpose: its phases feed the course
+ * layer, a cached prompt prefix, and a field added there would change the
+ * prefix every live session replays. The player's outline wants the flag, so
+ * it reads it here instead.
+ */
+export async function exerciseLessonIds(dir: string): Promise<Set<number>> {
+  try {
+    const manifest = await readJson<SnapshotManifest>(path.join(dir, "manifest.json"));
+    return new Set(
+      manifest.phases.flatMap((p) => p.lessons).filter((l) => l.hasExercise).map((l) => l.id),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 export async function readLesson(
   snapshot: CourseSnapshot,
   lessonId: number,

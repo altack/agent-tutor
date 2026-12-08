@@ -56,65 +56,56 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <header className="studio-head">
+      <div className="cs-intro">
         <div>
-          <h1>Source material</h1>
-          <p className="studio-head-sub">
-            Everything the course can be taught from. Lessons are written only
-            from what is on this page, which is what stops a course confidently
-            teaching something that is not true.
+          <h2>Source material</h2>
+          <p>
+            Everything the course can be taught from. Lessons are written only from what is here, which is what stops
+            a course confidently teaching something that is not true.
           </p>
         </div>
-      </header>
+      </div>
 
-      <div className="editor">
-        <div className="editor-canvas" style={{ maxWidth: 660 }}>
-          <SourceLibrary courseId={course.id} sources={sources} />
-        </div>
+      <div className="cs-split">
+        <SourceLibrary courseId={course.id} sources={sources} />
 
-        <aside className="inspector">
-          <div className="inspector-group">
-            <h3>Build</h3>
-            <BuildPanel
-              courseId={course.id}
-              hasSources={sources.length > 0}
-              building={building}
-              builtVersion={course.currentVersion}
-            />
-          </div>
+        <aside className="cs-aside">
+          <BuildPanel
+            courseId={course.id}
+            hasSources={sources.length > 0}
+            building={building}
+            builtVersion={course.currentVersion}
+          />
 
-          <div className="inspector-group">
-            <h3>Where the build runs</h3>
-            <p className="micro faint">
-              <ShieldCheckIcon
-                size={14}
-                style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }}
-              />
-              Untrusted creator input meets broad authority here and nowhere
-              else, so the builder runs behind a hardware boundary with an
-              egress allowlist.
+          <section className="cs-panel muted" aria-labelledby="src-wall">
+            <div className="cs-panel-head">
+              <h3 id="src-wall">
+                <ShieldCheckIcon size={15} weight="fill" className="cs-h-icon" /> Where the build runs
+              </h3>
+            </div>
+            <p className="cs-panel-note">
+              Your material meets the builder in a sandbox with a hardware boundary and a short list of allowed
+              hosts, and nowhere else.
             </p>
-            <dl className="spec" style={{ borderTop: 0 }}>
-              <div className="spec-row" style={{ paddingTop: 0 }}>
+            <dl className="cs-facts">
+              <div>
                 <dt>Memory</dt>
-                <dd className="mono">{BUILDER_LIMITS.memoryMib} MiB</dd>
+                <dd className="cs-mono">{BUILDER_LIMITS.memoryMib} MiB</dd>
               </div>
-              <div className="spec-row">
+              <div>
                 <dt>CPU</dt>
-                <dd className="mono">{BUILDER_LIMITS.cpus}</dd>
+                <dd className="cs-mono">{BUILDER_LIMITS.cpus}</dd>
               </div>
-              <div className="spec-row">
+              <div>
                 <dt>Time limit</dt>
-                <dd className="mono">{BUILDER_LIMITS.maxTimeoutMs / 60_000} min</dd>
+                <dd className="cs-mono">{BUILDER_LIMITS.maxTimeoutMs / 60_000} min</dd>
               </div>
-              <div className="spec-row">
+              <div className="cs-facts-wrap">
                 <dt>Network</dt>
-                <dd className="mono" style={{ fontSize: "var(--fs-nano)" }}>
-                  {BUILDER_LIMITS.defaultEgress.join(", ")}
-                </dd>
+                <dd className="cs-mono">{BUILDER_LIMITS.defaultEgress.join(", ")}</dd>
               </div>
             </dl>
-          </div>
+          </section>
         </aside>
       </div>
     </>

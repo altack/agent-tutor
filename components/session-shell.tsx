@@ -6,20 +6,23 @@ import type Anthropic from "@anthropic-ai/sdk";
 import {
   ArrowLeftIcon,
   ChatCircleTextIcon,
-  ListBulletsIcon,
-  NoteIcon,
-  ReadCvLogoIcon,
+  CornersInIcon,
+  CornersOutIcon,
   SidebarSimpleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { sendTurn } from "@/lib/client/turn";
 import type { TurnInput, TutorEvent } from "@/lib/tutor/events";
 import type { WidgetEvent } from "@/components/arrow-island";
-import type { ExerciseRun } from "@/components/exercise-panel";
-import { TutorDock, type TutorCommand } from "@/components/tutor-dock";
-import { ProgressRail, type RailPhase } from "@/components/progress-rail";
-import { LessonPane } from "@/components/lesson-pane";
-import { Workspace, type PaneId } from "@/components/workspace";
-import { Cover } from "@/components/ui/cover";
+import type { ExerciseRun } from "@/components/player/exercise-card";
+import { PlayerLayout, type PlayerHandle } from "@/components/player/player-layout";
+import { Outline, type OutlinePhase } from "@/components/player/outline";
+import { LessonView } from "@/components/player/lesson-view";
+import { TutorPanel, type TutorCommand } from "@/components/player/tutor-panel";
+import { Shortcuts } from "@/components/player/shortcuts";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { CourseGlyph } from "@/components/ui/glyph";
+import { Ring } from "@/components/ui/bits";
+import { courseTheme } from "@/lib/ui/course-theme";
 import { addNote } from "@/app/actions/progress";
 import { describeTurn } from "@/lib/tutor/turn-display";
 import { percent } from "@/lib/format";
@@ -49,13 +52,66 @@ export interface WidgetMount {
   lessonId: number;
 }
 
+/** A snippet the tutor ran, and what it printed: shown in the chat. */
+export interface RunView {
+  code: string;
+  outcome: string;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}
+
+/**
+ * Pair each runCode call in a reloaded transcript with its tool result.
+ *
+ * Live runs arrive as their own event; history only has the tool_result the
+ * model read, which carries the same fields as JSON.
+ */
+function runsFromTranscript(messages: ChatMessage[]): Record<string, RunView> {
+  const code = new Map<string, string>();
+  for (const m of messages) {
+    if (m.role !== "assistant" || typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if (b.type === "tool_use" && b.name === "runCode") {
+        code.set(b.id, String((b.input as { code?: unknown })?.code ?? ""));
+      }
+    }
+  }
+  const runs: Record<string, RunView> = {};
+  for (const m of messages) {
+    if (m.role !== "user" || typeof m.content === "string") continue;
+    for (const b of m.content) {
+      if (b.type !== "tool_result" || !code.has(b.tool_use_id)) continue;
+      const raw = typeof b.content === "string" ? b.content : "";
+      try {
+        const r = JSON.parse(raw) as Partial<RunView>;
+        runs[b.tool_use_id] = {
+          code: code.get(b.tool_use_id) ?? "",
+          outcome: String(r.outcome ?? "unknown"),
+          stdout: String(r.stdout ?? ""),
+          stderr: String(r.stderr ?? ""),
+          durationMs: Number(r.durationMs ?? 0),
+        };
+      } catch {
+        // Not JSON: the sandbox refused or failed. Show what the model saw.
+        runs[b.tool_use_id] = { code: code.get(b.tool_use_id) ?? "", outcome: "error", stdout: "", stderr: raw, durationMs: 0 };
+      }
+    }
+  }
+  return runs;
+}
+
 export interface SessionShellProps {
   sessionId: string;
   courseId: string;
   courseSlug: string;
   courseName: string;
+  /** Feeds the course's colourway, so the player matches its card. */
+  courseTags: string[];
+  /** Pane sizes from the layout cookie, if the learner has arranged them. */
+  initialLayout?: Record<string, number>;
   snapshotVersion: string;
-  phases: RailPhase[];
+  phases: OutlinePhase[];
   commands: TutorCommand[];
   initialMessages: ChatMessage[];
   initialWidget: Omit<WidgetMount, "key"> | null;
@@ -75,6 +131,8 @@ interface State {
   busy: boolean;
   activeTool: string | null;
   widget: WidgetMount | null;
+  /** Code the tutor ran, by runCode tool_use id. */
+  runs: Record<string, RunView>;
   /**
    * The exercise the learner last ran, and what came back.
    *
@@ -149,6 +207,20 @@ function reducer(state: State, action: Action): State {
               context: e.context,
               slot: e.slot,
               lessonId: e.lessonId,
+            },
+          };
+        case "run":
+          return {
+            ...state,
+            runs: {
+              ...state.runs,
+              [e.id]: {
+                code: e.code,
+                outcome: e.outcome,
+                stdout: e.stdout,
+                stderr: e.stderr,
+                durationMs: e.durationMs,
+              },
             },
           };
         case "progress":
@@ -246,6 +318,7 @@ export function SessionShell(props: SessionShellProps) {
     // key 0 is reserved for the rehydrated widget. A live emission uses a
     // timestamp, so the first one after load always differs and remounts.
     widget: props.initialWidget ? { key: 0, ...props.initialWidget } : null,
+    runs: runsFromTranscript(props.initialMessages),
     exercise: null,
     progress: props.initialProgress,
     viewingLesson: props.initialProgress.currentLesson,
@@ -253,10 +326,10 @@ export function SessionShell(props: SessionShellProps) {
     error: null,
   });
 
-  const [railView, setRailView] = useState<"curriculum" | "notes">("curriculum");
   const [notes, setNotes] = useState<string[]>(props.initialNotes);
-  const [pane, setPane] = useState<PaneId>("reader");
-  const [unread, setUnread] = useState(false);
+  const player = useRef<PlayerHandle>(null);
+  // Bumped to ask the lesson pane to bring the tutor's widget into view.
+  const [focusWidget, setFocusWidget] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
   // Read when a turn starts, not captured by `run`: the learner may have moved
@@ -267,12 +340,6 @@ export function SessionShell(props: SessionShellProps) {
   // Abort any in-flight turn if the learner navigates away mid-answer, so we
   // stop paying for tokens nobody will read.
   useEffect(() => () => abortRef.current?.abort(), []);
-
-  // On mobile the tutor is behind a tab, so a reply that lands while the
-  // learner is reading needs a mark rather than silence.
-  useEffect(() => {
-    if (state.messages.length && pane !== "tutor") setUnread(true);
-  }, [state.messages.length, pane]);
 
   const run = useCallback(
     async (input: TurnInput) => {
@@ -313,14 +380,14 @@ export function SessionShell(props: SessionShellProps) {
 
   const send = useCallback(
     (text: string) => {
-      setPane("tutor");
+      player.current?.reveal("tutor");
       void run({ kind: "message", text });
     },
     [run],
   );
   const command = useCallback(
     (cmd: string) => {
-      setPane("tutor");
+      player.current?.reveal("tutor");
       void run({ kind: "command", command: cmd });
     },
     [run],
@@ -328,10 +395,10 @@ export function SessionShell(props: SessionShellProps) {
   /**
    * Run the learner's code.
    *
-   * Deliberately does NOT switch to the tutor pane the way `send` does. The
-   * results table renders under the editor the learner is already looking at;
-   * pulling them away from it to watch prose stream would hide the thing they
-   * pressed the button for. The tutor's reply marks itself unread instead.
+   * Deliberately does NOT reveal the tutor the way `send` does. The results
+   * render under the editor the learner is already looking at; pulling them
+   * away to watch prose stream would hide the thing they pressed the button
+   * for. The tutor's reply marks itself unread instead.
    */
   const submitExercise = useCallback(
     (exerciseId: string, code: string) => {
@@ -342,7 +409,7 @@ export function SessionShell(props: SessionShellProps) {
   const stop = useCallback(() => abortRef.current?.abort(), []);
   const view = useCallback((lessonId: number) => {
     dispatch({ type: "view", lessonId, manual: true });
-    setPane("reader");
+    player.current?.reveal("lesson");
   }, []);
 
   const saveNote = useCallback(
@@ -447,122 +514,137 @@ export function SessionShell(props: SessionShellProps) {
   );
 
   const flat = useMemo(() => props.phases.flatMap((p) => p.lessons), [props.phases]);
+  const titles = useMemo(() => new Map(flat.map((l) => [l.id, l.title])), [flat]);
+  const theme = useMemo(
+    () => courseTheme(props.courseId, [props.courseName, ...props.courseTags]),
+    [props.courseId, props.courseName, props.courseTags],
+  );
   const total = flat.length;
   const done = state.progress.completedLessons.length;
-  const viewing = flat.find((l) => l.id === state.viewingLesson);
+  const index = flat.findIndex((l) => l.id === state.viewingLesson);
+  const viewing = flat[index];
   const pct = percent(done, total);
 
+  /**
+   * "Show" on a widget card in the chat: open the lesson it lives over and
+   * scroll to it. Only the live widget can be shown; an older one was replaced.
+   */
+  const showWidget = useCallback(
+    (id: string) => {
+      const w = state.widget;
+      if (!w || w.id !== id) return;
+      if (state.viewingLesson !== w.lessonId) dispatch({ type: "view", lessonId: w.lessonId, manual: true });
+      player.current?.reveal("lesson");
+      setFocusWidget((n) => n + 1);
+    },
+    [state.widget, state.viewingLesson],
+  );
+
+  const step = useCallback(
+    (by: 1 | -1) => {
+      const next = flat[index + by];
+      if (next) dispatch({ type: "view", lessonId: next.id, manual: true });
+    },
+    [flat, index],
+  );
+
   return (
-    <Workspace
-      onPaneChange={(p) => {
-        setPane(p);
-        if (p === "tutor") setUnread(false);
-      }}
-      bar={
+    <PlayerLayout
+      ref={player}
+      className={`tone-${theme.tone}`}
+      initialLayout={props.initialLayout}
+      tutorActivity={state.messages.length}
+      onPrev={() => step(-1)}
+      onNext={() => step(1)}
+      bar={(c) => (
         <>
-          <Link
-            href={`/courses/${props.courseSlug}`}
-            className="btn btn-quiet btn-icon btn-sm"
-            aria-label="Leave the session"
-            title="Leave the session"
-          >
-            <ArrowLeftIcon size={16} />
+          <Link href="/dashboard" className="ui-icon-btn plain" aria-label="Back to home" title="Back to home">
+            <ArrowLeftIcon size={18} />
           </Link>
-
-          <span className="session-course">
-            <Cover seed={props.courseSlug} subject={props.courseName} shape="square" />
-            <span className="session-title truncate">{props.courseName}</span>
+          <span className="play-course">
+            <CourseGlyph glyph={theme.glyph} size="sm" className="play-course-glyph" />
+            <span className="play-course-text">
+              <strong>{props.courseName}</strong>
+              <span>
+                {viewing ? `Lesson ${viewing.id} of ${total}` : `${total} lessons`}
+                <span className="play-desktop"> · v{props.snapshotVersion}</span>
+              </span>
+            </span>
           </span>
-
-          <span className="session-position masthead-desktop-only" style={{ marginLeft: "var(--s4)" }}>
-            <span
-              className="progress"
-              role="progressbar"
-              aria-valuenow={pct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Course progress"
+          <span className="play-grow" />
+          <span className="play-bar-progress" title={`${done} of ${total} lessons done`}>
+            <Ring value={total ? done / total : 0} size={30} stroke={3.5} />
+            <span>
+              <b>{pct}%</b>
+              <span className="play-desktop"> complete</span>
+            </span>
+          </span>
+          <span className="play-bar-tools play-desktop">
+            <button
+              type="button"
+              className="ui-icon-btn plain sm"
+              aria-pressed={!c.outlineCollapsed}
+              aria-label={c.outlineCollapsed ? "Open the curriculum" : "Fold the curriculum"}
+              title="Curriculum  ["
+              onClick={c.toggleOutline}
             >
-              <span style={{ width: `${pct}%` }} />
-            </span>
-            <span className="session-frac">
-              {done}/{total}
-            </span>
+              <SidebarSimpleIcon size={17} />
+            </button>
+            <button
+              type="button"
+              className="ui-icon-btn plain sm play-bar-tutor"
+              aria-pressed={!c.tutorCollapsed}
+              aria-label={c.tutorCollapsed ? "Open the tutor" : "Fold the tutor"}
+              title="Tutor  ]"
+              data-unread={c.unread || undefined}
+              onClick={c.toggleTutor}
+            >
+              <ChatCircleTextIcon size={17} />
+            </button>
+            <button
+              type="button"
+              className="ui-icon-btn plain sm"
+              aria-pressed={c.focus}
+              aria-label={c.focus ? "Leave focus" : "Focus on the lesson"}
+              title={"Focus  \\"}
+              onClick={c.toggleFocus}
+            >
+              {c.focus ? <CornersOutIcon size={17} /> : <CornersInIcon size={17} />}
+            </button>
+            <Shortcuts />
+            <ThemeToggle />
           </span>
         </>
-      }
-      controls={({ railOpen, tutorOpen, toggleRail, toggleTutor }) => (
-        <span className="row masthead-desktop-only" style={{ gap: 2 }}>
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon btn-sm"
-            aria-pressed={railOpen}
-            aria-label={railOpen ? "Hide curriculum" : "Show curriculum"}
-            title={railOpen ? "Hide curriculum" : "Show curriculum"}
-            onClick={toggleRail}
-          >
-            <SidebarSimpleIcon size={16} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet btn-icon btn-sm"
-            aria-pressed={tutorOpen}
-            aria-label={tutorOpen ? "Hide tutor" : "Show tutor"}
-            title={tutorOpen ? "Hide tutor" : "Show tutor"}
-            onClick={toggleTutor}
-          >
-            <ChatCircleTextIcon size={16} />
-          </button>
-          <span className="nano faint mono" style={{ marginLeft: 6 }}>
-            v{props.snapshotVersion}
-          </span>
-        </span>
       )}
-      rail={
-        <div className="stack-3" style={{ padding: "var(--s3) var(--s3) 0" }}>
-          <div className="segmented" role="group" aria-label="Left panel view">
-            <button
-              type="button"
-              aria-pressed={railView === "curriculum"}
-              onClick={() => setRailView("curriculum")}
-            >
-              Curriculum
-            </button>
-            <button
-              type="button"
-              aria-pressed={railView === "notes"}
-              onClick={() => setRailView("notes")}
-            >
-              Notes {notes.length > 0 && <span className="num">({notes.length})</span>}
-            </button>
-          </div>
-
-          {railView === "curriculum" ? (
-            <ProgressRail
-              phases={props.phases}
-              progress={state.progress}
-              viewingLesson={state.viewingLesson}
-              onSelect={view}
-            />
-          ) : (
-            <NotesView notes={notes} onOpen={view} />
-          )}
-        </div>
-      }
-      reader={
-        <LessonPane
+      outline={(c) => (
+        <Outline
+          phases={props.phases}
+          completed={state.progress.completedLessons}
+          teaching={state.progress.currentLesson}
+          viewing={state.viewingLesson}
+          runningExample={state.progress.runningExample}
+          notes={notes}
+          shape={theme.shape}
+          collapsed={c.outlineCollapsed}
+          onSelect={view}
+          onToggle={c.toggleOutline}
+        />
+      )}
+      lesson={
+        <LessonView
           courseId={props.courseId}
           courseName={props.courseName}
           lessonId={state.viewingLesson}
+          position={{ index: index + 1, total }}
           completed={state.progress.completedLessons.includes(state.viewingLesson)}
+          teaching={state.progress.currentLesson === state.viewingLesson}
+          shape={theme.shape}
+          titleOf={(id) => titles.get(id)}
           // Only over the lesson it was written for. Elsewhere the pane shows
           // whatever that lesson ships and nothing borrowed from another.
-          widget={
-            state.widget && state.widget.lessonId === state.viewingLesson
-              ? state.widget
-              : null
-          }
+          widget={state.widget && state.widget.lessonId === state.viewingLesson ? state.widget : null}
           exerciseRun={state.exercise}
+          focusWidget={focusWidget}
           onWidgetEvent={onWidgetEvent}
           onNavigate={(id) => dispatch({ type: "view", lessonId: id, manual: true })}
           onAskTutor={send}
@@ -570,94 +652,27 @@ export function SessionShell(props: SessionShellProps) {
           onNote={saveNote}
         />
       }
-      tutor={
-        <TutorDock
+      tutor={(c) => (
+        <TutorPanel
           messages={state.messages}
           streaming={state.streaming}
           thinking={state.thinking}
           busy={state.busy}
           activeTool={state.activeTool}
           error={state.error}
+          runs={state.runs}
+          liveWidget={state.widget ? { id: state.widget.id, slot: state.widget.slot } : null}
+          onShowWidget={showWidget}
           commands={props.commands}
-          context={{
-            lessonTitle: viewing?.title ?? "",
-            lessonId: state.viewingLesson,
-            done,
-            total,
-          }}
+          context={{ lessonTitle: viewing?.title ?? "", lessonId: state.viewingLesson, done, total }}
+          collapsed={c.tutorCollapsed}
+          unread={c.unread}
+          onToggle={c.toggleTutor}
           onSend={send}
           onCommand={command}
           onStop={stop}
         />
-      }
-      tabs={({ active, setActive }) => (
-        <div className="session-tabs" role="tablist" aria-label="Session panels">
-          {(
-            [
-              ["rail", "Curriculum", ListBulletsIcon],
-              ["reader", "Lesson", ReadCvLogoIcon],
-              ["tutor", "Tutor", ChatCircleTextIcon],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              className="session-tab"
-              aria-selected={active === id}
-              data-unread={id === "tutor" && unread}
-              onClick={() => setActive(id)}
-            >
-              <Icon size={18} weight={active === id ? "fill" : "regular"} />
-              {label}
-              <span className="session-tab-dot" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
       )}
     />
-  );
-}
-
-/** Notes are stored as "L3: text", which is enough to link back to a lesson. */
-function NotesView({ notes, onOpen }: { notes: string[]; onOpen: (id: number) => void }) {
-  if (notes.length === 0) {
-    return (
-      <div className="stack-2" style={{ padding: "var(--s5) var(--s2)" }}>
-        <NoteIcon size={18} style={{ color: "var(--ink-3)" }} />
-        <p className="small strong">No notes yet</p>
-        <p className="micro faint">
-          Anything you write while reading a lesson lands here, tied to that lesson.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="notes-list" style={{ padding: "0 var(--s2)" }}>
-      {notes
-        .slice()
-        .reverse()
-        .map((n, i) => {
-          const m = n.match(/^L(\d+):\s*([\s\S]*)$/);
-          const lessonId = m ? Number(m[1]) : null;
-          const body = m ? m[2] : n;
-          return (
-            <div className="note" key={`${i}-${n.slice(0, 24)}`}>
-              {lessonId !== null && (
-                <button
-                  type="button"
-                  className="note-src"
-                  style={{ border: 0, background: "none", padding: 0, textAlign: "left", cursor: "pointer", color: "var(--accent)" }}
-                  onClick={() => onOpen(lessonId)}
-                >
-                  Lesson {lessonId}
-                </button>
-              )}
-              <p className="small dim">{body}</p>
-            </div>
-          );
-        })}
-    </div>
   );
 }

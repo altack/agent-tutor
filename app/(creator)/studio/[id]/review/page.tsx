@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import {
   ArrowRightIcon,
-  CheckCircleIcon,
   InfoIcon,
+  SealCheckIcon,
   WarningCircleIcon,
   WarningIcon,
 } from "@phosphor-icons/react/dist/ssr";
@@ -87,80 +87,74 @@ export default async function ReviewPage({
 
   return (
     <>
-      <header className="studio-head">
+      <div className="cs-intro">
         <div>
-          <h1>Review</h1>
-          <p className="studio-head-sub">
-            Checks run against what is actually in the course. There is no score,
-            because a number out of a hundred would imply a scoring model that
-            could be explained, and there is not one.
+          <h2>Review</h2>
+          <p>
+            Checks against what is actually in the course, then the adversarial review of every lesson. No score: a
+            number out of a hundred would imply a scoring model that could be explained, and there is not one.
           </p>
         </div>
-        <Link
-          href={`/studio/${id}/publish`}
-          className={blocking > 0 ? "btn" : "btn btn-primary"}
-        >
-          {blocking > 0 ? "Publishing settings" : "Go to publish"}
-          <ArrowRightIcon size={15} weight="bold" />
-        </Link>
-      </header>
-
-      <AdversarialReview courseId={id} loaded={loaded} history={history} />
-
-      <div className="severity-head rv-structural-head">
-        <h2>Structural checks</h2>
-      </div>
-
-      {findings.length === 0 ? (
-        <div className="empty">
-          <CheckCircleIcon size={24} weight="fill" />
-          <h2 className="title-m">Nothing flagged</h2>
-          <p className="small dim" style={{ maxWidth: "48ch" }}>
-            Every check passed. That is not the same as the course being good,
-            but there is nothing structurally wrong with it.
-          </p>
-          <Link href={`/studio/${id}/preview`} className="btn btn-primary">
-            Read it as a learner would
+        <div className="cs-intro-actions">
+          <Link href={`/studio/${id}/publish`} className={blocking > 0 ? "ui-btn outline" : "ui-btn primary"}>
+            {blocking > 0 ? "Publishing settings" : "Go to publish"} <ArrowRightIcon size={15} weight="bold" />
           </Link>
         </div>
-      ) : (
-        <>
-          <p className="small dim" style={{ marginBottom: "var(--s5)" }}>
-            {blocking > 0
-              ? `${plural(blocking, "item")} to fix before this can be published, and ${plural(
-                  findings.length - blocking,
-                  "other suggestion",
-                )}.`
-              : `Nothing blocking. ${plural(findings.length, "suggestion")}.`}
-          </p>
+      </div>
 
-          {grouped.map(([severity, list]) => {
-            const Icon = ICON[severity];
-            return (
-              <section key={severity}>
-                <div className="severity-head">
-                  <h2>{SEVERITY_LABEL[severity]}</h2>
-                  <span className="num">{list.length}</span>
-                </div>
-                <div className="issues">
-                  {list.map((f) => (
-                    <Link key={f.id} href={f.href} className="issue" data-severity={severity}>
+      <section className="cr-gate" data-state={blocking > 0 ? "blocked" : findings.length ? "ok" : "clear"} aria-labelledby="cr-gate-h">
+        <div className="cr-gate-head">
+          <span className="cr-gate-icon">
+            {blocking > 0 ? <WarningCircleIcon size={22} weight="fill" /> : <SealCheckIcon size={22} weight="fill" />}
+          </span>
+          <div>
+            <h3 id="cr-gate-h">
+              {blocking > 0 ? `${plural(blocking, "thing")} to fix before publishing` : "Ready to publish"}
+            </h3>
+            <p>
+              {findings.length === 0
+                ? "Every publishing check passed. That is not the same as the course being good, but nothing is structurally wrong."
+                : blocking > 0
+                  ? `Plus ${plural(findings.length - blocking, "suggestion")}. Each one links to where it is fixed.`
+                  : `Nothing blocking. ${plural(findings.length, "suggestion")} worth a look.`}
+            </p>
+          </div>
+          {findings.length === 0 ? (
+            <Link href={`/studio/${id}/preview`} className="ui-btn outline sm">
+              Read it as a learner
+            </Link>
+          ) : null}
+        </div>
+
+        {grouped.map(([severity, list]) => {
+          const Icon = ICON[severity];
+          return (
+            <div key={severity} className="cr-group">
+              <p className="cr-group-head">
+                {SEVERITY_LABEL[severity]} <span>{list.length}</span>
+              </p>
+              <ul className="cr-issues">
+                {list.map((f) => (
+                  <li key={f.id}>
+                    <Link href={f.href} className="cr-issue" data-severity={severity}>
                       <Icon size={16} weight="fill" />
                       <span>
-                        <span className="issue-title">{f.title}</span>
-                        <span className="issue-why">{f.why}</span>
+                        <b>{f.title}</b>
+                        <small>{f.why}</small>
                       </span>
-                      <span className="micro" style={{ color: "var(--ink-3)", whiteSpace: "nowrap" }}>
-                        {f.action}
+                      <span className="cr-issue-action">
+                        {f.action} <ArrowRightIcon size={12} />
                       </span>
                     </Link>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </>
-      )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </section>
+
+      <AdversarialReview courseId={id} loaded={loaded} history={history} />
     </>
   );
 }

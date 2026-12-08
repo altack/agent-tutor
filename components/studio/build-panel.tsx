@@ -3,10 +3,11 @@
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  CircleNotchIcon,
   HammerIcon,
   InfoIcon,
-  TrashIcon,
   WarningCircleIcon,
+  XIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { requestBuild, type StudioState } from "@/app/actions/studio";
 import {
@@ -51,132 +52,117 @@ export function BuildPanel({ courseId, hasSources, building, builtVersion }: Bui
   const composed = foldIntoInstructions(guidance, revisions);
 
   return (
-    <form action={action} className="stack-4" id="build">
+    <form action={action} className="cs-panel cs-build" id="build">
       <input type="hidden" name="courseId" value={courseId} />
       <input type="hidden" name="instructions" value={composed} />
 
+      <div className="cs-panel-head">
+        <h3>{builtVersion ? "Build a new version" : "Build the course"}</h3>
+        {builtVersion ? <span className="cs-mono">now v{builtVersion}</span> : null}
+      </div>
+
       {revisions.length > 0 && (
-        <div className="stack-3">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h3 className="title-s">
-              {revisions.length} change{revisions.length === 1 ? "" : "s"} queued for the next
-              version
-            </h3>
+        <div className="cs-queue">
+          <div className="cs-queue-head">
+            <b>
+              {revisions.length} change{revisions.length === 1 ? "" : "s"} queued
+            </b>
             <button
               type="button"
-              className="btn btn-quiet btn-sm"
+              className="ui-btn ghost sm"
               onClick={() => {
                 clearRevisions(courseId);
                 setRevisions([]);
               }}
             >
-              Clear all
+              Clear
             </button>
           </div>
-          <div className="issues">
+          <ul>
             {revisions.map((r) => (
-              <div className="issue" key={r.id} data-severity="could">
-                <InfoIcon size={15} />
+              <li key={r.id}>
                 <span>
-                  <span className="issue-title">{r.label}</span>
-                  {r.scope && <span className="issue-why">{r.scope}</span>}
+                  <b>{r.label}</b>
+                  {r.scope && <small>{r.scope}</small>}
                 </span>
                 <button
                   type="button"
-                  className="btn btn-sm btn-quiet"
+                  className="ui-icon-btn plain sm"
                   onClick={() => drop(r.id)}
                   aria-label={`Remove request: ${r.label}`}
                 >
-                  <TrashIcon size={13} />
+                  <XIcon size={13} />
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
-          <p className="micro faint">
-            These are held in this browser until you build. They become the
-            builder&apos;s instructions for the next version.
-          </p>
+          </ul>
+          <p className="ui-hint">Held in this browser until you build.</p>
         </div>
       )}
 
-      <div className="field">
-        <label className="field-label" htmlFor="build-guidance">
-          Anything else the builder should know
+      <div className="ui-field">
+        <label className="ui-label" htmlFor="build-guidance">
+          Notes for the builder
         </label>
         <textarea
           id="build-guidance"
-          className="textarea"
+          className="ui-textarea"
           rows={3}
           value={guidance}
           maxLength={1200}
-          placeholder="Assume the reader knows SQL. Keep it under twelve lessons. Put the practical exercise earlier."
+          placeholder="Assume the reader knows SQL. Keep it under twelve lessons."
           onChange={(e) => setGuidance(e.target.value)}
+          aria-describedby="build-guidance-hint"
         />
-        <span className="field-hint">
-          Steers how the curriculum is shaped. It never becomes lesson content,
-          which only ever comes from your sources.
+        <span className="ui-hint" id="build-guidance-hint">
+          Shapes the curriculum. Never becomes content: that only comes from your sources.
         </span>
       </div>
 
       {(revisions.length > 0 || guidance) && (
-        <div className="stack-2">
+        <div className="cs-reveal">
           <button
             type="button"
-            className="btn btn-quiet btn-sm"
-            style={{ justifySelf: "start" }}
+            className="cs-link-btn"
             aria-expanded={showText}
             onClick={() => setShowText((s) => !s)}
           >
             {showText ? "Hide" : "Show"} exactly what the builder receives
           </button>
-          {showText && <pre className="buildlog">{composed}</pre>}
+          {showText && <pre className="cs-pre">{composed}</pre>}
         </div>
       )}
 
       {state.error && (
-        <p className="notice notice-danger" role="alert">
+        <p className="cs-error" role="alert">
           <WarningCircleIcon size={16} />
           <span>{state.error}</span>
         </p>
       )}
 
-      <div className="cluster">
-        <button
-          type="submit"
-          className="btn btn-primary"
-          disabled={pending || building || !hasSources}
-        >
+      {building ? (
+        <Link href={`/build/${courseId}`} className="ui-btn primary block">
+          <CircleNotchIcon size={16} className="cs-spin" /> Building now · watch it
+        </Link>
+      ) : (
+        <button type="submit" className="ui-btn primary block" disabled={pending || !hasSources}>
           <HammerIcon size={16} weight="bold" />
-          {building
-            ? "A build is already running"
-            : pending
-              ? "Queueing"
-              : builtVersion
-                ? "Build a new version"
-                : "Build the course"}
+          {pending ? "Queueing" : builtVersion ? "Build a new version" : "Build the course"}
         </button>
-
-        {building && (
-          <Link href={`/build/${courseId}`} className="btn">
-            Watch it
-          </Link>
-        )}
-
-        {!hasSources && (
-          <span className="small faint">Add source material first.</span>
-        )}
-      </div>
-
-      {builtVersion && !building && (
-        <p className="notice">
-          <InfoIcon size={16} />
-          <span>
-            v{builtVersion} stays exactly as it is. A new build publishes
-            alongside it, and anyone partway through keeps the version they
-            started on.
-          </span>
-        </p>
       )}
+
+      <p className="ui-hint cs-build-note">
+        {!hasSources ? (
+          "Add source material first."
+        ) : builtVersion ? (
+          <>
+            <InfoIcon size={13} /> v{builtVersion} stays as it is. Learners partway through keep the version they
+            started.
+          </>
+        ) : (
+          "Takes a few minutes. You can leave this page."
+        )}
+      </p>
     </form>
   );
 }

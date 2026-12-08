@@ -21,14 +21,35 @@ describe("literal colours", () => {
     expect(usesLiteralColours({ "main.ts": "const id = '#answer'; location.hash", "main.css": "#q { padding: 4px }" })).toBe(false);
   });
 
-  it("swaps in exactly the light palette globals.css declares", () => {
-    const globals = readFileSync("app/globals.css", "utf8");
+  it("swaps in exactly the light palette system.css declares", () => {
+    const system = readFileSync("app/styles/system.css", "utf8");
     const player = readFileSync("app/styles/player.css", "utf8");
-    const light = globals.slice(globals.indexOf("/* Light */"), globals.indexOf("--shadow-1"));
-    const swap = player.slice(player.indexOf('.widget-host[data-palette="light"] {'));
-    const swapBlock = swap.slice(0, swap.indexOf("}"));
-    const decls = (s: string) => [...s.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => `${m[1]}:${m[2]}`);
-    expect(decls(swapBlock)).toEqual(decls(light));
+    const block = (src: string, opener: string) => {
+      const start = src.indexOf(opener);
+      expect(start, opener).toBeGreaterThan(-1);
+      return src.slice(start, src.indexOf("}", start));
+    };
+    const decls = (s: string) =>
+      new Map([...s.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+
+    const light = decls(block(system, ":root {"));
+    const aliases = decls(block(system, ':root, :root[data-theme="dark"] {'));
+    const swap = decls(block(player, '.widget-host[data-palette="light"] {'));
+
+    // Every swapped value is the light one: a token directly, an older name
+    // through the alias it is bridged by.
+    for (const [name, value] of swap) {
+      const expected = light.has(name)
+        ? light.get(name)!
+        : aliases.get(name)?.replace(/var\((--[\w-]+)\)/g, (_, v: string) => light.get(v) ?? v);
+      expect(value, name).toBe(expected);
+    }
+
+    // And it covers every app colour a widget reads, or the swap leaks dark.
+    const read = [...WIDGET_BASE_CSS.matchAll(/var\((--(?!w-)[\w-]+)/g)].map((m) => m[1]!);
+    const appTokens = new Set(read.filter((n) => (light.has(n) || aliases.has(n)) && !/^--(font|ease|r-|d-)/.test(n)));
+    expect(appTokens.size).toBeGreaterThan(10);
+    for (const name of appTokens) expect(swap.has(name), name).toBe(true);
   });
 });
 

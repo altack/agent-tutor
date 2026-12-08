@@ -23,7 +23,7 @@
 
 export type StageId = "read" | "plan" | "write" | "publish" | "ready";
 
-export type StageState = "pending" | "active" | "done";
+export type StageState = "pending" | "active" | "done" | "failed";
 
 export interface Stage {
   id: StageId;
@@ -145,9 +145,9 @@ export function parseBuildLog(
       state = here < at ? "done" : here === at ? "active" : "pending";
     }
     if (status === "succeeded") state = "done";
-    // A failed build stops where it stopped; nothing after it is "pending",
-    // it simply never happened.
-    if (status === "failed" && state === "active") state = "pending";
+    // A failed build stops where it stopped: that stage is marked failed, and
+    // nothing after it is shown as merely waiting, because it never happened.
+    if (status === "failed" && state === "active") state = "failed";
 
     const stage: Stage = { id, title: TITLES[id], state };
 

@@ -1,776 +1,754 @@
 /* ============================================================================
-   The course player.
-
-   Reading comes first. The curriculum and the tutor are both retractable, so
-   the default state of the screen is a lesson at a comfortable measure and
-   nothing else competing with it. The tutor is one keystroke away and quiet
-   until then - progressive disclosure rather than three permanent panels.
-
-   On phones this stops being a three-pane layout entirely and becomes one view
-   with a bottom switcher, because a compressed desktop workspace is unusable
-   at 390px.
+   The course player: three resizable cards on the canvas.
+   Prefix play-. The course's tone class sits on .play, so --tone-* is the
+   course's colourway everywhere inside, and the older accent tokens follow it:
+   widgets and the editor read --accent through their own boundaries.
    ========================================================================== */
 
-.session {
-  display: flex;
-  flex-direction: column;
+.play {
+  --accent: var(--tone-ink);
+  --accent-strong: var(--tone-ink);
+  --accent-soft: color-mix(in srgb, var(--tone-ink) 10%, transparent);
+  --accent-line: color-mix(in srgb, var(--tone-ink) 30%, transparent);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100dvh;
+  padding: 0 12px 12px;
+  background: var(--canvas);
   overflow: hidden;
-  background: var(--paper);
+}
+.play-grow { flex: 1; }
+
+/* -- Top bar --------------------------------------------------------------- */
+
+.play-bar { display: flex; align-items: center; gap: 12px; height: 62px; padding: 0 4px; min-width: 0; }
+.play-course { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.play-course-glyph { background: var(--tone); color: var(--tone-ink); box-shadow: none; }
+.play-course-text { display: grid; min-width: 0; line-height: 1.3; }
+.play-course-text strong {
+  font-size: var(--t-sm); font-weight: 600; letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.play-course-text > span { font-size: var(--t-2xs); color: var(--ink-3); white-space: nowrap; }
+
+.play-bar-progress {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  height: 40px; padding: 0 14px 0 5px; border-radius: var(--r-full);
+  background: var(--surface); box-shadow: var(--shadow-1);
+  font-size: var(--t-xs); color: var(--ink-2); white-space: nowrap;
+}
+.play-bar-progress b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.play-bar-tools {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  padding: 4px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-1);
+}
+.play-bar-tools .ui-icon-btn[aria-pressed="true"] { background: var(--muted-2); color: var(--ink); }
+.play-bar-tools .ui-icon-btn { --h: 32px; border-radius: 8px; }
+.play-bar-tutor { position: relative; }
+.play-bar-tutor[data-unread]::after, .play-tab[data-unread]::after, .play-mini-tutor[data-unread]::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--peach-ink); box-shadow: 0 0 0 2px var(--surface);
+  animation: play-ping 1.6s var(--ease) infinite;
 }
 
-/* -- Session bar --------------------------------------------------------- */
+/* -- Panes ----------------------------------------------------------------- */
 
-.session-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  height: 52px;
-  padding-inline: var(--s3);
+.play-group { min-height: 0; }
+.play-group[data-animating] > [data-panel] { transition: flex-grow var(--d-3) var(--ease); }
+.play-pane-inner { height: 100%; overflow: hidden !important; }
+
+.play-card {
+  display: flex; flex-direction: column;
+  height: 100%; min-width: 0; overflow: hidden;
+  border-radius: 22px; background: var(--surface);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+}
+
+.play-sep { position: relative; display: grid; place-items: center; width: 12px; outline: none; }
+.play-sep-grip {
+  width: 4px; height: 36px; border-radius: 4px; background: var(--line-2); opacity: 0;
+  transition: opacity var(--d-2) var(--ease), height var(--d-2) var(--ease), background var(--d-2) var(--ease);
+}
+.play-group:hover .play-sep-grip { opacity: 0.7; }
+.play-sep:hover .play-sep-grip, .play-sep[data-separator="hover"] .play-sep-grip { opacity: 1; height: 52px; background: var(--ink-3); }
+.play-sep[data-separator="active"] .play-sep-grip, .play-sep:active .play-sep-grip { opacity: 1; height: 72px; background: var(--tone-ink); }
+.play-sep:focus-visible .play-sep-grip { opacity: 1; height: 52px; background: var(--focus); }
+
+.play-pane-head {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  min-height: 62px; padding: 12px 12px 12px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
 }
-.session-bar .session-course {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-}
-.session-bar .cover { width: 26px; aspect-ratio: 1; border-radius: 6px; flex: 0 0 auto; }
-.session-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-small);
-  font-weight: 600;
-  letter-spacing: -0.012em;
-  color: var(--ink);
-}
+.play-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 
-/* Position readout. The learner should always know where they are without
-   opening the curriculum. */
-.session-position {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-}
-.session-position .progress { width: 96px; flex: 0 0 auto; }
-.session-position .session-frac {
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
+/* -- Outline --------------------------------------------------------------- */
 
-/* -- Panes --------------------------------------------------------------- */
-
-.session-body {
-  flex: 1 1 auto;
-  display: flex;
-  min-height: 0;
-  overflow: hidden;
+.play-outline { display: flex; flex-direction: column; height: 100%; min-width: 232px; }
+.play-outline .play-pane-head { padding-left: 12px; }
+.play-outline-switch { flex: 1; }
+.play-outline-switch > * { flex: 1; justify-content: center; padding: 0 10px; }
+.play-count {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--r-full); background: var(--muted-3); color: var(--ink-2);
+  font-size: 10px; font-weight: 600;
 }
-.pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-.pane-scroll { overflow-y: auto; overscroll-behavior: contain; flex: 1 1 auto; }
+.play-outline-scroll { flex: 1; min-height: 0; padding: 14px 12px 28px; }
 
-/* Collapse is a desktop preference only. On phones the bottom switcher owns
-   which pane is visible, so a pane the learner folded away on a laptop is
-   still reachable from the Curriculum tab. */
-@media (min-width: 861px) {
-  .pane[data-collapsed="true"] { display: none; }
+.play-progress-card {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; gap: 4px; margin-bottom: 14px; padding: 16px 16px 18px;
+  border-radius: 18px; background: var(--tone);
 }
+.play-progress-art { top: -34px; right: -30px; width: 104px; height: 104px; z-index: -1; transition: transform var(--d-4) var(--ease); }
+.play-progress-card:hover .play-progress-art { transform: rotate(18deg); }
+.play-progress-card .ui-kicker { color: var(--tone-ink); }
+.play-progress-num { margin-bottom: 8px; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
+.play-progress-num span { font-size: var(--t-sm); font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+.play-progress-card .ui-progress { background: color-mix(in srgb, var(--surface) 65%, transparent); max-width: 80%; }
+.play-progress-note { margin: 8px 0 0; font-size: var(--t-2xs); color: var(--ink-2); }
 
-.resizer {
-  flex: 0 0 1px;
+.play-phase { margin-top: 12px; }
+.play-phase-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 8px 8px; }
+.play-phase-n { font-size: var(--t-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.play-phase-title { grid-column: 1; font-size: var(--t-sm); font-weight: 600; line-height: 1.35; }
+.play-phase-count { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: var(--t-2xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.play-lessons { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.play-lessons li { position: relative; }
+.play-lessons li + li::before {
+  content: ""; position: absolute; left: 20px; top: -8px; z-index: 0;
+  width: 2px; height: 16px; border-radius: 2px; background: var(--line-2);
+}
+.play-lesson {
   position: relative;
-  background: var(--line);
-  cursor: col-resize;
-  transition: background var(--t-fast) var(--ease);
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 11px;
+  width: 100%; padding: 8px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ink-2); text-align: left;
+  transition: background var(--d-1) var(--ease);
 }
-.resizer::after {
-  content: "";
-  position: absolute;
-  inset: 0 -4px;
+.play-lesson:hover { background: var(--muted); }
+.play-lesson[data-viewing] { background: var(--tone); }
+.play-lesson-mark {
+  position: relative; z-index: 1;
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-2);
+  font-size: 11px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums;
+  transition: background var(--d-2) var(--ease), box-shadow var(--d-2) var(--ease), transform var(--d-2) var(--spring);
 }
-.resizer:hover,
-.resizer[data-dragging="true"] { background: var(--accent); }
-.resizer:focus-visible { background: var(--accent); outline-offset: -2px; }
-
-/* -- Curriculum rail ----------------------------------------------------- */
-
-.rail {
-  padding: var(--s4) var(--s3) var(--s7);
-  background: var(--surface);
-}
-.rail-head { padding: 0 var(--s2) var(--s4); display: grid; gap: var(--s2); }
-.rail-phase { margin-top: var(--s5); }
-.rail-phase:first-of-type { margin-top: 0; }
-.rail-phase-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s2);
-  padding: 0 var(--s2) var(--s2);
-  font-size: var(--fs-nano);
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.rail-list { list-style: none; display: grid; gap: 1px; }
-.rail-lesson {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: var(--s2);
-  align-items: start;
-  width: 100%;
-  padding: 7px var(--s2);
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: var(--fs-small);
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--t-instant) var(--ease), color var(--t-instant) var(--ease);
-}
-.rail-lesson:hover { background: var(--surface-2); color: var(--ink); }
-.rail-lesson[data-viewing="true"] {
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-weight: 600;
-}
-.rail-lesson .rail-n {
-  font-family: var(--font-mono);
-  font-size: var(--fs-nano);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-  padding-top: 2px;
-}
-.rail-lesson[data-done="true"] .rail-n { color: var(--accent); }
-.rail-lesson[data-viewing="true"] .rail-n { color: var(--accent); }
-
-/* Where the tutor is, as distinct from where the reader is looking. Those are
-   two different things and conflating them is why the old rail confused. */
-.rail-lesson[data-teaching="true"]::after {
-  content: "";
-  grid-column: 1;
-  width: 3px;
-  height: 3px;
-}
-.rail-teaching-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--fs-nano);
-  font-weight: 600;
-  color: var(--accent);
-  margin-top: 2px;
+.play-lesson:hover .play-lesson-mark { transform: scale(1.06); }
+.play-lesson[data-done] .play-lesson-mark { background: var(--tone-ink); color: var(--surface); box-shadow: none; }
+.play-lesson[data-viewing] .play-lesson-mark { box-shadow: inset 0 0 0 2px var(--tone-ink); color: var(--tone-ink); }
+.play-lesson[data-viewing][data-done] .play-lesson-mark { color: var(--surface); box-shadow: 0 0 0 3px var(--surface); }
+.play-lesson-text { display: grid; gap: 1px; min-width: 0; }
+.play-lesson-title { font-size: var(--t-sm); line-height: 1.38; }
+.play-lesson[data-done] .play-lesson-title, .play-lesson[data-viewing] .play-lesson-title { color: var(--ink); }
+.play-lesson[data-viewing] .play-lesson-title { font-weight: 500; }
+.play-lesson-meta { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-2xs); color: var(--ink-3); }
+.play-lesson-meta:empty { display: none; }
+.play-lesson-tutor {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border-radius: var(--r-full); background: var(--btn-bg); color: var(--btn-ink);
+  font-size: 10.5px; font-weight: 600;
 }
 
-/* -- Reader -------------------------------------------------------------- */
+/* Folded strip, shared by the outline and the tutor. */
+.play-mini { display: flex; flex-direction: column; align-items: center; gap: 12px; height: 100%; min-width: 0; padding: 14px 0; }
+.play-mini-ring { position: relative; display: grid; place-items: center; }
+.play-mini-ring > span { position: absolute; font-size: 9.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.play-mini-list { flex: 1; min-height: 0; width: 100%; display: grid; align-content: start; justify-items: center; gap: 6px; margin: 0; padding: 4px 0 8px; list-style: none; scrollbar-width: none; }
+.play-mini-dot {
+  position: relative;
+  display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%;
+  background: var(--muted); color: var(--ink-3);
+  font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  transition: transform var(--d-2) var(--spring), background var(--d-1) var(--ease);
+}
+.play-mini-dot:hover { transform: scale(1.12); background: var(--muted-2); color: var(--ink); }
+.play-mini-dot[data-done] { background: var(--tone-ink); color: var(--surface); }
+.play-mini-dot[data-viewing] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--tone-ink); }
+.play-mini-dot[data-teaching]::after {
+  content: ""; position: absolute; top: -1px; right: -1px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--btn-bg); box-shadow: 0 0 0 2px var(--surface);
+}
+.play-mini-tutor { position: relative; padding: 4px; border: 0; border-radius: 50%; background: none; }
+.play-mini-tutor[data-unread]::after { top: 2px; right: 2px; }
+.play-mini-vertical { writing-mode: vertical-rl; transform: rotate(180deg); margin-top: 6px; font-size: var(--t-2xs); color: var(--ink-3); letter-spacing: 0.04em; white-space: nowrap; }
 
-.reader { background: var(--paper); }
-.reader-inner {
-  width: 100%;
-  max-width: 72ch;
-  margin: 0 auto;
-  padding: var(--s7) var(--s6) var(--s10);
+/* Notes: sticky-note yellow, the one place butter means something. */
+.play-notes { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.play-note { padding: 12px 14px; border-radius: 14px; background: var(--butter); animation: ui-rise var(--d-3) var(--ease) both; }
+.play-note-src { padding: 0; border: 0; background: none; font-size: var(--t-2xs); font-weight: 600; color: var(--butter-ink); text-align: left; }
+.play-note-src:hover { text-decoration: underline; }
+.play-note p { margin: 4px 0 0; font-size: var(--t-sm); line-height: 1.5; white-space: pre-wrap; }
+.play-notes-empty { display: grid; justify-items: center; gap: 8px; padding: 40px 12px; text-align: center; }
+.play-notes-empty .ui-chip-icon { background: var(--tone); color: var(--tone-ink); box-shadow: none; }
+.play-notes-empty strong { font-size: var(--t-sm); font-weight: 600; }
+.play-notes-empty p { margin: 0; max-width: 30ch; font-size: var(--t-xs); color: var(--ink-2); }
+
+/* -- Lesson ---------------------------------------------------------------- */
+
+.play-lesson-card { position: relative; }
+.play-lesson-scroll { position: relative; height: 100%; scroll-behavior: smooth; }
+.play-read { position: sticky; top: 0; z-index: 5; height: 3px; }
+.play-read > span {
+  display: block; height: 100%; border-radius: 0 3px 3px 0;
+  background: var(--tone-ink); transform-origin: left; transform: scaleX(var(--read, 0));
 }
-@media (max-width: 720px) {
-  .reader-inner { padding: var(--s5) var(--s4) var(--s8); }
+.play-article { max-width: 780px; margin: 0 auto; padding: 26px 40px 32px; }
+.play-lesson-body { animation: ui-rise var(--d-4) var(--ease) both; transition: opacity var(--d-2) var(--ease); }
+.play-lesson-body[data-loading] { opacity: 0.45; }
+.play-skeleton { display: grid; gap: 14px; }
+
+.play-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  margin-bottom: 30px; padding: 30px 32px 28px;
+  border-radius: 24px; background: var(--tone);
+}
+.play-hero-art { z-index: -1; transition: transform 1.2s var(--ease); }
+.play-hero-art.a { top: -52px; right: -40px; width: 190px; height: 190px; }
+.play-hero-art.b { bottom: -74px; right: 130px; width: 136px; height: 136px; opacity: 0.65; }
+.play-hero:hover .play-hero-art.a { transform: rotate(16deg) scale(1.04); }
+.play-hero:hover .play-hero-art.b { transform: rotate(-12deg); }
+.play-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: var(--t-xs); color: var(--ink-2); }
+.play-hero-phase {
+  padding: 5px 11px; border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--tone-ink); font-weight: 600;
+}
+.play-hero-title {
+  max-width: 24ch; margin: 14px 0 0;
+  font-size: clamp(1.6rem, 1.15rem + 1.3vw, 2.2rem); font-weight: 600;
+  letter-spacing: -0.032em; line-height: 1.14; text-wrap: balance;
+}
+.play-hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.play-badge-tutor { background: var(--btn-bg); color: var(--btn-ink); }
+.play-objectives {
+  margin-top: 22px; padding: 16px 18px; border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  backdrop-filter: blur(8px);
+}
+.play-objectives ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.play-objectives li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; font-size: var(--t-sm); line-height: 1.5; }
+.play-objective-tick {
+  display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px;
+  border-radius: 50%; background: var(--tone-ink); color: var(--surface);
 }
 
-.lesson-head { display: grid; gap: var(--s3); margin-bottom: var(--s6); }
-.lesson-head h1 {
-  font-size: clamp(1.8rem, 1.5rem + 1.3vw, 2.6rem);
-  letter-spacing: -0.028em;
-  line-height: 1.08;
+.play-figure {
+  margin: 0 0 30px; overflow: hidden;
+  border-radius: 20px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
+.play-figure-frame { display: block; width: 100%; height: 480px; border: 0; background: transparent; }
 
-/* Objectives read as a promise, not a card. Hairline top and bottom, nothing
-   boxed. */
-.objectives {
-  display: grid;
-  gap: var(--s2);
-  padding: var(--s4) 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-.objectives ul { list-style: none; display: grid; gap: var(--s2); }
-.objectives li {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: var(--s2);
-  font-size: var(--fs-small);
-  color: var(--ink-2);
-  line-height: 1.5;
-}
-.objectives li svg { color: var(--accent); margin-top: 3px; }
-
-/* -- Prose --------------------------------------------------------------
-   Lesson bodies are the one genuinely publication-like surface in the product,
-   so they get the serif and a real reading measure. UI chrome stays sans. */
-
-.prose {
-  font-family: var(--font-serif);
-  font-size: 1.15rem;
-  line-height: 1.72;
-  color: var(--ink);
-  font-variation-settings: "opsz" 16;
-}
-.prose > * + * { margin-top: 1.1em; }
-/* The markdown source, shown for the one frame before it can be sanitized
-   in the browser. Keep the line breaks so it reads as text, not a blob. */
-.prose-source { white-space: pre-wrap; }
-.prose h1, .prose h2, .prose h3, .prose h4 {
-  font-family: var(--font-display);
-  color: var(--ink);
-  letter-spacing: -0.02em;
-}
-.prose > h2 { margin-top: 2em; font-size: 1.5rem; }
-.prose > h3 { margin-top: 1.7em; font-size: 1.2rem; }
-.prose > h2:first-child, .prose > h3:first-child { margin-top: 0; }
-.prose ul, .prose ol { padding-left: 1.35em; display: grid; gap: 0.4em; }
-.prose li::marker { color: var(--ink-3); }
-.prose strong { font-weight: 650; }
-.prose a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-.prose blockquote {
-  margin-inline: 0;
-  padding-left: var(--s4);
-  border-left: 2px solid var(--accent-line);
-  color: var(--ink-2);
-  font-style: italic;
-}
-.prose img { border-radius: var(--r-control); margin-block: 1.4em; }
-.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 2em; }
-
+/* Reading type. Sans, a real measure, the course's ink for the accents. */
+.prose { font-family: var(--font); font-variation-settings: normal; color: var(--ink); }
+.prose > * + * { margin-top: 0; }
+.play-prose .prose { max-width: 68ch; font-size: 1rem; line-height: 1.78; }
+.play-prose .prose > * { margin: 0 0 1.05em; }
+.play-prose .prose > h2 { margin: 2.1em 0 0.6em; font-size: 1.4rem; font-weight: 600; letter-spacing: -0.022em; line-height: 1.25; }
+.play-prose .prose > h3 { margin: 1.8em 0 0.5em; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.012em; line-height: 1.3; }
+.play-prose .prose > h4 { margin: 1.5em 0 0.4em; font-size: 1rem; font-weight: 600; }
+.play-prose .prose > :first-child { margin-top: 0; }
+.prose h1, .prose h2, .prose h3, .prose h4 { font-family: var(--font); }
+.prose strong { font-weight: 600; }
+.prose a { color: var(--tone-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.prose ul, .prose ol { display: block; padding-left: 1.3em; }
+.prose li { margin: 0.35em 0; }
+.prose li::marker { color: var(--tone-ink); }
 .prose code {
-  font-size: 0.83em;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 0.1em 0.36em;
-  color: var(--ink);
+  padding: 0.14em 0.42em; border: 0; border-radius: 6px;
+  background: var(--muted-2); color: var(--ink);
+  font-family: var(--mono); font-size: 0.86em;
 }
 .prose pre {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 1.62;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  padding: var(--s4);
-  overflow-x: auto;
-  margin-block: 1.4em;
+  margin: 1.4em 0; padding: 16px 18px; overflow-x: auto;
+  border: 0; border-radius: 14px;
+  background: #1f1f26; color: #ececf1;
+  font-family: var(--mono); font-size: 13px; line-height: 1.65;
 }
-.prose pre code { background: none; border: 0; padding: 0; font-size: inherit; }
-
+:root[data-theme="dark"] .prose pre { background: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+.prose pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+.prose blockquote {
+  margin: 1.4em 0; padding: 14px 18px; border: 0; border-radius: 14px;
+  background: var(--tone); color: var(--ink); font-style: normal;
+}
+.prose blockquote > :last-child { margin-bottom: 0; }
 .prose table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: var(--font-sans);
-  font-size: var(--fs-small);
-  margin-block: 1.4em;
-  display: block;
-  overflow-x: auto;
+  display: table; width: 100%; margin: 1.4em 0; border-collapse: separate; border-spacing: 0;
+  border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-2);
+  font-family: var(--font); font-size: var(--t-sm);
 }
-.prose th, .prose td {
-  padding: var(--s2) var(--s3);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-.prose th { font-weight: 600; color: var(--ink-3); font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.05em; }
+.prose th, .prose td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+.prose tr:last-child td { border-bottom: 0; }
+.prose th { background: var(--muted); color: var(--ink-2); font-size: var(--t-xs); font-weight: 600; text-transform: none; letter-spacing: 0; }
+.prose hr { margin: 2em 0; border: 0; height: 1px; background: var(--line); }
+.prose img { max-width: 100%; border-radius: 14px; }
 
-/* -- Lesson footer actions ----------------------------------------------- */
-
-.lesson-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  margin-top: var(--s7);
-  padding-top: var(--s5);
-  border-top: 1px solid var(--line);
+/* Widgets. A tutor-made one carries the course's ink; a course one is quiet. */
+.play-island {
+  margin: 0 0 30px; overflow: hidden;
+  border-radius: 20px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
-@media (max-width: 560px) {
-  .lesson-foot { flex-wrap: wrap; }
-  .lesson-foot .btn { flex: 1 1 auto; }
+.play-island[data-kind="tutor"] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone-ink) 38%, transparent),
+    0 16px 36px -22px color-mix(in srgb, var(--tone-ink) 60%, transparent);
 }
-
-/* Exercise. Distinct from prose without becoming a coloured box. */
-.exercise {
-  margin-top: var(--s6);
-  padding: var(--s5);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--r-surface) var(--r-surface) 0;
-  background: var(--surface);
-  display: grid;
-  gap: var(--s3);
-}
-.exercise-eyebrow {
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 600;
-}
-/* The exercise brief is a paragraph, not a lesson: same prose rules, but it
-   must not inherit the reader's serif measure and rhythm. */
-.exercise-instructions .prose {
-  font-family: var(--font-sans);
-  font-size: var(--fs-small);
-  color: var(--ink-2);
-  max-width: none;
-}
-.exercise-instructions .prose > *:first-child { margin-top: 0; }
-.exercise-instructions .prose > *:last-child { margin-bottom: 0; }
-
-.exercise-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  flex-wrap: wrap;
-}
-.exercise-kbd {
-  justify-self: start;
-  font-family: var(--font-mono);
-  margin-top: calc(var(--s2) * -1);
-}
-.exercise-previous { margin-top: calc(var(--s1) * -1); }
-
-/* Hints, revealed one at a time. Numbered because the order is the point —
-   the first one nudges, the last one nearly tells you. */
-.hints {
-  display: grid;
-  gap: var(--s2);
-  margin: 0;
-  padding-left: var(--s5);
-  list-style: decimal;
-}
-.hints li::marker { color: var(--ink-3); font-size: var(--fs-micro); }
-
-/* -- Code editor ---------------------------------------------------------
-   Monaco brings its own layout; this only frames it. The host element's
-   HEIGHT is set imperatively by the component, because it grows with the
-   line count.
-
-   NOT `.editor` — Studio already owns that class for its lesson editor
-   (`studio.css`, a two-column grid), and every stylesheet here is imported
-   globally in `app/layout.tsx`. The collision laid Monaco out in a 298px
-   column with the rest of the row empty beside it. */
-
-.code-editor {
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.code-editor-host { width: 100%; }
-
-/* The skeleton OVERLAYS the host; it must never collapse it. Monaco measures
-   its viewport from the container at construction, and a container squashed to
-   zero — even for the moment before the editor reports ready — produces an
-   editor that mounts, says it is fine, and draws no lines. */
-.code-editor-loading {
-  position: absolute;
-  inset: 0;
-  padding: var(--s4);
-  background: var(--surface-2);
-}
-.code-editor[data-status="ready"] .code-editor-loading { display: none; }
-
-/* Monaco paints its own focus ring inside the box; the outer border carries it
-   so the editor reads as one control rather than two nested ones. */
-.code-editor:focus-within { border-color: var(--accent); }
-
-.code-editor-fallback {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 1.62;
-}
-
-/* -- Test results --------------------------------------------------------
-   Crimson and evergreen only, and only where they mean pass or fail. */
-
-.results {
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--surface-2);
-  overflow: hidden;
-  animation: rise var(--t-base) var(--ease) both;
-}
-.results-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-bottom: 1px solid var(--line);
-}
-.results[data-outcome="passed"] .results-head { color: var(--accent); }
-.results[data-outcome="passed"] .results-head strong { color: var(--accent); }
-.results:not([data-outcome="passed"]) .results-head { color: var(--danger); }
-.results:not([data-outcome="passed"]) .results-head strong { color: var(--danger); }
-.results-head .spacer { min-width: var(--s3); }
-
-.results-tests {
-  list-style: none;
-  margin: 0;
-  padding: var(--s2) 0;
-}
-.results-tests li {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  gap: var(--s1) var(--s2);
-  padding: var(--s2) var(--s4);
-}
-.results-tests li + li { border-top: 1px solid var(--line); }
-.results-tests li svg { margin-top: 3px; }
-.results-tests li[data-passed="true"] svg { color: var(--accent); }
-.results-tests li[data-passed="false"] svg { color: var(--danger); }
-.results-tests li[data-passed="false"] { background: var(--danger-soft); }
-
-/* The failure message, not the test name — indented under it so a long
-   expectation does not compete with the list of names. */
-.results-message {
-  grid-column: 2;
-  margin: 0;
-  color: var(--ink-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.results-none { padding: var(--s3) var(--s4); margin: 0; }
-.results-toggle { margin: var(--s2) var(--s4) var(--s3); }
-.results-output {
-  margin: 0;
-  padding: var(--s4);
-  border-top: 1px solid var(--line);
-  background: var(--surface-3);
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  line-height: 1.6;
-  max-height: 320px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* -- Widget island ------------------------------------------------------- */
-
-.island {
-  margin-block: var(--s6);
-  border: 1px solid var(--line);
-  border-radius: var(--r-media);
-  background: var(--surface);
-  overflow: hidden;
-  box-shadow: var(--shadow-2);
-  animation: island-in var(--t-slow) var(--ease) both;
-}
-@keyframes island-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.995); }
-  to { opacity: 1; transform: none; }
-}
-.island-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  padding: var(--s3) var(--s4);
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-}
-.island-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-title-s);
-  font-weight: 600;
-  letter-spacing: -0.012em;
-}
-/* Agent-authored widgets size themselves, and some of them will be wider than
-   this column. Scroll rather than clip: a widget with its third panel cut off
-   at the border looks broken, and the learner has no way to tell that from one
-   that is. */
-.island-body { padding: var(--s5); overflow-x: auto; }
-.island-foot {
-  padding: var(--s2) var(--s4) var(--s3);
-  font-size: var(--fs-micro);
-  color: var(--ink-3);
-  border-top: 1px solid var(--line);
-}
-.island-error { color: var(--danger); font-size: var(--fs-small); }
-
-/* A figure built in advance (an interactive diagram), framed (see
-   components/figure-frame.tsx). The page brings its own background, so the
-   frame only rounds and borders it; the height comes from the page itself. */
-.lesson-figure { margin: var(--s5) 0 var(--s6); }
-.lesson-figure-frame {
-  display: block;
-  width: 100%;
-  height: 520px;
-  /* An outline, not a border: the frame's height is set to the page's
-     reported height, and a border would take 2px of it and bring back the
-     scrollbar the fit exists to remove. */
-  border: 0;
-  outline: 1px solid var(--line);
-  outline-offset: -1px;
-  border-radius: var(--r-media);
-  background: var(--surface-2);
-}
+.play-island-head { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--line); background: var(--muted); }
+.play-island[data-kind="tutor"] .play-island-head { background: var(--tone); border-bottom-color: transparent; }
+.play-island-icon { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--surface); color: var(--tone-ink); }
+.play-island-title { flex: 1; min-width: 0; font-size: var(--t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-island-label { font-size: var(--t-2xs); color: var(--ink-2); white-space: nowrap; }
+.play-island-body { padding: 18px; }
+.play-island-foot { margin: 0; padding: 0 18px 14px; font-size: var(--t-2xs); color: var(--ink-3); }
 
 /* A widget that paints with literal colours was designed against a white
    page; under the dark theme those colours meet inherited light ink and draw
-   blank buttons. It gets the light palette it was written for instead (see
-   usesLiteralColours in lib/widgets/theme.ts). The values are the light ones
-   from globals.css, and tests/widget-theme.test.ts keeps the two in step.
-   Custom properties cross the shadow boundary, so this reaches inside. */
+   blank buttons. It gets the light palette instead (see usesLiteralColours in
+   lib/widgets/theme.ts). The values are system.css's light ones, older names
+   included and resolved here, because var() resolves where it is declared;
+   tests/widget-theme.test.ts keeps the two in step. Custom properties cross
+   the shadow boundary, so this reaches inside. */
 .widget-host[data-palette="light"] {
-  --paper: #fbfaf8;
+  --canvas: #f2f1ed;
   --surface: #ffffff;
-  --surface-2: #f4f2ee;
-  --surface-3: #eae7e0;
-  --line: #e3dfd8;
-  --line-strong: #cec8bd;
-  --ink: #17150f;
-  --ink-2: #55504a;
-  --ink-3: #837c72;
-  --accent: #0f6b4a;
-  --accent-strong: #0a5237;
-  --accent-soft: rgba(15, 107, 74, 0.09);
-  --accent-line: rgba(15, 107, 74, 0.26);
+  --muted: #f8f7f4;
+  --muted-2: #f1efea;
+  --muted-3: #e9e6df;
+  --line: #efede8;
+  --line-2: #e2dfd8;
+  --ink: #1e1e24;
+  --ink-2: #6e6e78;
+  --ink-3: #a3a3ac;
+  --ok: #1f9a63;
+  --ok-bg: #e2f4ea;
+  --warn: #c27a00;
+  --warn-bg: #fdf1dc;
+  --bad: #d9383e;
+  --bad-bg: #fde9e9;
+  --paper: #f2f1ed;
+  --surface-2: #f8f7f4;
+  --surface-3: #f1efea;
+  --line-strong: #e2dfd8;
+  --accent: #6457e0;
+  --accent-strong: #6457e0;
+  --accent-soft: color-mix(in srgb, #6457e0 10%, transparent);
+  --accent-line: color-mix(in srgb, #6457e0 30%, transparent);
   --on-accent: #ffffff;
-  --warn: #8f5d0e;
-  --warn-soft: rgba(143, 93, 14, 0.1);
-  --danger: #ad231a;
-  --danger-soft: rgba(173, 35, 26, 0.09);
+  --warn-soft: #fdf1dc;
+  --danger: #d9383e;
+  --danger-soft: #fde9e9;
   color-scheme: light;
   color: var(--ink);
   background: var(--surface);
-  border-radius: var(--r-surface);
-  padding: var(--s3);
+  border-radius: 14px;
+  padding: 12px;
 }
 
-/* A widget the tutor addressed to the exercise, mounted inside the panel
-   rather than at the top of the pane. Tighter margins than a free-standing
-   island because it belongs to the block around it, and marked with the accent
-   edge so it reads as the tutor's rather than as part of the course's brief.
-   `.exercise-check` is a name checked against the other four sheets first —
-   see the note on `.code-editor` below for why that matters. */
-.exercise-check {
-  margin-block: var(--s4);
-  border-left: 2px solid var(--accent);
-  box-shadow: none;
+/* Exercise. */
+.play-exercise { margin: 38px 0 30px; padding: 22px; border-radius: 22px; background: var(--muted); }
+.play-exercise-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.play-exercise-icon { background: var(--tone); color: var(--tone-ink); box-shadow: none; }
+.play-exercise-heading { display: grid; flex: 1; min-width: 0; }
+.play-exercise-heading h2 { margin: 0; font-size: var(--t-h3); font-weight: 600; letter-spacing: -0.012em; line-height: 1.3; }
+.play-exercise-brief { margin-bottom: 16px; }
+.play-exercise-brief .prose { font-size: var(--t-sm); line-height: 1.68; color: var(--ink-2); }
+.play-exercise-brief .prose > * { margin: 0 0 0.6em; }
+.play-exercise-brief .prose > :last-child { margin-bottom: 0; }
+.play-exercise .play-island { margin-bottom: 16px; }
+
+.play-editor {
+  overflow: hidden; border-radius: 16px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-1);
+  transition: box-shadow var(--d-2) var(--ease), opacity var(--d-2) var(--ease);
+}
+.play-editor:focus-within { box-shadow: inset 0 0 0 1.5px var(--tone-ink), 0 0 0 4px color-mix(in srgb, var(--tone-ink) 12%, transparent); }
+.play-editor[data-running] { opacity: 0.75; }
+.play-editor-bar { display: flex; align-items: center; gap: 5px; height: 38px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: var(--t-2xs); color: var(--ink-3); }
+.play-editor-dots { display: inline-flex; gap: 5px; margin-right: 6px; }
+.play-editor-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted-3); }
+.play-editor-name { flex: 1; font-family: var(--mono); color: var(--ink-2); }
+.play-editor-hint { margin-left: 2px; }
+.play-editor .code-editor, .play-editor .code-editor:focus-within { border: 0; border-radius: 0; background: var(--muted); box-shadow: none; }
+.play-editor .code-editor-loading { background: var(--muted); }
+
+.play-exercise-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.play-hints { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.play-hints li { padding: 12px 14px; border-radius: 14px; background: var(--butter); }
+.play-hint-n { font-size: var(--t-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--butter-ink); }
+.play-hints p { margin: 4px 0 0; font-size: var(--t-sm); line-height: 1.55; }
+
+.play-results { margin-top: 16px; padding: 16px; border-radius: 16px; background: var(--bad-bg); }
+.play-results[data-passed] { background: var(--ok-bg); }
+.play-results-head { display: flex; align-items: center; gap: 10px; color: var(--bad); }
+.play-results[data-passed] .play-results-head { color: var(--ok); }
+.play-results-head strong { flex: 1; font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
+.play-results-meta { font: 500 11px var(--mono); color: var(--ink-2); }
+.play-tests { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; }
+.play-tests li {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 4px 10px;
+  padding: 8px 10px; border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  font-size: var(--t-sm); color: var(--bad);
+}
+.play-tests li[data-passed] { color: var(--ok); }
+.play-tests li > span { color: var(--ink); }
+.play-test-msg { grid-column: 2; margin: 0; font: 12px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; }
+.play-results-note { margin: 10px 0 0; font-size: var(--t-xs); color: var(--ink-2); }
+.play-results-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 0; border: 0; background: none; font-size: var(--t-xs); font-weight: 500; color: var(--ink-2); }
+.play-results-toggle:hover { color: var(--ink); }
+.play-output { max-height: 280px; margin: 8px 0 0; padding: 12px 14px; overflow: auto; border-radius: 12px; background: #1f1f26; color: #ececf1; font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+.play-exercise-last { margin: 12px 0 0; font-size: var(--t-2xs); color: var(--ink-3); }
+
+.play-alert {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0;
+  padding: 12px 14px; border-radius: 14px;
+  background: var(--bad-bg); color: var(--bad); font-size: var(--t-sm); line-height: 1.5;
+}
+.play-alert > svg { flex: none; margin-top: 2px; }
+.play-alert > span { color: var(--ink); }
+.play-alert.warn { background: var(--warn-bg); color: var(--warn); }
+.play-exercise .play-alert { margin-top: 14px; }
+.play-article > .play-alert { margin-bottom: 24px; }
+
+.play-note-card { display: grid; gap: 10px; margin: 28px 0; padding: 18px; border-radius: 18px; background: var(--butter); }
+.play-note-card .ui-textarea { background: var(--surface); }
+.play-note-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.play-upnext {
+  display: flex; align-items: center; gap: 16px; width: 100%;
+  margin-top: 44px; padding: 20px 20px 20px 24px; border: 0; border-radius: 20px;
+  background: var(--tone); color: var(--ink); text-align: left;
+  transition: transform var(--d-2) var(--ease), box-shadow var(--d-2) var(--ease);
+}
+button.play-upnext:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+.play-upnext-text { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.play-upnext-text strong { font-size: var(--t-h3); font-weight: 600; letter-spacing: -0.012em; line-height: 1.3; }
+.play-upnext .ui-kicker { color: var(--tone-ink); }
+.play-upnext-go {
+  display: grid; place-items: center; width: 46px; height: 46px; flex: none;
+  border-radius: 50%; background: var(--btn-bg); color: var(--btn-ink);
+  transition: transform var(--d-2) var(--spring);
+}
+button.play-upnext:hover .play-upnext-go { transform: translateX(4px); }
+.play-upnext.end { flex-wrap: wrap; }
+.play-upnext.end .ui-chip-icon { color: var(--tone-ink); }
+
+/* Select to ask. */
+.play-sel {
+  position: absolute; z-index: 20; translate: -50% calc(-100% - 12px);
+  display: flex; align-items: center; padding: 4px;
+  border-radius: 12px; background: var(--btn-bg);
+  box-shadow: var(--shadow-pop);
+  animation: ui-pop var(--d-2) var(--ease) both; transform-origin: bottom center;
+}
+.play-sel::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px;
+  border-radius: 2px; background: var(--btn-bg); transform: translateX(-50%) rotate(45deg);
+}
+.play-sel button {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border: 0; border-radius: 9px; background: transparent; color: var(--btn-ink);
+  font-size: var(--t-xs); font-weight: 500; white-space: nowrap;
+}
+.play-sel button:hover { background: color-mix(in srgb, var(--btn-ink) 14%, transparent); }
+.play-sel > span { width: 1px; height: 18px; background: color-mix(in srgb, var(--btn-ink) 22%, transparent); }
+
+/* The toolbar that rides along at the bottom of the lesson. */
+.play-dock {
+  position: sticky; bottom: 16px; z-index: 6;
+  display: flex; align-items: center; gap: 4px;
+  width: max-content; max-width: calc(100% - 32px); margin: 0 auto 16px; padding: 6px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line);
+}
+.play-dock-pos { min-width: 46px; text-align: center; font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.play-dock-pos span { font-weight: 500; color: var(--ink-3); }
+.play-dock-rule { width: 1px; height: 20px; margin: 0 4px; background: var(--line-2); }
+.play-flash { bottom: 96px; }
+
+/* -- Tutor ----------------------------------------------------------------- */
+
+.play-tutor { display: flex; flex-direction: column; height: 100%; min-width: 320px; }
+.play-tutor-avatar {
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--btn-bg); color: var(--btn-ink);
+}
+.play-tutor-avatar[data-live]::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 2px solid var(--tone-ink); border-right-color: transparent; border-bottom-color: transparent;
+  animation: play-spin 1s linear infinite;
+}
+.play-tutor-id { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+.play-tutor-id strong { font-size: var(--t-sm); font-weight: 600; }
+.play-tutor-id span { font-size: var(--t-2xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color var(--d-2) var(--ease); }
+.play-tutor-id span[data-live] { color: var(--tone-ink); font-weight: 500; }
+
+.play-tutor-context {
+  display: flex; align-items: center; gap: 8px; flex: none; margin: 0; padding: 9px 16px;
+  border-bottom: 1px solid var(--line); background: var(--muted);
+  font-size: var(--t-2xs); color: var(--ink-2);
+}
+.play-tutor-context > span:nth-of-type(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-tutor-context strong { color: var(--ink); font-weight: 600; }
+.play-tutor-context-n { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.play-log { display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; padding: 18px 16px 14px; }
+.play-msg { display: flex; gap: 10px; animation: ui-rise var(--d-3) var(--ease) both; }
+.play-msg.user { justify-content: flex-end; }
+.play-bubble {
+  max-width: 86%; padding: 10px 14px;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--btn-bg); color: var(--btn-ink);
+}
+.play-bubble .prose { color: inherit; font-size: var(--t-sm); line-height: 1.55; }
+.play-bubble .prose > * { margin: 0; }
+.play-bubble .prose > * + * { margin-top: 0.5em; }
+.play-bubble .prose code { background: color-mix(in srgb, var(--btn-ink) 16%, transparent); color: inherit; }
+.play-msg.assistant .play-tutor-avatar { width: 28px; height: 28px; margin-top: 1px; }
+.play-msg.assistant .play-tutor-avatar svg { width: 12px; height: 12px; }
+.play-msg-body { flex: 1; min-width: 0; padding-top: 3px; }
+.play-msg-text .prose { font-size: var(--t-sm); line-height: 1.68; }
+.play-msg-text .prose > * { margin: 0 0 0.7em; }
+.play-msg-text .prose > :last-child { margin-bottom: 0; }
+.play-msg-text .prose > h1, .play-msg-text .prose > h2, .play-msg-text .prose > h3 { margin: 1.1em 0 0.4em; font-size: 0.95rem; font-weight: 600; }
+.play-msg-text .prose pre { font-size: 12px; padding: 12px 14px; border-radius: 12px; margin: 0.8em 0; }
+.play-msg-text[data-clamped] { max-height: 360px; overflow: hidden; mask-image: linear-gradient(#000 72%, transparent); }
+.play-msg-more { margin-top: 6px; padding: 0; border: 0; background: none; font-size: var(--t-xs); font-weight: 500; color: var(--tone-ink); }
+.play-msg-more:hover { text-decoration: underline; }
+.play-streaming .prose > :last-child::after {
+  content: ""; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -2px;
+  border-radius: 2px; background: var(--tone-ink); animation: play-blink 1s steps(2) infinite;
+}
+.play-dots { display: inline-flex; gap: 4px; padding: 12px 14px; border-radius: 16px; background: var(--muted); }
+.play-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); animation: play-bounce 1.2s var(--ease) infinite; }
+.play-dots i:nth-child(2) { animation-delay: 0.15s; }
+.play-dots i:nth-child(3) { animation-delay: 0.3s; }
+.play-tool {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px;
+  border-radius: var(--r-full); background: var(--tone); color: var(--tone-ink);
+  font-size: var(--t-xs); font-weight: 500;
+}
+.play-spinner {
+  display: inline-block; width: 12px; height: 12px; flex: none; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: play-spin 0.8s linear infinite;
 }
 
-/* -- Tutor dock ---------------------------------------------------------- */
+.play-tutor-empty { display: grid; justify-items: center; gap: 8px; margin: auto 0; padding: 12px 4px; text-align: center; }
+.play-tutor-empty-art {
+  display: grid; place-items: center; width: 54px; height: 54px; margin-bottom: 6px;
+  border-radius: 18px; background: var(--tone); color: var(--tone-ink); rotate: -6deg;
+}
+.play-tutor-empty strong { font-size: var(--t-body); font-weight: 600; }
+.play-tutor-empty p { max-width: 34ch; margin: 0; font-size: var(--t-sm); color: var(--ink-2); }
+.play-starters { display: grid; gap: 8px; width: 100%; margin-top: 14px; }
+.play-starter {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border: 0; border-radius: 14px; background: var(--muted); color: var(--ink);
+  font-size: var(--t-sm); text-align: left;
+  transition: background var(--d-1) var(--ease), transform var(--d-2) var(--ease);
+}
+.play-starter:hover { background: var(--muted-2); transform: translateX(3px); }
+.play-starter svg { flex: none; color: var(--tone-ink); }
 
-.tutor {
-  background: var(--surface);
-  border-left: 1px solid var(--line);
+.play-tutor-foot { flex: none; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+.play-commands { display: flex; gap: 6px; padding-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+.play-command {
+  flex: none; height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-full);
+  background: var(--muted); color: var(--ink-2); font: 500 11.5px var(--mono);
+  transition: background var(--d-1) var(--ease), color var(--d-1) var(--ease);
 }
-.tutor-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s3) var(--s3) var(--s4);
-  border-bottom: 1px solid var(--line);
+.play-command:hover { background: var(--tone); color: var(--tone-ink); }
+.play-command:disabled { opacity: 0.45; pointer-events: none; }
+.play-composer {
+  display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px;
+  border-radius: 18px; background: var(--muted); box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow var(--d-2) var(--ease), background var(--d-2) var(--ease);
 }
-.tutor-name {
-  font-family: var(--font-display);
-  font-size: var(--fs-title-s);
-  font-weight: 600;
-  letter-spacing: -0.012em;
+.play-composer:focus-within { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--tone-ink), 0 0 0 4px color-mix(in srgb, var(--tone-ink) 12%, transparent); }
+.play-composer textarea {
+  flex: 1; min-height: 36px; max-height: 180px; padding: 8px 0;
+  border: 0; outline: 0; resize: none; background: transparent; color: var(--ink);
+  font: inherit; font-size: var(--t-sm); line-height: 1.5;
 }
+.play-composer textarea::placeholder { color: var(--ink-3); }
+.play-send {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none;
+  border: 0; border-radius: 12px; background: var(--btn-bg); color: var(--btn-ink);
+  transition: transform var(--d-2) var(--spring), opacity var(--d-2) var(--ease);
+}
+.play-send:disabled { opacity: 0.28; }
+.play-send:not(:disabled):hover { transform: translateY(-2px); }
+.play-composer-hint { display: flex; align-items: center; gap: 4px; margin: 8px 2px 0; font-size: 10.5px; color: var(--ink-3); }
+.play-composer-hint .ui-kbd { min-width: 17px; height: 17px; font-size: 9.5px; }
 
-/* What the tutor can currently see. This is the difference between a chatbot
-   in a sidebar and a tutor that knows where you are. */
-.tutor-context {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2) var(--s4);
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-  font-size: var(--fs-micro);
-  color: var(--ink-3);
-}
-.tutor-context svg { flex: 0 0 auto; }
-.tutor-context strong { color: var(--ink-2); font-weight: 600; }
+/* -- Keyboard popover ------------------------------------------------------ */
 
-.tutor-log {
-  padding: var(--s4);
-  display: grid;
-  gap: var(--s5);
-  align-content: start;
-}
+.play-shortcuts { position: relative; }
+.play-shortcuts-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 40; width: 290px; padding: 10px; }
+.play-shortcuts-title { margin: 2px 6px 8px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
+.play-shortcuts-menu ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.play-shortcuts-menu li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 6px; font-size: var(--t-sm); }
+.play-shortcuts-foot { margin: 8px 6px 2px; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--t-2xs); color: var(--ink-3); }
 
-.turn { display: grid; gap: var(--s2); font-size: var(--fs-small); line-height: 1.6; }
-.turn-who {
-  font-size: var(--fs-nano);
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.turn.user .turn-who { color: var(--ink-2); }
-.turn.user .turn-body {
-  padding: var(--s3);
-  background: var(--surface-2);
-  border-radius: var(--r-control);
-  color: var(--ink);
-}
-.turn .prose {
-  font-family: var(--font-sans);
-  font-size: var(--fs-small);
-  line-height: 1.62;
-}
-.turn .prose > * + * { margin-top: 0.75em; }
-.turn .prose pre { font-size: 0.75rem; padding: var(--s3); }
-.turn .prose > h2 { font-size: 1rem; margin-top: 1.2em; }
-.turn .prose > h3 { font-size: 0.94rem; margin-top: 1.1em; }
+/* -- Motion ---------------------------------------------------------------- */
 
-/* A long answer folds instead of burying the rest of the conversation. The
-   fade says there is more without needing a second element to say it, and the
-   whole answer is one click away — this hides nothing, it just stops one turn
-   from being the entire dock. */
-.turn-body[data-clamped="true"] {
-  max-height: 16rem;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
-}
-.turn-more {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--fs-micro);
-  color: var(--ink-3);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.turn-more:hover { color: var(--ink); }
+@keyframes play-spin { to { transform: rotate(360deg); } }
+@keyframes play-blink { 50% { opacity: 0; } }
+@keyframes play-bounce { 0%, 80%, 100% { transform: translateY(0); opacity: 0.5; } 40% { transform: translateY(-4px); opacity: 1; } }
+@keyframes play-ping { 0% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--peach-ink) 60%, transparent); } 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 9px transparent; } }
 
-/* Tool activity. A quiet line, not a spinner or a fake thought bubble. */
-.turn-tool {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  color: var(--ink-3);
-}
-.turn-tool .status::before { background: var(--accent); }
+/* -- Phone: one pane at a time, all three kept mounted --------------------- */
 
-.tutor-suggest {
-  flex: 0 0 auto;
-  display: flex;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4) 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tutor-suggest::-webkit-scrollbar { display: none; }
-
-.composer {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: flex-end;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4) max(var(--s3), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-.composer textarea {
-  flex: 1;
-  max-height: 168px;
-  min-height: 40px;
-  resize: none;
-  padding: 9px var(--s3);
-  font-size: var(--fs-small);
-  line-height: 1.5;
-}
-
-/* -- Notes drawer -------------------------------------------------------- */
-
-.notes-list { display: grid; gap: 0; }
-.note {
-  display: grid;
-  gap: var(--s1);
-  padding: var(--s3) 0;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-small);
-}
-.note-src {
-  font-size: var(--fs-nano);
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
-/* -- Mobile: one view at a time ------------------------------------------ */
-
-.session-tabs { display: none; }
+.play-tabs { display: none; }
 
 @media (max-width: 860px) {
-  .session-body { display: block; position: relative; }
-  .session-body > .pane {
-    position: absolute;
-    inset: 0;
-    width: auto !important;
-    flex: none !important;
+  .play { grid-template-rows: auto minmax(0, 1fr) auto; padding: 0; }
+  .play-bar { height: 58px; gap: 8px; padding: 0 8px 0 6px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .play-desktop { display: none !important; }
+  .play-bar-progress { box-shadow: none; background: var(--muted); padding-right: 12px; }
+  .play-sep { display: none !important; }
+  .play-group > [data-panel] { display: none !important; }
+  .play[data-pane="outline"] #play-outline,
+  .play[data-pane="lesson"] #play-lesson,
+  .play[data-pane="tutor"] #play-tutor { display: flex !important; flex: 1 1 100% !important; max-width: none !important; min-width: 0 !important; }
+  .play-card { border-radius: 0; box-shadow: none; }
+  .play-outline, .play-tutor { min-width: 0; }
+  .play-tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line);
   }
-  .session-body > .pane[data-mobile-hidden="true"] { display: none; }
-  .resizer { display: none; }
-  .tutor { border-left: 0; }
-
-  .session-tabs {
-    flex: 0 0 auto;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    border-top: 1px solid var(--line);
-    background: var(--surface);
-    padding-bottom: env(safe-area-inset-bottom);
+  .play-tab {
+    position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 0;
+    border: 0; background: none; color: var(--ink-3); font-size: 10.5px; font-weight: 500;
   }
-  .session-tab {
-    display: grid;
-    justify-items: center;
-    gap: 3px;
-    padding: var(--s2) var(--s1) var(--s3);
-    border: 0;
-    background: transparent;
-    color: var(--ink-3);
-    font: inherit;
-    font-size: var(--fs-nano);
-    font-weight: 600;
-    cursor: pointer;
-    min-height: 52px;
-    transition: color var(--t-fast) var(--ease);
-  }
-  .session-tab[aria-selected="true"] { color: var(--accent); }
-  .session-tab .session-tab-dot {
-    width: 4px;
-    height: 4px;
-    border-radius: var(--r-round);
-    background: var(--accent);
-    opacity: 0;
-  }
-  .session-tab[data-unread="true"] .session-tab-dot { opacity: 1; }
-
-  .session-position .progress { width: 56px; }
+  .play-tab[aria-pressed="true"] { color: var(--ink); }
+  .play-tab[data-unread]::after { top: 4px; right: calc(50% - 18px); }
+  .play-article { padding: 18px 16px 20px; }
+  .play-hero { padding: 22px 20px 20px; border-radius: 20px; }
+  .play-exercise { padding: 16px; margin-inline: -4px; }
+  .play-dock-label { display: none; }
+  .play-figure-frame { height: 380px; }
 }
+
+/* -- What the tutor did, in the chat ----------------------------------------
+   A turn can say "here is the actual run:" or "pick one in the pane"; these
+   cards are the thing it points at. */
+.play-msg-text > * + * { margin-top: 10px; }
+
+.play-run {
+  overflow: hidden; border-radius: 14px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.play-run-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  font-size: var(--t-2xs); font-weight: 600; color: var(--ink-2);
+  border-bottom: 1px solid var(--line);
+}
+.play-run-state { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-weight: 500; color: var(--ink-3); }
+.play-run[data-outcome="ok"] .play-run-state svg { color: var(--ok); }
+.play-run[data-outcome="bad"] .play-run-state svg { color: var(--bad); }
+.play-run-state .play-spinner { width: 11px; height: 11px; }
+.play-run pre {
+  margin: 0; padding: 10px 12px; overflow-x: auto;
+  font-family: var(--mono); font-size: 12px; line-height: 1.6; white-space: pre; color: var(--ink);
+  background: transparent; border-radius: 0;
+}
+.play-run-out { background: var(--muted) !important; }
+.play-run[data-outcome="bad"] .play-run-out { color: var(--bad); }
+.play-run-code > summary {
+  display: flex; align-items: center; gap: 6px; padding: 7px 12px; cursor: pointer; list-style: none;
+  font-size: var(--t-2xs); color: var(--ink-3);
+  transition: color var(--d-1) var(--ease);
+}
+.play-run-code > summary::-webkit-details-marker { display: none; }
+.play-run-code > summary:hover { color: var(--ink); }
+.play-run-code > summary svg { transition: transform var(--d-2) var(--ease); }
+.play-run-code[open] > summary svg { transform: rotate(90deg); }
+.play-run-code pre { border-top: 1px solid var(--line); }
+
+.play-wcard {
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px;
+  border-radius: 14px; background: var(--muted); color: var(--ink-3);
+}
+.play-wcard[data-live] { background: var(--tone); color: var(--ink); }
+.play-wcard-icon {
+  display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface); color: var(--tone-ink);
+}
+.play-wcard:not([data-live]) .play-wcard-icon { color: var(--ink-3); }
+.play-wcard-text { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.play-wcard-text strong { font-size: var(--t-xs); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-wcard:not([data-live]) .play-wcard-text strong { font-weight: 500; text-decoration: line-through; text-decoration-color: var(--line-2); }
+.play-wcard-text small { font-size: var(--t-2xs); color: var(--ink-2); }
+.play-wcard-go { flex: none; background: var(--surface); color: var(--tone-ink); }
+.play-wcard-go:hover { background: var(--surface); box-shadow: var(--shadow-lift); }
+
+/* -- The tutor's widget, found ----------------------------------------------
+   Scrolled into view when it arrives, flashed so the eye lands on it, and a
+   pill at the edge of the pane when the reader has moved away unanswered. */
+.play-island[data-flash] { animation: play-island-flash 1.6s var(--ease); }
+@keyframes play-island-flash {
+  0%, 100% { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone-ink) 38%, transparent); }
+  25%, 60% { box-shadow: inset 0 0 0 2px var(--tone-ink), 0 0 0 6px color-mix(in srgb, var(--tone-ink) 16%, transparent); }
+}
+
+.play-jump-wrap {
+  position: sticky; top: 0; z-index: 6; height: 0;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.play-jump {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; margin-top: 14px; padding: 0 14px;
+  border: 0; border-radius: var(--r-full); pointer-events: auto;
+  background: var(--btn-bg); color: var(--btn-ink); font-size: var(--t-xs);
+  box-shadow: var(--shadow-pop);
+  animation: play-jump-in 360ms var(--spring) both;
+  transition: transform var(--d-1) var(--ease);
+}
+.play-jump:hover { transform: translateY(-1px); }
+.play-jump b { font-weight: 600; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+.play-jump svg:first-child { color: color-mix(in srgb, var(--btn-ink) 70%, var(--tone-ink)); }
+@keyframes play-jump-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
+.play-msg.assistant[data-continued] { margin-top: -6px; }
+.play-msg.assistant[data-continued] > .play-tutor-avatar { visibility: hidden; }
+.play-island[data-widget-id] { scroll-margin-top: 24px; }
+
+
+/* -- Shared pieces the player and Studio both render -------------------------- */
+.prose-source { white-space: pre-wrap; }
+
+/* The code editor. HEIGHT is set imperatively by the component, because it
+   grows with the line count. Not `.editor`: a generic name collided once and
+   laid Monaco out in a narrow column. */
+.code-editor {
+  position: relative; overflow: hidden;
+  border-radius: var(--r-md); background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow var(--d-2) var(--ease);
+}
+.code-editor-host { width: 100%; }
+/* The skeleton OVERLAYS the host; it must never collapse it. Monaco measures
+   its viewport from the container at construction, and a container squashed to
+   zero produces an editor that mounts, says it is fine, and draws no lines. */
+.code-editor-loading { position: absolute; inset: 0; display: grid; align-content: start; gap: 10px; padding: 16px; background: var(--muted); }
+.code-editor[data-status="ready"] .code-editor-loading { display: none; }
+/* Monaco paints its own focus ring inside; the outer edge carries it so the
+   editor reads as one control rather than two nested ones. */
+.code-editor:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
+.code-editor-failed { display: grid; gap: 8px; }
+.code-editor-failed p { font-size: var(--t-xs); color: var(--warn); }
+.code-editor-fallback { font-family: var(--mono); font-size: 0.8125rem; line-height: 1.62; }
+
+/* A widget while it boots, and when it will not run. */
+.widget-booting { display: grid; gap: 10px; padding: 6px 2px; }
+.widget-booting > span:last-child { font-size: var(--t-xs); color: var(--ink-3); }
+.widget-failed { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--bad-bg); }
+.widget-failed > svg { color: var(--bad); margin-top: 2px; }
+.widget-failed b { font-size: var(--t-sm); font-weight: 600; color: var(--bad); }
+.widget-failed p { margin-top: 4px; font-size: var(--t-xs); line-height: 1.5; color: var(--ink-2); }

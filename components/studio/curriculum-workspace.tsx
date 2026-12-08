@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowClockwiseIcon,
+  ArrowRightIcon,
   ArrowsOutLineVerticalIcon,
   BarbellIcon,
-  CaretRightIcon,
+  CaretDownIcon,
   CheckIcon,
   DotsSixVerticalIcon,
-  InfoIcon,
+  FileTextIcon,
   MagicWandIcon,
+  PlusIcon,
   ScissorsIcon,
   StackPlusIcon,
   TargetIcon,
@@ -150,207 +152,190 @@ export function CurriculumWorkspace({
     0,
   );
 
+  const queued = new Set(revisions.map((r) => r.instruction));
+
+  // A render helper, not a component: a component defined in here would be a
+  // new type every render and remount its buttons, dropping focus on click.
+  const ask = (a: { icon: React.ComponentType<{ size?: number }>; label: string; instruction: string }, scope: string) => {
+    const done = queued.has(a.instruction);
+    return (
+      <button
+        key={a.label}
+        type="button"
+        className="cs-ask"
+        data-done={done || undefined}
+        disabled={done}
+        onClick={() => queue({ label: a.label, instruction: a.instruction, scope })}
+      >
+        <a.icon size={15} />
+        <span>{a.label}</span>
+        {done ? <CheckIcon size={13} weight="bold" /> : <PlusIcon size={13} weight="bold" />}
+      </button>
+    );
+  };
+
   return (
     <>
+      <div className="cs-intro">
+        <div>
+          <h2>Curriculum</h2>
+          <p>
+            {plural(phases.length, "part")} · {plural(totalLessons, "lesson")} · {duration(totalMinutes)}. Drag to
+            reorder. v{version} stays frozen; changes become instructions for the next build.
+          </p>
+        </div>
+        {moved.size > 0 && (
+          <div className="cs-intro-actions">
+            <button type="button" className="ui-btn ghost sm" onClick={() => setOrder(built)}>
+              <ArrowClockwiseIcon size={14} /> Reset order
+            </button>
+          </div>
+        )}
+      </div>
+
       {dirty && (
-        <p className="notice notice-warn" style={{ marginBottom: "var(--s5)" }} role="status">
-          <InfoIcon size={16} />
+        <div className="cs-queued" role="status">
+          <span className="cs-queued-n">{revisions.length}</span>
           <span>
-            <strong>
-              {plural(revisions.length, "change")} queued for the next version.
-            </strong>{" "}
-            v{version} is frozen and is what learners see right now. Nothing here
-            is applied until you build.{" "}
-            <Link href={`/studio/${courseId}/sources#build`} style={{ textDecoration: "underline" }}>
-              Review and build
-            </Link>
+            <b>{revisions.length === 1 ? "change" : "changes"} queued for the next version</b>
+            <small>Learners keep reading v{version} until you build.</small>
           </span>
-        </p>
+          <Link href={`/studio/${courseId}/sources#build`} className="ui-btn primary sm">
+            Review and build <ArrowRightIcon size={13} weight="bold" />
+          </Link>
+        </div>
       )}
 
-      <div className="editor">
-        <div className="editor-canvas" style={{ maxWidth: 720 }}>
-          <div className="row" style={{ marginBottom: "var(--s4)" }}>
-            <p className="small dim">
-              {plural(phases.length, "phase")} · {plural(totalLessons, "lesson")} ·{" "}
-              {duration(totalMinutes)}
-            </p>
-            <span className="spacer" />
-            {moved.size > 0 && (
-              <button
-                type="button"
-                className="btn btn-sm btn-quiet"
-                onClick={() => setOrder(built)}
-              >
-                <ArrowClockwiseIcon size={13} />
-                Reset to built order
-              </button>
-            )}
-          </div>
+      <div className="cs-split">
+        <div className="cs-parts">
+          {phases.map((phase, pi) => {
+            const ids = order[phase.id] ?? [];
+            const mins = ids.reduce((m, id) => m + (byId.get(id)?.minutes ?? 0), 0);
+            const isOpen = open.has(phase.id);
+            return (
+              <section className={`cs-part tone-${PART_TONES[pi % PART_TONES.length]}`} key={phase.id} data-open={isOpen || undefined}>
+                <button
+                  type="button"
+                  className="cs-part-head"
+                  aria-expanded={isOpen}
+                  onClick={() =>
+                    setOpen((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(phase.id)) next.delete(phase.id);
+                      else next.add(phase.id);
+                      return next;
+                    })
+                  }
+                >
+                  <span className="cs-part-n">{pi + 1}</span>
+                  <span className="cs-part-title">
+                    <b>{phase.title}</b>
+                    <small>
+                      {plural(ids.length, "lesson")} · {duration(mins)}
+                    </small>
+                  </span>
+                  <CaretDownIcon size={15} weight="bold" className="cs-part-caret" />
+                </button>
 
-          <div className="curric-work">
-            {phases.map((phase, pi) => {
-              const ids = order[phase.id] ?? [];
-              const mins = ids.reduce((m, id) => m + (byId.get(id)?.minutes ?? 0), 0);
-              const isOpen = open.has(phase.id);
-              return (
-                <section className="module" key={phase.id} data-open={isOpen}>
-                  <div className="module-head">
-                    <button
-                      type="button"
-                      className="module-toggle"
-                      aria-expanded={isOpen}
-                      aria-label={isOpen ? `Collapse ${phase.title}` : `Expand ${phase.title}`}
-                      onClick={() =>
-                        setOpen((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(phase.id)) next.delete(phase.id);
-                          else next.add(phase.id);
-                          return next;
-                        })
-                      }
-                    >
-                      <CaretRightIcon size={14} weight="bold" />
-                    </button>
-                    <span className="module-n">{String(pi + 1).padStart(2, "0")}</span>
-                    <h2 className="module-title truncate">{phase.title}</h2>
-                    <span className="module-stats">
-                      <span>{plural(ids.length, "lesson")}</span>
-                      <span>{duration(mins)}</span>
-                    </span>
-                  </div>
-
-                  {isOpen && (
-                    <div className="module-lessons">
-                      {ids.map((id) => {
-                        const l = byId.get(id);
-                        if (!l) return null;
-                        return (
-                          <div
-                            key={id}
-                            className="lesson-row"
-                            data-selected={selected === id}
-                            data-dragging={dragging === id}
-                            data-dropbefore={dropTarget?.id === id && !dropTarget.after}
-                            data-dropafter={dropTarget?.id === id && dropTarget.after}
-                            onDragOver={(e) => {
-                              if (dragging === null) return;
-                              e.preventDefault();
-                              const box = e.currentTarget.getBoundingClientRect();
-                              setDropTarget({
-                                id,
-                                after: e.clientY > box.top + box.height / 2,
-                              });
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              if (dragging !== null && dropTarget && dragging !== dropTarget.id) {
-                                reorder(phase.id, dragging, dropTarget.id, dropTarget.after);
-                              }
+                {isOpen && (
+                  <ol className="cs-lessons">
+                    {ids.map((id) => {
+                      const l = byId.get(id);
+                      if (!l) return null;
+                      return (
+                        <li
+                          key={id}
+                          className="cs-lesson"
+                          data-selected={selected === id || undefined}
+                          data-dragging={dragging === id || undefined}
+                          data-drop={dropTarget?.id === id ? (dropTarget.after ? "after" : "before") : undefined}
+                          onDragOver={(e) => {
+                            if (dragging === null) return;
+                            e.preventDefault();
+                            const box = e.currentTarget.getBoundingClientRect();
+                            setDropTarget({ id, after: e.clientY > box.top + box.height / 2 });
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (dragging !== null && dropTarget && dragging !== dropTarget.id) {
+                              reorder(phase.id, dragging, dropTarget.id, dropTarget.after);
+                            }
+                            setDragging(null);
+                            setDropTarget(null);
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="cs-grip"
+                            draggable
+                            aria-label={`Reorder ${l.title}. Use alt with the up and down arrows.`}
+                            title="Drag, or alt with the arrow keys"
+                            onDragStart={() => setDragging(id)}
+                            onDragEnd={() => {
                               setDragging(null);
                               setDropTarget(null);
                             }}
+                            onKeyDown={(e) => {
+                              if (!e.altKey) return;
+                              if (e.key === "ArrowUp") {
+                                e.preventDefault();
+                                nudge(phase.id, id, -1);
+                              } else if (e.key === "ArrowDown") {
+                                e.preventDefault();
+                                nudge(phase.id, id, 1);
+                              }
+                            }}
                           >
-                            <button
-                              type="button"
-                              className="grip"
-                              draggable
-                              aria-label={`Reorder ${l.title}. Use alt with the up and down arrows.`}
-                              title="Drag, or alt with the arrow keys"
-                              onDragStart={() => setDragging(id)}
-                              onDragEnd={() => {
-                                setDragging(null);
-                                setDropTarget(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (!e.altKey) return;
-                                if (e.key === "ArrowUp") {
-                                  e.preventDefault();
-                                  nudge(phase.id, id, -1);
-                                } else if (e.key === "ArrowDown") {
-                                  e.preventDefault();
-                                  nudge(phase.id, id, 1);
-                                }
-                              }}
-                            >
-                              <DotsSixVerticalIcon size={14} />
-                            </button>
-
-                            <span className="lesson-n">{l.id}</span>
-
-                            <button
-                              type="button"
-                              className="lesson-name truncate"
-                              style={{
-                                border: 0,
-                                background: "none",
-                                padding: 0,
-                                textAlign: "left",
-                                cursor: "pointer",
-                                font: "inherit",
-                              }}
-                              onClick={() => setSelected(id)}
-                            >
-                              {l.title}
-                              {moved.has(id) && (
-                                <span
-                                  className="nano"
-                                  style={{ color: "var(--warn)", marginLeft: 8, fontWeight: 600 }}
-                                >
-                                  moved
-                                </span>
-                              )}
-                            </button>
-
-                            <span className="lesson-mins">
-                              {l.hasExercise && (
-                                <BarbellIcon
-                                  size={12}
-                                  style={{ display: "inline", marginRight: 6, verticalAlign: "-1px" }}
-                                />
-                              )}
-                              {l.minutes}m
-                            </span>
-                            <span />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+                            <DotsSixVerticalIcon size={15} weight="bold" />
+                          </button>
+                          <button type="button" className="cs-lesson-main" onClick={() => setSelected(id)} aria-pressed={selected === id}>
+                            <span className="cs-lesson-n">{l.id}</span>
+                            <span className="cs-lesson-title">{l.title}</span>
+                            {moved.has(id) && <span className="ui-badge warn">Moved</span>}
+                            {l.chars < 400 && (
+                              <WarningCircleIcon size={14} weight="fill" className="cs-lesson-warn" aria-label="Nearly empty" />
+                            )}
+                            {l.hasExercise && <BarbellIcon size={14} className="cs-lesson-ex" aria-label="Has an exercise" />}
+                            <span className="cs-lesson-mins">{l.minutes}m</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+            );
+          })}
         </div>
 
-        <aside className="inspector">
+        <aside className="cs-aside">
           {lesson ? (
-            <>
-              <div className="inspector-group">
-                <h3>Lesson {lesson.id}</h3>
-                <p className="small strong">{lesson.title}</p>
-                <p className="micro faint">
-                  {lesson.minutes} min · {lesson.chars.toLocaleString()} characters
-                  {lesson.hasExercise ? " · has an exercise" : ""}
+            <section className="cs-panel cs-inspect" aria-labelledby="cs-inspect-h">
+              <p className="cs-kicker">Lesson {lesson.id}</p>
+              <h3 id="cs-inspect-h">{lesson.title}</h3>
+              <p className="cs-chips">
+                <span className="ui-tag">{lesson.minutes} min</span>
+                <span className="ui-tag">{lesson.chars.toLocaleString()} chars</span>
+                {lesson.hasExercise ? (
+                  <span className="ui-tag">
+                    <BarbellIcon size={12} /> Exercise
+                  </span>
+                ) : null}
+              </p>
+              {lesson.chars < 400 && (
+                <p className="cs-warnbox">
+                  <WarningCircleIcon size={15} weight="fill" />
+                  <span>Nearly empty. Usually its sources did not cover the outcome.</span>
                 </p>
-                {lesson.chars < 400 && (
-                  <p className="notice notice-warn" style={{ padding: "8px 10px" }}>
-                    <WarningCircleIcon size={14} />
-                    <span className="micro">
-                      Nearly empty. Usually the mapped sources did not cover the
-                      objective.
-                    </span>
-                  </p>
-                )}
-              </div>
+              )}
 
               {lesson.objectives.length > 0 && (
-                <div className="inspector-group">
-                  <h3>Outcomes</h3>
-                  <ul className="stack-2" style={{ listStyle: "none" }}>
+                <div className="cs-inspect-sec">
+                  <h4>Outcomes</h4>
+                  <ul className="cs-checks">
                     {lesson.objectives.map((o) => (
-                      <li key={o} className="micro dim" style={{ display: "flex", gap: 6 }}>
-                        <CheckIcon size={12} style={{ color: "var(--accent)", marginTop: 3, flex: "0 0 auto" }} />
+                      <li key={o}>
+                        <CheckIcon size={12} weight="bold" />
                         {o}
                       </li>
                     ))}
@@ -358,82 +343,48 @@ export function CurriculumWorkspace({
                 </div>
               )}
 
-              <div className="inspector-group">
-                <h3>Written from</h3>
+              <div className="cs-inspect-sec">
+                <h4>Written from</h4>
                 {lesson.sources.length === 0 ? (
-                  <p className="micro faint">
-                    The builder recorded no sources for this lesson, so its
-                    provenance cannot be shown.
-                  </p>
+                  <p className="ui-hint">No sources were recorded for this lesson, so where it came from cannot be shown.</p>
                 ) : (
-                  <ul className="stack-2" style={{ listStyle: "none" }}>
+                  <ul className="cs-srcs">
                     {lesson.sources.map((s) => (
-                      <li key={s} className="micro dim truncate">
-                        {sourceNames[s] ?? s}
+                      <li key={s}>
+                        <FileTextIcon size={13} />
+                        <span>{sourceNames[s] ?? s}</span>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
 
-              <div className="inspector-group">
-                <h3>Ask the next build to</h3>
-                <div className="ai-actions">
-                  {lessonActions(lesson).map((a) => (
-                    <button
-                      key={a.label}
-                      type="button"
-                      className="ai-action"
-                      onClick={() =>
-                        queue({ label: a.label, instruction: a.instruction, scope: lesson.title })
-                      }
-                    >
-                      <a.icon size={14} />
-                      {a.label}
-                    </button>
-                  ))}
+              <div className="cs-inspect-sec">
+                <h4>Ask the next build to</h4>
+                <div className="cs-asks">
+                  {lessonActions(lesson).map((a) => ask(a, lesson.title))}
                 </div>
               </div>
-            </>
+            </section>
           ) : (
-            <div className="inspector-group">
-              <h3>Nothing selected</h3>
-              <p className="micro faint">Pick a lesson to see where it came from.</p>
-            </div>
+            <p className="cs-list-empty">Pick a lesson to see where it came from.</p>
           )}
 
-          <div className="inspector-group">
-            <h3>Whole curriculum</h3>
-            <div className="ai-actions">
-              {COURSE_ACTIONS.map((a) => (
-                <button
-                  key={a.label}
-                  type="button"
-                  className="ai-action"
-                  onClick={() =>
-                    queue({ label: a.label, instruction: a.instruction, scope: "Whole course" })
-                  }
-                >
-                  <a.icon size={14} />
-                  {a.label}
-                </button>
-              ))}
+          <section className="cs-panel muted" aria-labelledby="cs-whole-h">
+            <div className="cs-panel-head">
+              <h3 id="cs-whole-h">The whole course</h3>
             </div>
-          </div>
-
-          {revisions.length > 0 && (
-            <div className="inspector-group">
-              <h3>Queued ({revisions.length})</h3>
-              <Link href={`/studio/${courseId}/sources#build`} className="btn btn-sm btn-primary btn-block">
-                Review and build
-              </Link>
+            <div className="cs-asks">
+              {COURSE_ACTIONS.map((a) => ask(a, "Whole course"))}
             </div>
-          )}
+          </section>
         </aside>
       </div>
     </>
   );
 }
+
+const PART_TONES = ["lav", "sky", "mint", "peach", "butter", "rose"] as const;
 
 /** Contextual, and specific about what it would change. */
 function lessonActions(l: WorkLesson) {

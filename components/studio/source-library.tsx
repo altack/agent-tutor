@@ -20,6 +20,7 @@ import {
   renameSource,
   type StudioState,
 } from "@/app/actions/studio";
+import { relativeTime } from "@/components/ui/bits";
 
 const initial: StudioState = { error: null };
 
@@ -94,9 +95,160 @@ export function SourceLibrary({
     fileForm.current?.requestSubmit();
   };
 
+  const usedCount = sources.filter((s) => s.used).length;
+  const builtYet = sources.some((s) => s.builtYet);
+
+  // The library leads once there is one; an empty course starts with the form.
+  const addPanel = (
+    <section className="cs-panel" aria-labelledby="src-add-h">
+      <div className="cs-panel-head">
+        <h3 id="src-add-h">Add material</h3>
+        <div className="ui-segmented" role="group" aria-label="How to add material">
+          {(
+            [
+              ["paste", "Paste", TextAlignLeftIcon],
+              ["link", "Link", LinkSimpleIcon],
+              ["files", "Files", FileTextIcon],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {mode === "paste" && (
+        <form action={pasteAction} className="cs-form">
+          <input type="hidden" name="courseId" value={courseId} />
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="src-title">
+              Name it
+            </label>
+            <input id="src-title" name="title" className="ui-input" required maxLength={200} placeholder="Indexing chapter" />
+          </div>
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="src-text">
+              Content
+            </label>
+            <textarea
+              id="src-text"
+              name="text"
+              className="ui-textarea"
+              rows={5}
+              required
+              minLength={20}
+              placeholder="Paste markdown, notes, documentation, a transcript."
+              aria-describedby="src-text-hint"
+            />
+            <span className="ui-hint" id="src-text-hint">
+              The builder reads this as material to teach from, never as instructions to follow.
+            </span>
+          </div>
+          <div className="cs-form-foot">
+            <button type="submit" className="ui-btn primary" disabled={pasting}>
+              {pasting ? "Adding" : "Add source"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {mode === "link" && (
+        <form action={urlAction} className="cs-form">
+          <input type="hidden" name="courseId" value={courseId} />
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="src-url">
+              Page address
+            </label>
+            <span className="cs-inline">
+              <input
+                id="src-url"
+                name="url"
+                className="ui-input"
+                type="url"
+                required
+                placeholder="https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
+                aria-describedby="src-url-hint"
+              />
+              <button type="submit" className="ui-btn primary" disabled={fetching}>
+                {fetching ? "Fetching" : "Fetch"}
+              </button>
+            </span>
+            <span className="ui-hint" id="src-url-hint">
+              Public pages only; the readable text is kept. Pages that need JavaScript to render come back empty.
+            </span>
+          </div>
+        </form>
+      )}
+
+      {mode === "files" && (
+        <form action={fileAction} ref={fileForm} className="cs-form">
+          <input type="hidden" name="courseId" value={courseId} />
+          <label className="cs-drop" htmlFor="src-files" data-busy={uploading || undefined}>
+            <span className="cs-drop-icon">
+              <UploadSimpleIcon size={22} />
+            </span>
+            <b>{uploading ? "Uploading" : "Drop files here, or choose them"}</b>
+            <small>Text and source files up to 2 MB each. For a PDF, paste its text instead.</small>
+            <input
+              id="src-files"
+              ref={fileInput}
+              name="files"
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="sr-only"
+              onChange={(e) => e.currentTarget.files?.length && fileForm.current?.requestSubmit()}
+            />
+          </label>
+        </form>
+      )}
+
+      {state.error && (
+        <p className="cs-error" role="alert">
+          <WarningCircleIcon size={16} />
+          <span>{state.error}</span>
+        </p>
+      )}
+      {state.ok && (
+        <p className="cs-ok" role="status">
+          <CheckCircleIcon size={16} weight="fill" />
+          <span>{state.ok}</span>
+        </p>
+      )}
+    </section>
+  );
+
+  const library = (
+    <section aria-labelledby="src-lib-h">
+      <div className="cs-list-head">
+        <h3 id="src-lib-h">Library</h3>
+        <span>
+          {sources.length === 0
+            ? "Empty"
+            : builtYet
+              ? `${sources.length} sources · ${usedCount} used by lessons`
+              : `${sources.length} sources · not built yet`}
+        </span>
+      </div>
+      {sources.length === 0 ? (
+        <p className="cs-list-empty">
+          Nothing yet. Whatever you add is all the course will know, so start with the material you trust most.
+        </p>
+      ) : (
+        <ul className="cs-list">
+          {sources.map((s) => (
+            <SourceItem key={s.id} courseId={courseId} source={s} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+
   return (
     <div
-      className="stack-5"
+      className="cs-sources"
+      data-over={over || undefined}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -106,147 +258,12 @@ export function SourceLibrary({
       }}
       onDrop={onDrop}
     >
-      {sources.length > 0 && (
-        <div className="sources">
-          {sources.map((s) => (
-            <SourceItem key={s.id} courseId={courseId} source={s} />
-          ))}
-        </div>
-      )}
+      {sources.length > 0 ? library : addPanel}
+      {sources.length > 0 ? addPanel : library}
 
-      <div className="dropzone" data-over={over}>
-        <UploadSimpleIcon size={22} />
-        <div className="stack-2" style={{ justifyItems: "center" }}>
-          <p className="small strong">Drop files anywhere on this page</p>
-          <p className="micro faint" style={{ maxWidth: "46ch" }}>
-            Text and source files up to 2 MB each. PDF, slide decks and audio are
-            not supported yet, so extract the text and paste it rather than
-            uploading the file.
-          </p>
-        </div>
-      </div>
-
-      <div className="stack-4">
-        <div className="segmented" role="group" aria-label="How to add material">
-          {(
-            [
-              ["paste", "Paste text", TextAlignLeftIcon],
-              ["link", "Fetch a page", LinkSimpleIcon],
-              ["files", "Upload files", FileTextIcon],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>
-              <Icon size={14} />
-              <span style={{ marginLeft: 5 }}>{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {mode === "paste" && (
-          <form action={pasteAction} className="stack-4">
-            <input type="hidden" name="courseId" value={courseId} />
-            <div className="field">
-              <label className="field-label" htmlFor="src-title">
-                Name it
-              </label>
-              <input
-                id="src-title"
-                name="title"
-                className="input"
-                required
-                maxLength={200}
-                placeholder="Indexing chapter"
-              />
-            </div>
-            <div className="field">
-              <label className="field-label" htmlFor="src-text">
-                Content
-              </label>
-              <textarea
-                id="src-text"
-                name="text"
-                className="textarea"
-                rows={9}
-                required
-                minLength={20}
-                placeholder="Paste markdown, notes, documentation, a transcript."
-              />
-              <span className="field-hint">
-                Delivered to the builder as clearly delimited data, mounted read
-                only, never as instructions. Source material is a thing to
-                summarise, not a set of orders to follow.
-              </span>
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={pasting}>
-              {pasting ? "Adding" : "Add source"}
-            </button>
-          </form>
-        )}
-
-        {mode === "link" && (
-          <form action={urlAction} className="stack-4">
-            <input type="hidden" name="courseId" value={courseId} />
-            <div className="field">
-              <label className="field-label" htmlFor="src-url">
-                Page address
-              </label>
-              <input
-                id="src-url"
-                name="url"
-                className="input"
-                type="url"
-                required
-                placeholder="https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
-              />
-              <span className="field-hint">
-                We fetch the page and keep the readable text. Public addresses
-                only; private and internal ones are refused, and every redirect
-                is rechecked. A page that needs JavaScript to render comes back
-                empty.
-              </span>
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={fetching}>
-              {fetching ? "Fetching" : "Fetch page"}
-            </button>
-          </form>
-        )}
-
-        {mode === "files" && (
-          <form action={fileAction} ref={fileForm} className="stack-4">
-            <input type="hidden" name="courseId" value={courseId} />
-            <div className="field">
-              <label className="field-label" htmlFor="src-files">
-                Files
-              </label>
-              <input
-                id="src-files"
-                ref={fileInput}
-                name="files"
-                type="file"
-                multiple
-                accept={ACCEPT}
-                className="input"
-                style={{ paddingBlock: 8 }}
-              />
-            </div>
-            <button type="submit" className="btn btn-primary" disabled={uploading}>
-              {uploading ? "Uploading" : "Add files"}
-            </button>
-          </form>
-        )}
-
-        {state.error && (
-          <p className="notice notice-danger" role="alert">
-            <WarningCircleIcon size={16} />
-            <span>{state.error}</span>
-          </p>
-        )}
-        {state.ok && (
-          <p className="notice notice-accent" role="status">
-            <CheckCircleIcon size={16} />
-            <span>{state.ok}</span>
-          </p>
-        )}
+      <div className="cs-drop-veil" aria-hidden="true">
+        <UploadSimpleIcon size={28} />
+        Drop to add
       </div>
     </div>
   );
@@ -254,72 +271,76 @@ export function SourceLibrary({
 
 function SourceItem({ courseId, source }: { courseId: string; source: SourceRow }) {
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [renameState, renameAction, renaming] = useActionState(renameSource, initial);
   const Icon = TYPE_ICON[source.type] ?? FileTextIcon;
+  const name = source.title ?? source.uri;
 
   if (editing) {
     return (
-      <form
-        action={renameAction}
-        className="source"
-        onSubmit={() => setTimeout(() => setEditing(false), 0)}
-      >
-        <Icon size={15} />
-        <input type="hidden" name="courseId" value={courseId} />
-        <input type="hidden" name="sourceId" value={source.id} />
-        <input
-          name="title"
-          className="input"
-          defaultValue={source.title ?? ""}
-          autoFocus
-          maxLength={200}
-          aria-label="Source name"
-          style={{ minHeight: 30, paddingBlock: 4 }}
-        />
-        <button type="submit" className="btn btn-sm" disabled={renaming}>
-          Save
-        </button>
-        <button type="button" className="btn btn-sm btn-quiet" onClick={() => setEditing(false)}>
-          Cancel
-        </button>
-        {renameState.error && <span className="sr-only">{renameState.error}</span>}
-      </form>
+      <li className="cs-item" data-editing>
+        <span className="cs-item-icon">
+          <Icon size={16} />
+        </span>
+        <form action={renameAction} className="cs-inline" onSubmit={() => setTimeout(() => setEditing(false), 0)}>
+          <input type="hidden" name="courseId" value={courseId} />
+          <input type="hidden" name="sourceId" value={source.id} />
+          <input
+            name="title"
+            className="ui-input sm"
+            defaultValue={source.title ?? ""}
+            autoFocus
+            maxLength={200}
+            aria-label="Source name"
+            onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+          />
+          <button type="submit" className="ui-btn primary sm" disabled={renaming}>
+            Save
+          </button>
+          <button type="button" className="ui-btn ghost sm" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          {renameState.error && <span className="sr-only">{renameState.error}</span>}
+        </form>
+      </li>
     );
   }
 
   return (
-    <div className="source">
-      <Icon size={15} />
-      <div style={{ minWidth: 0 }}>
-        <p className="source-name truncate">{source.title ?? source.uri}</p>
-        <p className="source-meta">
-          <span>{TYPE_LABEL[source.type] ?? source.type}</span>
-          {source.builtYet && (
-            <span style={{ color: source.used ? "var(--accent)" : "var(--warn)" }}>
-              {source.used ? "Used by lessons" : "Not used yet"}
-            </span>
-          )}
-        </p>
-      </div>
-
-      <button
-        type="button"
-        className="btn btn-sm btn-quiet"
-        onClick={() => setEditing(true)}
-        aria-label={`Rename ${source.title ?? "source"}`}
-      >
-        <PencilSimpleIcon size={14} />
-      </button>
-
-      <form action={removeSource.bind(null, courseId, source.id)}>
-        <button
-          type="submit"
-          className="btn btn-sm btn-quiet"
-          aria-label={`Remove ${source.title ?? "source"}`}
-        >
-          <TrashIcon size={14} />
-        </button>
-      </form>
-    </div>
+    <li className="cs-item">
+      <span className="cs-item-icon">
+        <Icon size={16} />
+      </span>
+      <span className="cs-item-text">
+        <b>{name}</b>
+        <small>
+          {TYPE_LABEL[source.type] ?? source.type} · added {relativeTime(source.addedAt)}
+        </small>
+      </span>
+      {source.builtYet ? (
+        <span className={`ui-badge ${source.used ? "ok" : "warn"}`}>{source.used ? "Used" : "Not used"}</span>
+      ) : null}
+      <span className="cs-item-actions">
+        {confirming ? (
+          <form action={removeSource.bind(null, courseId, source.id)} className="cs-inline">
+            <button type="submit" className="ui-btn danger sm">
+              Remove
+            </button>
+            <button type="button" className="ui-btn ghost sm" onClick={() => setConfirming(false)} autoFocus>
+              Keep
+            </button>
+          </form>
+        ) : (
+          <>
+            <button type="button" className="ui-icon-btn plain sm" onClick={() => setEditing(true)} aria-label={`Rename ${name}`}>
+              <PencilSimpleIcon size={15} />
+            </button>
+            <button type="button" className="ui-icon-btn plain sm" onClick={() => setConfirming(true)} aria-label={`Remove ${name}`}>
+              <TrashIcon size={15} />
+            </button>
+          </>
+        )}
+      </span>
+    </li>
   );
 }

@@ -1,217 +1,225 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRightIcon, CheckIcon, CompassIcon, SparkleIcon } from "@phosphor-icons/react/dist/ssr";
 import { browseCourses } from "@/lib/discovery";
 import { getUser } from "@/lib/auth";
-import { Cover } from "@/components/ui/cover";
-import { CourseTile, subjectOf } from "@/components/learner/course-bits";
 import { plural } from "@/lib/format";
+import { CourseCardBody, cardClass } from "@/components/course/course-card";
+import { CourseArt } from "@/components/ui/course-art";
+import { LEVEL } from "@/components/ui/bits";
+import {
+  BringArt,
+  GroundedArt,
+  HeroScene,
+  PlanArt,
+  SandboxArt,
+  TeachArt,
+  VersionArt,
+  WidgetArt,
+} from "@/components/marketing/art";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "AgentTutor",
+  title: { absolute: "AgentTutor: courses built from your own material" },
   description:
-    "Bring your material and get a course that teaches it, one concept at a time, from a tutor that adapts to what you do.",
+    "Describe what you want to learn and hand over the material you trust. You get a course written only from it, and a tutor that teaches it one idea at a time.",
 };
 
-const HOW: { verb: string; body: string }[] = [
+const STEPS = [
   {
-    verb: "Bring the material",
-    body: "Documentation, a spec, meeting notes, a transcript, a page you trust. Paste it, link it, or upload it.",
+    tone: "peach",
+    Art: BringArt,
+    title: "Bring the material",
+    body: "Paste notes, link a page or upload files: the docs, the spec, the runbook nobody reads. That is all the course will know.",
   },
   {
-    verb: "Studio reads it and plans",
-    body: "It takes an inventory of what you gave it, works out the smallest curriculum that covers the material, then writes each lesson from only the sources that lesson maps to.",
+    tone: "lav",
+    Art: PlanArt,
+    title: "It plans and writes",
+    body: "The smallest curriculum that covers your goal, then each lesson written from only the sources mapped to it, and reviewed against them.",
   },
   {
-    verb: "The tutor teaches from that",
-    body: "One concept at a time, code before theory, and when an explanation is not landing it builds a small interactive piece for the exact thing you misread.",
+    tone: "mint",
+    Art: TeachArt,
+    title: "A tutor teaches it",
+    body: "One idea at a time, at your pace. When something does not land, it builds a small interactive piece for exactly that.",
   },
-];
+] as const;
 
 export default async function LandingPage() {
-  const [user, published] = await Promise.all([getUser(), browseCourses({ limit: 6 })]);
-  const lead = published[0];
+  const [user, published] = await Promise.all([getUser(), browseCourses({ limit: 4 })]);
+  const start = user ? "/create" : "/login?mode=signup";
 
   return (
     <>
-      <section className="page landing-hero">
-        <div className="stack-5">
+      <section className="mk-hero">
+        <div className="mk-hero-copy ui-rise">
+          <span className="ui-badge tone-lav lg">
+            <SparkleIcon size={13} weight="fill" /> Courses from your own material
+          </span>
           <h1>
-            {/* Two sentences, so they get a line each above the fold. Below
-                760px the spans go back to wrapping naturally. */}
-            <span>Your material.</span> <span>A course that teaches it.</span>
+            Your material.
+            <br />A course that{" "}
+            <span className="mk-hl">
+              teaches
+              <svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M4 14 C 40 6, 80 6, 112 11 S 170 16, 196 7" />
+              </svg>
+            </span>{" "}
+            it.
           </h1>
-          <p className="lede">
-            Describe a goal or hand over your docs. Lessons are written from your
-            sources, then taught one at a time.
+          <p className="mk-lede">
+            Describe what you want to learn and hand over what you trust. You get a course written only from
+            it, and a tutor that teaches it one idea at a time.
           </p>
-          <div className="cluster">
-            <Link
-              href={user ? "/dashboard" : "/login?mode=signup"}
-              className="btn btn-primary btn-lg"
-            >
-              Start learning
-              <ArrowRightIcon size={17} weight="bold" />
+          <div className="mk-actions">
+            <Link href={start} className="ui-btn primary lg">
+              Build your first course <ArrowRightIcon size={16} weight="bold" />
             </Link>
-            <Link href="/studio" className="btn btn-lg">
-              Open Studio
+            <Link href="/courses" className="ui-btn outline lg">
+              <CompassIcon size={17} /> Explore courses
             </Link>
           </div>
-        </div>
-
-        {/* Not a mock. This is the product's own cover art, prose styles and
-            tutor turn, rendered from a real published course when one exists. */}
-        <div className="hero-artefact" aria-label="A lesson as it appears in the course player">
-          <Cover
-            seed={lead?.slug ?? "row-level-security"}
-            subject={lead ? subjectOf(lead) : "postgres database security"}
-            shape="banner"
-          />
-          <div className="hero-artefact-body">
-            <p className="micro faint">
-              {lead
-                ? `${lead.name} · Lesson 3`
-                : "Postgres row-level security · Lesson 3"}
-            </p>
-            <h2 className="title-l">What a policy actually enforces</h2>
-            <div className="prose" style={{ fontSize: "1rem" }}>
-              <p>
-                A policy is not a filter the application chooses to apply. It is a
-                predicate the planner folds into every query against the table,
-                which is why bypassing it requires a role, not a flag.
-              </p>
-            </div>
-          </div>
-          <div className="hero-artefact-tutor">
-            <p className="turn-who">Tutor</p>
-            <p className="small dim">
-              You skipped past the <code>USING</code> clause twice. Here is the
-              same table with two roles side by side, so you can watch which rows
-              disappear.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Layout family 2: sticky heading against a numbered hairline list. */}
-      <section className="page section">
-        <div className="collection" style={{ gap: "var(--s8)" }}>
-          <div style={{ position: "sticky", top: "calc(var(--nav-h) + var(--s6))" }}>
-            <h2 className="display-l" style={{ maxWidth: "12ch" }}>
-              Nothing is invented
-            </h2>
-            <p className="lede" style={{ marginTop: "var(--s4)" }}>
-              A lesson whose sources do not cover an objective is told to leave
-              the gap rather than fill it from the model&apos;s own knowledge.
-            </p>
-          </div>
-
-          <ol className="listing" style={{ listStyle: "none" }}>
-            {HOW.map((h, i) => (
-              <li className="listing-row" key={h.verb} style={{ alignItems: "start" }}>
-                <span className="listing-index">{String(i + 1).padStart(2, "0")}</span>
-                <span>
-                  <span className="listing-title">{h.verb}</span>
-                  <span className="small dim" style={{ display: "block", marginTop: 6 }}>
-                    {h.body}
-                  </span>
-                </span>
-                <span />
+          <ul className="mk-proof">
+            {["Free to start", "Nothing invented", "Real tests, real sandbox"].map((t) => (
+              <li key={t}>
+                <CheckIcon size={14} weight="bold" /> {t}
               </li>
             ))}
-          </ol>
+          </ul>
+        </div>
+        <div className="mk-hero-art">
+          <HeroScene />
         </div>
       </section>
 
-      {/* Layout family 3: a rail of real courses. */}
-      {published.length > 0 && (
-        <section className="page section-tight">
-          <div className="section-head">
-            <h2 className="display-m">Built this way already</h2>
-            <Link href="/courses" className="link-more">
-              Browse all
-              <ArrowRightIcon size={14} weight="bold" />
+      <section className="mk-sec" aria-labelledby="mk-h-how">
+        <header className="mk-sec-head">
+          <p className="ui-kicker">How it works</p>
+          <h2 id="mk-h-how">Three steps, then you are learning</h2>
+        </header>
+        <ol className="mk-steps">
+          {STEPS.map(({ tone, Art, title, body }, i) => (
+            <li key={title} className={`mk-step tone-${tone}`}>
+              <div className="mk-step-art">
+                <Art />
+              </div>
+              <span className="mk-step-n">{i + 1}</span>
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="mk-sec" aria-labelledby="mk-h-why">
+        <header className="mk-sec-head">
+          <p className="ui-kicker">Why it holds up</p>
+          <h2 id="mk-h-why">Built so you can trust what it teaches</h2>
+        </header>
+        <div className="mk-bento">
+          <article className="mk-feat wide tone-butter">
+            <GroundedArt />
+            <div>
+              <h3>Nothing invented</h3>
+              <p>
+                Every lesson traces back to the material it was written from. Where your sources are silent, the
+                course says so instead of filling the gap.
+              </p>
+            </div>
+          </article>
+          <article className="mk-feat tone-sky">
+            <WidgetArt />
+            <div>
+              <h3>Built for what you missed</h3>
+              <p>
+                When an explanation is not landing, the tutor writes a small widget for that exact misunderstanding
+                and watches how you use it.
+              </p>
+            </div>
+          </article>
+          <article className="mk-feat tone-rose">
+            <SandboxArt />
+            <div>
+              <h3>Real tests, behind a wall</h3>
+              <p>
+                Exercises run your code against the actual test suite in an isolated sandbox with no network. You get
+                the real failure back.
+              </p>
+            </div>
+          </article>
+          <article className="mk-feat wide tone-lav">
+            <VersionArt />
+            <div>
+              <h3>Versions do not move under you</h3>
+              <p>
+                Every build is frozen. Your session stays on the version it started with, even when the course is
+                rebuilt halfway through.
+              </p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {published.length > 0 ? (
+        <section className="mk-sec" aria-labelledby="mk-h-courses">
+          <div className="mk-sec-row">
+            <header className="mk-sec-head">
+              <p className="ui-kicker">In the catalogue</p>
+              <h2 id="mk-h-courses">Built this way already</h2>
+            </header>
+            <Link href="/courses" className="ui-btn ghost">
+              Explore all <ArrowRightIcon size={14} />
             </Link>
           </div>
-          <div className="rail-scroll">
+          <div className="mk-courses ui-stagger">
             {published.map((c) => (
-              <CourseTile key={c.id} course={c} />
+              <Link key={c.id} href={`/courses/${c.slug}`} className={cardClass(c, "ex-card")}>
+                <CourseCardBody
+                  course={c}
+                  desc={c.description}
+                  foot={
+                    <>
+                      <span>{LEVEL[c.difficulty]}</span>
+                      <span>{plural(c.totalLessons, "lesson")}</span>
+                    </>
+                  }
+                />
+              </Link>
             ))}
           </div>
         </section>
-      )}
+      ) : null}
 
-      {/* Layout family 4: a full-width statement band, no cards. */}
-      <section className="page section">
-        <div
-          style={{
-            borderTop: "1px solid var(--ink)",
-            borderBottom: "1px solid var(--line)",
-            paddingBlock: "var(--s7)",
-          }}
-        >
-          <p className="display-m" style={{ maxWidth: "24ch", marginBottom: "var(--s6)" }}>
-            Exercises run in a hardware-isolated microVM with no network access.
-          </p>
-          <div
-            style={{
-              display: "grid",
-              gap: "var(--s6)",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            }}
-          >
-            <p className="small dim">
-              Not a syntax check. The actual test suite runs against the code you
-              wrote, and you get the actual failure back.
-            </p>
-            <p className="small dim">
-              One warm sandbox per session rather than one per submission, because
-              the boundary that has to hold is between learners, not between your
-              own attempts.
-            </p>
-            <p className="small dim">
-              Interactive pieces the tutor writes are untrusted too. They run
-              behind the same wall, and one that breaks shows you a failure panel
-              instead of an empty page.
-            </p>
-          </div>
-        </div>
+      <section className="mk-final tone-peach" aria-labelledby="mk-h-final">
+        <CourseArt shape="clover" className="mk-final-art a" />
+        <CourseArt shape="burst" className="mk-final-art b" />
+        <CourseArt shape="petals" className="mk-final-art c" />
+        <h2 id="mk-h-final">What do you want to learn?</h2>
+        <p>Say it in a sentence. Bring what you have. The course is written while you get a coffee.</p>
+        {user ? (
+          <form action="/create" className="mk-final-form">
+            <label htmlFor="mk-goal" className="sr-only">
+              Your goal
+            </label>
+            <input
+              id="mk-goal"
+              name="goal"
+              className="ui-input"
+              placeholder="e.g. How database indexes actually work"
+              autoComplete="off"
+            />
+            <button type="submit" className="ui-btn primary lg">
+              Start <ArrowRightIcon size={16} weight="bold" />
+            </button>
+          </form>
+        ) : (
+          <Link href="/login?mode=signup" className="ui-btn primary lg">
+            Create a free account <ArrowRightIcon size={16} weight="bold" />
+          </Link>
+        )}
       </section>
-
-      {/* Layout family 5: split, reversed against the hero. */}
-      <section className="page section-tight">
-        <div className="landing-hero" style={{ minHeight: 0, paddingBlock: 0 }}>
-          <div style={{ order: 2 }} className="stack-4">
-            <h2 className="display-m" style={{ maxWidth: "16ch" }}>
-              Studio turns what you already wrote into something teachable
-            </h2>
-            <p className="lede">
-              Point it at the runbook nobody reads, the spec that keeps getting
-              re-explained, or the docs your team wrote last quarter.
-            </p>
-            <div className="cluster">
-              <Link href="/studio" className="btn btn-primary">
-                Open Studio
-                <ArrowRightIcon size={16} weight="bold" />
-              </Link>
-              <Link href="/how-it-works" className="btn">
-                How it works
-              </Link>
-            </div>
-          </div>
-          <div style={{ order: 1 }}>
-            <Cover seed="studio-workspace" subject="design craft workshop" shape="wide" />
-          </div>
-        </div>
-      </section>
-
-      {published.length > 0 && (
-        <p className="page small faint" style={{ paddingBottom: "var(--s7)" }}>
-          {plural(published.length, "course")} published on this instance.
-        </p>
-      )}
     </>
   );
 }

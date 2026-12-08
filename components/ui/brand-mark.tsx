@@ -1,35 +1,17 @@
 /**
- * The mark.
- *
- * A learning curve: one arc rising off a baseline with the learner as a dot at
- * the leading edge. It is drawn rather than imported because a wordmark is the
- * one piece of geometry a product has to own, and it stays legible at 20px.
+ * The mark: a learning curve rising off a baseline, the learner as a dot at
+ * the leading edge, on a dark tile. With `name`, the wordmark follows.
  */
-export function BrandMark({ size = 24, className }: { size?: number; className?: string }) {
+export function BrandMark({ size = 30, name = true, className = "" }: { size?: number; name?: boolean; className?: string }) {
   return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path
-        d="M3.5 20.5C3.5 11.5 8.5 6 16 4.6"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <path
-        d="M3.5 20.5h13"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeOpacity="0.32"
-      />
-      <circle cx="18.6" cy="4.2" r="3.1" fill="var(--accent)" />
-    </svg>
+    <span className={`ui-brand ${className}`}>
+      <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <rect width="32" height="32" rx="9" fill="var(--btn-bg)" />
+        <path d="M8.5 23.5C8.5 15.5 12.5 11 19 9.8" stroke="var(--btn-ink)" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+        <path d="M8.5 23.5h11" stroke="var(--btn-ink)" strokeWidth="2.6" strokeLinecap="round" strokeOpacity="0.35" />
+        <circle cx="22" cy="9.4" r="3.4" fill="var(--lav-shape)" />
+      </svg>
+      {name ? <span className="ui-brand-name">AgentTutor</span> : null}
+    </span>
   );
 }

@@ -8,6 +8,8 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { saveCourseMeta } from "@/app/actions/studio";
+import { CourseCardBody, cardClass } from "@/components/course/course-card";
+import { LEVEL } from "@/components/ui/bits";
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -17,6 +19,9 @@ export interface OverviewEditorProps {
   description: string;
   difficulty: "beginner" | "intermediate" | "advanced";
   tags: string[];
+  lessons?: number;
+  /** Server-rendered facts that sit under the live preview. */
+  aside?: React.ReactNode;
 }
 
 const LEVELS = ["beginner", "intermediate", "advanced"] as const;
@@ -80,88 +85,130 @@ export function OverviewEditor(props: OverviewEditorProps) {
     [],
   );
 
+  const tags = form.tags
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+  const preview = { id: props.courseId, name: form.name.trim() || "Untitled course", tags };
+
   return (
-    <div className="stack-5">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <SaveState state={state} onRetry={() => void save()} />
-      </div>
-
-      <div className="field">
-        <label className="field-label" htmlFor="ov-name">
-          Course name
-        </label>
-        <input
-          id="ov-name"
-          className="input"
-          value={form.name}
-          maxLength={120}
-          onChange={(e) => touch({ name: e.target.value })}
-        />
-      </div>
-
-      <div className="field">
-        <label className="field-label" htmlFor="ov-desc">
-          Description
-        </label>
-        <textarea
-          id="ov-desc"
-          className="textarea"
-          rows={3}
-          value={form.description}
-          maxLength={600}
-          onChange={(e) => touch({ description: e.target.value })}
-        />
-        <span className="field-hint">
-          {form.description.length < 40
-            ? "Under 40 characters reads as unfinished on the course page."
-            : `${600 - form.description.length} characters left.`}
-        </span>
-      </div>
-
-      <div className="field">
-        <label className="field-label" htmlFor="ov-level">
-          Level
-        </label>
-        <select
-          id="ov-level"
-          className="select"
-          value={form.difficulty}
-          onChange={(e) =>
-            touch({ difficulty: e.target.value as OverviewEditorProps["difficulty"] })
-          }
-        >
-          {LEVELS.map((l) => (
-            <option key={l} value={l}>
-              {l.charAt(0).toUpperCase() + l.slice(1)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="field">
-        <label className="field-label" htmlFor="ov-tags">
-          Tags
-        </label>
-        <input
-          id="ov-tags"
-          className="input"
-          value={form.tags}
-          maxLength={300}
-          placeholder="postgres, security, backend"
-          onChange={(e) => touch({ tags: e.target.value })}
-        />
-        <span className="field-hint">
-          Comma separated, up to ten. These drive the subject grouping and the
-          cover artwork.
-        </span>
-      </div>
-
-      {error && (
-        <p className="notice notice-danger" role="alert">
-          <WarningCircleIcon size={16} />
-          <span>{error}</span>
+    <div className="cs-split">
+      <section className="cs-panel" aria-labelledby="ov-h">
+        <div className="cs-panel-head">
+          <h3 id="ov-h">Course details</h3>
+          <SaveState state={state} onRetry={() => void save()} />
+        </div>
+        <p className="cs-panel-note">
+          Stored on the course itself, so any of it can change at any time without a rebuild.
         </p>
-      )}
+
+        <div className="cs-form">
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="ov-name">
+              Course name
+            </label>
+            <input
+              id="ov-name"
+              className="ui-input"
+              value={form.name}
+              maxLength={120}
+              onChange={(e) => touch({ name: e.target.value })}
+            />
+          </div>
+
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="ov-desc">
+              Description
+            </label>
+            <textarea
+              id="ov-desc"
+              className="ui-textarea"
+              rows={4}
+              value={form.description}
+              maxLength={600}
+              onChange={(e) => touch({ description: e.target.value })}
+              aria-describedby="ov-desc-hint"
+            />
+            <span className="ui-hint" id="ov-desc-hint" data-warn={form.description.length < 40 || undefined}>
+              {form.description.length < 40
+                ? "Under 40 characters reads as unfinished on the course page."
+                : `${600 - form.description.length} characters left.`}
+            </span>
+          </div>
+
+          <div className="ui-field">
+            <span className="ui-label" id="ov-level">
+              Level
+            </span>
+            <div className="ui-segmented cs-levels" role="group" aria-labelledby="ov-level">
+              {LEVELS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={form.difficulty === l}
+                  onClick={() => form.difficulty !== l && touch({ difficulty: l })}
+                >
+                  {l.charAt(0).toUpperCase() + l.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="ui-field">
+            <label className="ui-label" htmlFor="ov-tags">
+              Tags
+            </label>
+            <input
+              id="ov-tags"
+              className="ui-input"
+              value={form.tags}
+              maxLength={300}
+              placeholder="postgres, security, backend"
+              onChange={(e) => touch({ tags: e.target.value })}
+              aria-describedby="ov-tags-hint"
+            />
+            {tags.length > 0 ? (
+              <span className="cs-tags" aria-hidden="true">
+                {tags.map((t) => (
+                  <span key={t} className="ui-tag">
+                    {t}
+                  </span>
+                ))}
+              </span>
+            ) : null}
+            <span className="ui-hint" id="ov-tags-hint">
+              Comma separated, up to ten. They group the course in Explore and pick its colours.
+            </span>
+          </div>
+
+          {error && (
+            <p className="cs-error" role="alert">
+              <WarningCircleIcon size={16} />
+              <span>{error}</span>
+            </p>
+          )}
+        </div>
+      </section>
+
+      <aside className="cs-aside">
+        <div className="cs-preview">
+          <p className="cs-preview-label">In Explore</p>
+          <div className={cardClass(preview, "cs-preview-card")}>
+            <CourseCardBody
+              course={preview}
+              desc={form.description}
+              foot={
+                <>
+                  <span>{LEVEL[form.difficulty]}</span>
+                  {props.lessons ? <span>{props.lessons} lessons</span> : null}
+                </>
+              }
+            />
+          </div>
+        </div>
+        {props.aside}
+      </aside>
     </div>
   );
 }
@@ -169,7 +216,7 @@ export function OverviewEditor(props: OverviewEditorProps) {
 function SaveState({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
   if (state === "error") {
     return (
-      <button type="button" className="savestate" data-state="error" onClick={onRetry}>
+      <button type="button" className="cs-savestate" data-state="error" onClick={onRetry}>
         <CloudSlashIcon size={14} />
         Not saved. Retry
       </button>
@@ -184,9 +231,9 @@ function SaveState({ state, onRetry }: { state: SaveState; onRetry: () => void }
           ? "Unsaved changes"
           : "Up to date";
   return (
-    <span className="savestate" data-state={state} aria-live="polite">
+    <span className="cs-savestate" data-state={state} aria-live="polite">
       {state === "saving" ? (
-        <CircleNotchIcon size={14} />
+        <CircleNotchIcon size={14} className="cs-spin" />
       ) : (
         <CheckCircleIcon size={14} weight={state === "saved" ? "fill" : "regular"} />
       )}

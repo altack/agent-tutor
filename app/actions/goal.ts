@@ -10,6 +10,8 @@ import { requireUser } from "@/lib/auth";
 import { IngestError, ingestFile, ingestUrl } from "@/lib/course/ingest";
 import { freeSlug } from "@/lib/course/owner";
 import { DuplicateSource, storeSource } from "@/lib/course/store-source";
+import { matchCourses } from "@/lib/discovery/match";
+import type { CourseCard } from "@/lib/discovery";
 
 /**
  * The learner's goal, turned into a build.
@@ -58,6 +60,14 @@ function workingTitle(goal: string): string {
   const clean = goal.replace(/\s+/g, " ").trim().replace(/^(teach me|help me|i want to)\s+/i, "");
   const short = clean.length > 58 ? `${clean.slice(0, 58).trimEnd()}...` : clean;
   return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+/** Close matches already in the catalogue, shown while the goal is typed. */
+export async function matchGoal(goal: string): Promise<CourseCard[]> {
+  await requireUser();
+  const clean = String(goal ?? "").slice(0, 600).trim();
+  if (clean.length < 8) return [];
+  return matchCourses(clean, 3);
 }
 
 export async function createFromGoal(_prev: GoalState, form: FormData): Promise<GoalState> {

@@ -13,7 +13,7 @@ import type { FigureView } from "@/app/actions/course";
  * route injects into the page — read only from this frame's own window.
  */
 export function FigureFrame({ figure }: { figure: FigureView }) {
-  const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => "dark" as const);
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => "light" as const);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
 
@@ -32,7 +32,7 @@ export function FigureFrame({ figure }: { figure: FigureView }) {
   const src = theme === "light" ? `${figure.src}?theme=light` : figure.src;
 
   return (
-    <figure className="lesson-figure">
+    <figure className="play-figure">
       <iframe
         ref={frameRef}
         key={src}
@@ -41,7 +41,7 @@ export function FigureFrame({ figure }: { figure: FigureView }) {
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         loading="lazy"
-        className="lesson-figure-frame"
+        className="play-figure-frame"
         style={height ? { height } : undefined}
       />
       {/* For assistive tech only. A figure page shows its own title and
@@ -51,20 +51,13 @@ export function FigureFrame({ figure }: { figure: FigureView }) {
   );
 }
 
-/** The app's resolved theme: an explicit choice, else the system's. */
+/** Light unless the learner chose dark: the app no longer follows the OS. */
 function currentTheme(): "dark" | "light" {
-  const set = document.documentElement.dataset.theme;
-  if (set === "light" || set === "dark") return set;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
 function subscribeTheme(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const media = window.matchMedia("(prefers-color-scheme: dark)");
-  media.addEventListener("change", onChange);
-  return () => {
-    observer.disconnect();
-    media.removeEventListener("change", onChange);
-  };
+  return () => observer.disconnect();
 }

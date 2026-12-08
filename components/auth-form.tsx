@@ -1,46 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
+import { useActionState, useState } from "react";
+import { EyeIcon, EyeSlashIcon, WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
 import { signIn, signUp, type AuthState } from "@/app/actions/auth";
 
 const initial: AuthState = { error: null };
 
 export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
-  const [state, action, pending] = useActionState(
-    mode === "signup" ? signUp : signIn,
-    initial,
-  );
+  const [state, action, pending] = useActionState(mode === "signup" ? signUp : signIn, initial);
+  const [show, setShow] = useState(false);
   const isSignup = mode === "signup";
   const errorId = state.error ? "auth-error" : undefined;
 
   return (
-    <form action={action} className="stack-5">
-      <div className="stack-2">
-        <h1 className="display-m">{isSignup ? "Create an account" : "Sign in"}</h1>
-        <p className="small dim">
+    <form action={action} className="auth-form">
+      <div>
+        <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
+        <p>
           {isSignup
-            ? "You need one to keep progress and to build courses."
-            : "Welcome back."}
+            ? "One account keeps your progress and the courses you build."
+            : "Sign in to pick up where you left off."}
         </p>
       </div>
 
       {state.error && (
-        <p className="notice notice-danger" id="auth-error" role="alert">
-          <WarningCircleIcon size={16} />
+        <p className="auth-alert" id="auth-error" role="alert">
+          <WarningCircleIcon size={17} weight="fill" />
           <span>{state.error}</span>
         </p>
       )}
 
       {isSignup && (
-        <div className="field">
-          <label className="field-label" htmlFor="auth-name">
+        <div className="ui-field">
+          <label className="ui-label" htmlFor="auth-name">
             Name
           </label>
           <input
             id="auth-name"
-            className="input"
+            className="ui-input"
             name="name"
             autoComplete="name"
             placeholder="What should the tutor call you?"
@@ -48,63 +46,74 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
         </div>
       )}
 
-      <div className="field">
-        <label className="field-label" htmlFor="auth-email">
+      <div className="ui-field">
+        <label className="ui-label" htmlFor="auth-email">
           Email
         </label>
         <input
           id="auth-email"
-          className="input"
+          className="ui-input"
           name="email"
           type="email"
           required
           autoComplete="email"
+          placeholder="you@example.com"
           aria-describedby={errorId}
         />
       </div>
 
-      <div className="field">
-        <label className="field-label" htmlFor="auth-password">
+      <div className="ui-field">
+        <label className="ui-label" htmlFor="auth-password">
           Password
         </label>
-        <input
-          id="auth-password"
-          className="input"
-          name="password"
-          type="password"
-          required
-          minLength={8}
-          autoComplete={isSignup ? "new-password" : "current-password"}
-          aria-describedby={isSignup ? "auth-pw-hint" : errorId}
-        />
+        <span className="auth-pw">
+          <input
+            id="auth-password"
+            className="ui-input"
+            name="password"
+            type={show ? "text" : "password"}
+            required
+            minLength={8}
+            autoComplete={isSignup ? "new-password" : "current-password"}
+            aria-describedby={isSignup ? "auth-pw-hint" : errorId}
+          />
+          <button
+            type="button"
+            className="ui-icon-btn plain sm"
+            aria-label={show ? "Hide password" : "Show password"}
+            aria-pressed={show}
+            onClick={() => setShow((v) => !v)}
+          >
+            {show ? <EyeSlashIcon size={16} /> : <EyeIcon size={16} />}
+          </button>
+        </span>
         {isSignup && (
-          <span className="field-hint" id="auth-pw-hint">
+          <span className="ui-hint" id="auth-pw-hint">
             At least 8 characters.
           </span>
         )}
       </div>
 
-      <button className="btn btn-primary btn-lg" type="submit" disabled={pending}>
-        {pending ? "Working" : isSignup ? "Create account" : "Sign in"}
+      <button className="ui-btn primary lg block" type="submit" disabled={pending}>
+        {pending ? (
+          <>
+            <span className="make-spinner" aria-hidden="true" /> {isSignup ? "Creating your account" : "Signing in"}
+          </>
+        ) : isSignup ? (
+          "Create account"
+        ) : (
+          "Sign in"
+        )}
       </button>
 
-      <p className="small dim">
+      <p className="auth-alt">
         {isSignup ? (
           <>
-            Already have an account?{" "}
-            <Link href="/login" style={{ color: "var(--accent)", fontWeight: 600 }}>
-              Sign in
-            </Link>
+            Already have an account? <Link href="/login">Sign in</Link>
           </>
         ) : (
           <>
-            New here?{" "}
-            <Link
-              href="/login?mode=signup"
-              style={{ color: "var(--accent)", fontWeight: 600 }}
-            >
-              Create an account
-            </Link>
+            New here? <Link href="/login?mode=signup">Create an account</Link>
           </>
         )}
       </p>

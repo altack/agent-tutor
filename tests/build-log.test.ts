@@ -70,6 +70,7 @@ describe("parseBuildLog", () => {
     );
     expect(p.failure).toBe("planner returned no phases");
     expect(p.stages.some((s) => s.state === "active")).toBe(false);
+    expect(p.stages.find((s) => s.id === "read")?.state).toBe("failed");
   });
 
   it("says a failed build failed even when the log is silent about it", () => {

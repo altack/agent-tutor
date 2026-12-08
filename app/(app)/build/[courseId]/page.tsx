@@ -2,30 +2,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { desc, eq } from "drizzle-orm";
-import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
 import { buildJobs, courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownedCourse } from "@/lib/course/owner";
-import { BuildProgress, type BuildJobView } from "@/components/learner/build-progress";
-import { Cover } from "@/components/ui/cover";
+import { BuildView } from "@/components/create/build-view";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Building" };
 
 /**
- * Generation status, shared by the learner goal flow and Studio.
- *
- * One screen for one event means the learner and the creator see the same
- * honest account of what the builder is doing, rather than two views that can
- * drift apart.
+ * Generation status, shared by the create flow and Studio: one honest account
+ * of what the builder is doing rather than two views that can drift apart.
  */
-export default async function BuildPage({
-  params,
-}: {
-  params: Promise<{ courseId: string }>;
-}) {
+export default async function BuildPage({ params }: { params: Promise<{ courseId: string }> }) {
   const { courseId } = await params;
   const user = await requireUser();
 
@@ -40,59 +32,52 @@ export default async function BuildPage({
     }),
   ]);
 
-  const view: BuildJobView | null = job
-    ? {
-        id: job.id,
-        status: job.status,
-        version: job.version,
-        log: job.log,
-        createdAt: job.createdAt.toISOString(),
-      }
-    : null;
-
   return (
-    <div className="page page-narrow" style={{ paddingBlock: "var(--s6) var(--s9)" }}>
-      <div className="row" style={{ marginBottom: "var(--s6)" }}>
-        <Link href="/dashboard" className="btn btn-quiet btn-sm">
-          <ArrowLeftIcon size={14} />
-          Home
+    <div className="pg bld-page">
+      <div className="bld-top">
+        <Link href="/dashboard" className="make-back">
+          <ArrowLeftIcon size={15} /> Home
         </Link>
-        <span className="spacer" />
-        <Link href={`/studio/${course.id}`} className="btn btn-quiet btn-sm">
-          Open in Studio
+        <Link href={`/studio/${course.id}`} className="ui-btn ghost sm">
+          <SlidersHorizontalIcon size={15} /> Open in Studio
         </Link>
       </div>
 
-      <div className="row" style={{ gap: "var(--s4)", marginBottom: "var(--s6)" }}>
-        <div style={{ width: 64, flex: "0 0 auto" }}>
-          <Cover
-            seed={course.slug}
-            subject={`${course.name} ${course.description}`}
-            shape="square"
-          />
-        </div>
-        <div className="stack-2" style={{ minWidth: 0 }}>
-          <h1 className="title-l">{course.name}</h1>
-          <p className="small dim clamp-2">{course.description}</p>
-        </div>
-      </div>
-
-      {view ? (
-        <BuildProgress
+      {job ? (
+        <BuildView
           courseId={course.id}
           courseSlug={course.slug}
           courseName={course.name}
+          courseTags={course.tags}
           sourceTitles={sources.map((s) => s.title ?? "Untitled source")}
-          initialJob={view}
+          initialJob={{
+            id: job.id,
+            status: job.status,
+            version: job.version,
+            log: job.log,
+            createdAt: job.createdAt.toISOString(),
+          }}
         />
-      ) : (
-        <div className="empty">
-          <h2 className="title-m">No build has been requested</h2>
-          <p className="small dim" style={{ maxWidth: "50ch" }}>
-            This course exists but nothing has been built from it yet. Add source
-            material in Studio, then start a build.
+      ) : course.currentVersion ? (
+        // Built outside the build queue (seeded or imported), so there is no
+        // log to show. Say what exists rather than claim nothing does.
+        <div className="ui-empty">
+          <p className="ui-empty-title">v{course.currentVersion} is live, with no build log</p>
+          <p className="ui-empty-body">
+            This version was put in place directly rather than built here, so there is nothing to replay. The next build
+            you start from Studio will show up on this page.
           </p>
-          <Link href={`/studio/${course.id}/sources`} className="btn btn-primary">
+          <Link href={`/studio/${course.id}/sources#build`} className="ui-btn primary">
+            Open in Studio
+          </Link>
+        </div>
+      ) : (
+        <div className="ui-empty">
+          <p className="ui-empty-title">No build has been requested</p>
+          <p className="ui-empty-body">
+            This course exists but nothing has been built from it yet. Add source material in Studio, then start a build.
+          </p>
+          <Link href={`/studio/${course.id}/sources`} className="ui-btn primary">
             Open in Studio
           </Link>
         </div>

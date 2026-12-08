@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import type { Metadata } from "next";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -6,7 +7,9 @@ import { courses, enrollments } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { TutorSession } from "@/lib/tutor/session";
 import { getOrCreateProgress } from "@/lib/progress";
+import { exerciseLessonIds } from "@/lib/course/snapshot";
 import { SessionShell } from "@/components/session-shell";
+import { PLAYER_LAYOUT_COOKIE, parsePlayerLayout } from "@/lib/ui/player-layout";
 
 export const dynamic = "force-dynamic";
 
@@ -78,12 +81,14 @@ export default async function LearnPage({
   if (!enrolled) notFound();
 
   const session = await TutorSession.open(learner.id, courseId);
-  const [messages, learnerProgress, initialWidget] = await Promise.all([
+  const layout = parsePlayerLayout((await cookies()).get(PLAYER_LAYOUT_COOKIE)?.value);
+  const [messages, learnerProgress, initialWidget, exercises] = await Promise.all([
     session.recentMessages(50),
     getOrCreateProgress(learner.id, courseId),
     // Remount the last widget the tutor emitted. Without this a refresh empties
     // the lesson pane while the conversation still talks about the widget.
     session.latestWidget(),
+    exerciseLessonIds(session.course.dir),
   ]);
 
   // Pre-warm the cached prefix (§9.3). The learner has opened the page but has
@@ -98,11 +103,18 @@ export default async function LearnPage({
       courseId={courseId}
       courseSlug={course.slug}
       courseName={course.name}
+      courseTags={course.tags}
+      initialLayout={layout}
       snapshotVersion={session.course.version}
       phases={session.course.phases.map((p) => ({
         id: p.id,
         title: p.title,
-        lessons: p.lessons.map((l) => ({ id: l.id, title: l.title })),
+        lessons: p.lessons.map((l) => ({
+          id: l.id,
+          title: l.title,
+          minutes: l.estimatedMinutes,
+          exercise: exercises.has(l.id),
+        })),
       }))}
       commands={Object.entries(session.course.agentConfig.commands).map(
         ([name, description]) => ({ name, description }),

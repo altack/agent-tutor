@@ -386,23 +386,27 @@ const handlers: Record<string, Handler> = {
     );
   },
 
-  async runCode(ctx, input) {
+  async runCode(ctx, input, toolUseId) {
     const filename = stringOrUndefined(input.filename) ?? "main.ts";
     // Throws on anything but a plain relative path: it goes into a shell line.
     const command = runCommand(filename);
+    const code = String(input.code ?? "");
     const result = await graderSandbox.grade({
       sessionId: ctx.sessionId,
-      files: { [filename]: String(input.code ?? "") },
+      files: { [filename]: code },
       harnessImage: harnessImage(ctx.snapshot),
       command,
       timeoutMs: 20_000,
     });
-    return JSON.stringify({
+    const shown = {
       outcome: result.outcome,
       stdout: truncate(result.stdout),
       stderr: truncate(result.stderr),
       durationMs: result.durationMs,
-    });
+    };
+    // The learner sees the run in the chat; the tutor reads the same fields.
+    ctx.emit({ type: "run", id: toolUseId, code, ...shown });
+    return JSON.stringify(shown);
   },
 
   async evaluateExercise(ctx, input) {

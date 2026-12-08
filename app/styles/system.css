@@ -1,0 +1,498 @@
+/* ============================================================================
+   AgentTutor design system
+
+   Warm white canvas, white surfaces, soft pastel families for anything that
+   represents a course, near-black for the one primary action on a screen.
+   Depth comes from fills first and shadow second: cards sit on tinted fills,
+   and only things that float (the app frame, menus, dialogs, dragged items)
+   cast a shadow.
+
+   Light is the default. Dark is an explicit choice ([data-theme="dark"]) and
+   is the same system re-tinted, never a separate design.
+   ========================================================================== */
+
+/* -- Type ------------------------------------------------------------------
+   Self-hosted: /learn ships font-src 'self', and that header is part of how
+   widgets are contained. */
+
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 400;
+  src: url("/fonts/poppins-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 400;
+  src: url("/fonts/poppins-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 500;
+  src: url("/fonts/poppins-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 500;
+  src: url("/fonts/poppins-latin-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 600;
+  src: url("/fonts/poppins-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 600;
+  src: url("/fonts/poppins-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 700;
+  src: url("/fonts/poppins-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Poppins"; font-style: normal; font-display: swap; font-weight: 700;
+  src: url("/fonts/poppins-latin-ext-700-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 400 700;
+  src: url("/fonts/jetbrains-mono.woff2") format("woff2-variations"); }
+
+/* -- Tokens ---------------------------------------------------------------- */
+
+:root {
+  --font: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --t-hero: clamp(2.5rem, 1.7rem + 3.4vw, 4.4rem);
+  --t-display: clamp(1.9rem, 1.5rem + 1.6vw, 2.6rem);
+  --t-h1: 1.75rem;
+  --t-h2: 1.25rem;
+  --t-h3: 1.0625rem;
+  --t-body: 0.9375rem;
+  --t-sm: 0.8125rem;
+  --t-xs: 0.75rem;
+  --t-2xs: 0.6875rem;
+
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --sp-6: 24px; --sp-7: 32px; --sp-8: 40px; --sp-9: 56px; --sp-10: 80px;
+
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-full: 999px;
+
+  --d-1: 120ms; --d-2: 200ms; --d-3: 320ms; --d-4: 520ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Surfaces */
+  --canvas: #f2f1ed;
+  --surface: #ffffff;
+  --muted: #f8f7f4;
+  --muted-2: #f1efea;
+  --muted-3: #e9e6df;
+  --line: #efede8;
+  --line-2: #e2dfd8;
+
+  /* Ink */
+  --ink: #1e1e24;
+  --ink-2: #6e6e78;
+  --ink-3: #a3a3ac;
+  --btn-bg: #25252b;
+  --btn-bg-hover: #3a3a42;
+  --btn-ink: #ffffff;
+  --focus: #6b5fe3;
+
+  /* Pastel families: fill, decoration, ink. Courses get one each. */
+  --lav: #e8e6fc;    --lav-shape: #d9d5f8;    --lav-ink: #6457e0;
+  --sky: #e1eefc;    --sky-shape: #cce1fa;    --sky-ink: #357fea;
+  --peach: #fde0cf;  --peach-shape: #fac9af;  --peach-ink: #e8622a;
+  --mint: #ddf2e6;   --mint-shape: #c4e7d3;   --mint-ink: #1f9a63;
+  --butter: #fbf1cc; --butter-shape: #f4e2a2; --butter-ink: #b98600;
+  --rose: #fce2ea;   --rose-shape: #f7c9d8;   --rose-ink: #d94b78;
+
+  /* State */
+  --ok: #1f9a63;   --ok-bg: #e2f4ea;
+  --warn: #c27a00; --warn-bg: #fdf1dc;
+  --bad: #d9383e;  --bad-bg: #fde9e9;
+
+  /* Depth */
+  --shadow-1: 0 1px 2px rgba(24, 24, 32, 0.05);
+  --shadow-frame: 0 1px 2px rgba(24, 24, 32, 0.04), 0 30px 70px -30px rgba(24, 24, 32, 0.16);
+  --shadow-lift: 0 2px 4px rgba(24, 24, 32, 0.04), 0 16px 36px -16px rgba(24, 24, 32, 0.2);
+  --shadow-pop: 0 4px 10px rgba(24, 24, 32, 0.06), 0 24px 56px -18px rgba(24, 24, 32, 0.28);
+  --scrim: rgba(22, 22, 28, 0.32);
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --canvas: #0d0d10;
+  --surface: #17171b;
+  --muted: #1e1e23;
+  --muted-2: #25252b;
+  --muted-3: #2e2e35;
+  --line: #24242a;
+  --line-2: #313138;
+
+  --ink: #f1f1f4;
+  --ink-2: #a2a2ad;
+  --ink-3: #6d6d78;
+  --btn-bg: #f1f1f4;
+  --btn-bg-hover: #ffffff;
+  --btn-ink: #17171b;
+  --focus: #a99ff5;
+
+  --lav: #24223a;    --lav-shape: #2e2b4b;    --lav-ink: #aaa0f6;
+  --sky: #1b283a;    --sky-shape: #23354d;    --sky-ink: #81b2f6;
+  --peach: #36241b;  --peach-shape: #472e22;  --peach-ink: #f59a6c;
+  --mint: #192d24;   --mint-shape: #213c2e;   --mint-ink: #5dcd98;
+  --butter: #312b18; --butter-shape: #41391e; --butter-ink: #e2bf57;
+  --rose: #36202a;   --rose-shape: #482835;   --rose-ink: #f08dac;
+
+  --ok: #5dcd98;   --ok-bg: #18301f;
+  --warn: #e7b04c; --warn-bg: #33270f;
+  --bad: #f2777b;  --bad-bg: #3a1a1c;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-frame: 0 1px 2px rgba(0, 0, 0, 0.5), 0 30px 70px -30px rgba(0, 0, 0, 0.7);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 16px 36px -16px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 4px 10px rgba(0, 0, 0, 0.45), 0 24px 56px -18px rgba(0, 0, 0, 0.8);
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  color-scheme: dark;
+}
+
+/* Older names, still read by widgets (through their shadow roots), the code
+   editor, figures and the legacy sheets. They follow the palette instead of
+   carrying a second one. Redeclared in dark so var() resolves against it. */
+:root, :root[data-theme="dark"] {
+  --paper: var(--canvas);
+  --surface-2: var(--muted);
+  --surface-3: var(--muted-2);
+  --line-strong: var(--line-2);
+  --accent: var(--lav-ink);
+  --accent-strong: var(--lav-ink);
+  --accent-soft: color-mix(in srgb, var(--lav-ink) 10%, transparent);
+  --accent-line: color-mix(in srgb, var(--lav-ink) 30%, transparent);
+  --on-accent: var(--btn-ink);
+  --warn-soft: var(--warn-bg);
+  --danger: var(--bad);
+  --danger-soft: var(--bad-bg);
+  --font-display: var(--font);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+}
+
+/* A tone is applied by class and read through --tone-*: one component, six
+   colourways. */
+.tone-lav    { --tone: var(--lav);    --tone-shape: var(--lav-shape);    --tone-ink: var(--lav-ink); }
+.tone-sky    { --tone: var(--sky);    --tone-shape: var(--sky-shape);    --tone-ink: var(--sky-ink); }
+.tone-peach  { --tone: var(--peach);  --tone-shape: var(--peach-shape);  --tone-ink: var(--peach-ink); }
+.tone-mint   { --tone: var(--mint);   --tone-shape: var(--mint-shape);   --tone-ink: var(--mint-ink); }
+.tone-butter { --tone: var(--butter); --tone-shape: var(--butter-shape); --tone-ink: var(--butter-ink); }
+.tone-rose   { --tone: var(--rose);   --tone-shape: var(--rose-shape);   --tone-ink: var(--rose-ink); }
+.tone-neutral { --tone: var(--muted); --tone-shape: var(--muted-3); --tone-ink: var(--ink-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --d-1: 0ms; --d-2: 0ms; --d-3: 0ms; --d-4: 0ms; }
+  *, *::before, *::after { animation-duration: 0ms !important; scroll-behavior: auto !important; }
+}
+
+/* -- Base ------------------------------------------------------------------ */
+
+/* min-width: 0 everywhere, so flex and grid children truncate instead of
+   pushing their track wider. Every layout here was built with it on. */
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--t-body);
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "ss01";
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--font);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+p { margin: 0; }
+a { color: inherit; text-decoration: none; }
+img, svg, video { display: block; max-width: 100%; }
+button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+ul, ol { margin: 0; padding: 0; }
+fieldset { margin: 0; padding: 0; border: 0; }
+legend { padding: 0; }
+code, pre, kbd, samp { font-family: var(--mono); font-variant-ligatures: none; }
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+::selection { background: color-mix(in srgb, var(--focus) 24%, transparent); }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* Reduced motion: the duration tokens already go to zero; this also stops
+   keyframe animations that do not read them. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; scroll-behavior: auto !important;
+  }
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.skip {
+  position: fixed; left: 12px; top: -48px; z-index: 100;
+  padding: 10px 14px; border-radius: var(--r-sm);
+  background: var(--btn-bg); color: var(--btn-ink); font-weight: 500;
+  transition: top var(--d-2) var(--ease);
+}
+.skip:focus { top: 12px; }
+
+/* -- Primitives ------------------------------------------------------------ */
+
+/* Buttons. One dark primary per screen; everything else is quiet. */
+.ui-btn {
+  --h: 40px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: var(--h); padding: 0 18px;
+  border: 0; border-radius: var(--r-sm);
+  font-size: var(--t-sm); font-weight: 500; line-height: 1; white-space: nowrap;
+  background: var(--muted-2); color: var(--ink);
+  transition: background var(--d-1) var(--ease), transform var(--d-1) var(--ease),
+    box-shadow var(--d-2) var(--ease), color var(--d-1) var(--ease);
+  user-select: none;
+}
+.ui-btn:hover { background: var(--muted-3); }
+.ui-btn:active { transform: translateY(1px) scale(0.99); }
+.ui-btn:disabled, .ui-btn[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+.ui-btn svg { flex: none; }
+
+.ui-btn.primary { background: var(--btn-bg); color: var(--btn-ink); }
+.ui-btn.primary:hover { background: var(--btn-bg-hover); box-shadow: var(--shadow-lift); }
+.ui-btn.ghost { background: transparent; color: var(--ink-2); }
+.ui-btn.ghost:hover { background: var(--muted); color: var(--ink); }
+.ui-btn.outline { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
+.ui-btn.outline:hover { background: var(--muted); }
+.ui-btn.danger { background: var(--bad-bg); color: var(--bad); }
+.ui-btn.danger:hover { background: color-mix(in srgb, var(--bad) 18%, var(--surface)); }
+.ui-btn.toned { background: var(--tone); color: var(--tone-ink); }
+.ui-btn.toned:hover { background: var(--tone-shape); }
+
+.ui-btn.sm { --h: 32px; padding: 0 12px; font-size: var(--t-xs); border-radius: 8px; gap: 6px; }
+.ui-btn.lg { --h: 48px; padding: 0 22px; font-size: var(--t-body); border-radius: 12px; }
+.ui-btn.block { width: 100%; }
+
+/* Square icon button: the search button of the reference. */
+.ui-icon-btn {
+  --h: 40px;
+  display: inline-grid; place-items: center; flex: none;
+  width: var(--h); height: var(--h);
+  border: 0; border-radius: var(--r-sm);
+  background: var(--muted); color: var(--ink);
+  transition: background var(--d-1) var(--ease), transform var(--d-1) var(--ease), color var(--d-1) var(--ease);
+}
+.ui-icon-btn:hover { background: var(--muted-2); }
+.ui-icon-btn:active { transform: scale(0.95); }
+.ui-icon-btn.plain { background: transparent; color: var(--ink-2); }
+.ui-icon-btn.plain:hover { background: var(--muted); color: var(--ink); }
+.ui-icon-btn.sm { --h: 32px; border-radius: 8px; }
+.ui-icon-btn[aria-pressed="true"] { background: var(--muted-2); color: var(--ink); }
+
+/* Round icon chip: the white circle that holds a course's glyph. */
+.ui-chip-icon {
+  display: inline-grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border-radius: var(--r-full);
+  background: var(--surface); color: var(--ink);
+  box-shadow: var(--shadow-1);
+}
+.ui-chip-icon.muted { background: var(--muted); box-shadow: none; }
+.ui-chip-icon.sm { width: 32px; height: 32px; }
+.ui-chip-icon.lg { width: 52px; height: 52px; }
+
+/* Badges: small, tinted, never more than two words. */
+.ui-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 9px;
+  border-radius: var(--r-xs);
+  font-size: var(--t-2xs); font-weight: 500; line-height: 1; white-space: nowrap;
+  background: var(--tone, var(--muted-2)); color: var(--tone-ink, var(--ink-2));
+}
+.ui-badge.ok { --tone: var(--ok-bg); --tone-ink: var(--ok); }
+.ui-badge.warn { --tone: var(--warn-bg); --tone-ink: var(--warn); }
+.ui-badge.bad { --tone: var(--bad-bg); --tone-ink: var(--bad); }
+.ui-badge.dot::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+}
+.ui-badge.lg { height: 28px; padding: 0 11px; font-size: var(--t-xs); }
+
+/* Tag: the "UI Design · Layout" take-away pills. */
+.ui-tag {
+  display: inline-flex; align-items: center;
+  height: 28px; padding: 0 11px; border-radius: var(--r-sm);
+  font-size: var(--t-xs); color: var(--ink);
+  background: var(--muted);
+}
+
+/* Avatars: initials on a pastel fill picked from the name. */
+.ui-avatar {
+  --size: 36px;
+  display: inline-grid; place-items: center; flex: none;
+  width: var(--size); height: var(--size); border-radius: var(--r-full);
+  background: var(--tone, var(--muted-2)); color: var(--tone-ink, var(--ink));
+  font-size: calc(var(--size) * 0.36); font-weight: 600; letter-spacing: 0;
+  overflow: hidden;
+}
+.ui-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.ui-avatar-stack { display: inline-flex; align-items: center; }
+.ui-avatar-stack > .ui-avatar { box-shadow: 0 0 0 2px var(--surface); }
+.ui-avatar-stack > .ui-avatar + .ui-avatar { margin-left: -9px; }
+.ui-avatar-stack .more { margin-left: 8px; font-size: var(--t-xs); color: var(--ink-2); }
+
+/* Progress: a short, thin bar in the course's ink. */
+.ui-progress {
+  position: relative; height: 4px; border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--tone-ink, var(--ink)) 14%, transparent);
+  overflow: hidden;
+}
+.ui-progress > span {
+  position: absolute; inset: 0 auto 0 0; border-radius: inherit;
+  width: var(--value, 0%);
+  background: var(--tone-ink, var(--ink));
+  transition: width var(--d-4) var(--ease);
+}
+
+/* Ring: progress as a circle, for the player's top bar. */
+.ui-ring { --size: 36px; --stroke: 3.5px; width: var(--size); height: var(--size); flex: none; }
+.ui-ring circle { fill: none; stroke-width: var(--stroke); }
+.ui-ring .track { stroke: var(--muted-2); }
+.ui-ring .value {
+  stroke: var(--tone-ink, var(--ink)); stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 50% 50%;
+  transition: stroke-dashoffset var(--d-4) var(--ease);
+}
+
+/* Fields. */
+.ui-field { display: grid; gap: 6px; }
+.ui-label { font-size: var(--t-xs); font-weight: 500; color: var(--ink-2); }
+.ui-hint { font-size: var(--t-xs); color: var(--ink-3); }
+.ui-input, .ui-textarea, .ui-select {
+  width: 100%; min-height: 44px; padding: 10px 14px;
+  border: 1px solid transparent; border-radius: var(--r-sm);
+  background: var(--muted); color: var(--ink);
+  font-size: var(--t-body);
+  transition: background var(--d-1) var(--ease), border-color var(--d-1) var(--ease), box-shadow var(--d-2) var(--ease);
+}
+.ui-textarea { resize: vertical; line-height: 1.6; }
+.ui-input::placeholder, .ui-textarea::placeholder { color: var(--ink-3); }
+.ui-input:hover, .ui-textarea:hover, .ui-select:hover { background: var(--muted-2); }
+.ui-input:focus, .ui-textarea:focus, .ui-select:focus {
+  outline: none; background: var(--surface); border-color: var(--line-2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus) 14%, transparent);
+}
+
+/* Segmented control. */
+.ui-segmented {
+  display: inline-flex; gap: 2px; padding: 3px;
+  border-radius: 12px; background: var(--muted);
+}
+.ui-segmented > * {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 14px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink-2);
+  font-size: var(--t-sm); font-weight: 500; white-space: nowrap;
+  transition: background var(--d-1) var(--ease), color var(--d-1) var(--ease), box-shadow var(--d-2) var(--ease);
+}
+.ui-segmented > *:hover { color: var(--ink); }
+.ui-segmented > [aria-current="page"], .ui-segmented > [aria-selected="true"], .ui-segmented > [aria-pressed="true"] {
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1);
+}
+
+/* Cards. Flat fills; only interactive cards lift. */
+.ui-card { border-radius: var(--r-lg); background: var(--surface); }
+.ui-card.muted { background: var(--muted); }
+.ui-card.bordered { box-shadow: inset 0 0 0 1px var(--line); }
+.ui-card.toned { background: var(--tone); }
+.ui-card.pad { padding: var(--sp-6); }
+a.ui-card, button.ui-card { transition: transform var(--d-2) var(--ease), box-shadow var(--d-2) var(--ease); }
+a.ui-card:hover, button.ui-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+
+.ui-kicker {
+  font-size: var(--t-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ui-muted { color: var(--ink-2); }
+.ui-faint { color: var(--ink-3); }
+.ui-mono { font-family: var(--mono); font-size: 0.92em; }
+
+.ui-divider { height: 1px; background: var(--line); border: 0; margin: 0; }
+
+/* Skeleton shimmer for anything loading. */
+.ui-skeleton {
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted-2) 40%, var(--muted) 80%) 0 0 / 300% 100%;
+  animation: ui-shimmer 1.6s linear infinite;
+}
+@keyframes ui-shimmer { to { background-position: -300% 0; } }
+
+/* Entrances. Children of .ui-stagger rise in one after another. */
+@keyframes ui-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+.ui-rise { animation: ui-rise var(--d-4) var(--ease) both; }
+.ui-stagger > * { animation: ui-rise var(--d-4) var(--ease) both; }
+.ui-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.ui-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.ui-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.ui-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.ui-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.ui-stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
+
+/* Menus and popovers. */
+.ui-menu {
+  min-width: 220px; padding: 6px;
+  border-radius: var(--r-md); background: var(--surface);
+  box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line);
+  animation: ui-pop var(--d-2) var(--ease) both;
+  transform-origin: top right;
+}
+.ui-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 38px; padding: 0 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink); text-align: left;
+  font-size: var(--t-sm);
+}
+.ui-menu-item:hover, .ui-menu-item:focus-visible { background: var(--muted); outline: none; }
+.ui-menu-item svg { color: var(--ink-2); }
+
+/* Keyboard hint. */
+.ui-kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 5px; background: var(--muted-2); color: var(--ink-2);
+  font: 500 10.5px/1 var(--mono);
+}
+
+/* Dialog (native <dialog>). */
+.ui-dialog {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
+  padding: 0; border: 0; border-radius: var(--r-xl);
+  background: var(--surface); color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+.ui-dialog::backdrop { background: var(--scrim); backdrop-filter: blur(2px); }
+.ui-dialog[open] { animation: ui-pop var(--d-3) var(--ease) both; }
+
+/* Toast. */
+.ui-toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 80; translate: -50% 0;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; border-radius: var(--r-md);
+  background: var(--btn-bg); color: var(--btn-ink); font-size: var(--t-sm);
+  box-shadow: var(--shadow-pop);
+  animation: ui-rise var(--d-3) var(--ease) both;
+}
+
+/* Course art: the shape that sits in a course card's corner. */
+.ui-art { position: absolute; pointer-events: none; color: var(--tone-shape); }

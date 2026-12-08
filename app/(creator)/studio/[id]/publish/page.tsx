@@ -2,15 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
-import { CheckCircleIcon, CircleIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRightIcon, CheckIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
 import { courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownedCourse } from "@/lib/course/owner";
 import { loadSnapshot } from "@/lib/course/snapshot";
 import { reviewCourse } from "@/lib/studio/review";
-import { Cover } from "@/components/ui/cover";
-import { PublishControls } from "@/components/studio/publish-controls";
+import { CourseCardBody, cardClass } from "@/components/course/course-card";
+import { LEVEL, Ring } from "@/components/ui/bits";
+import { DeleteCourse, PublishControls } from "@/components/studio/publish-controls";
 import { plural } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -85,44 +86,19 @@ export default async function PublishPage({ params }: { params: Promise<{ id: st
     },
   ];
 
+  const done = checklist.filter((c) => c.ok).length;
+
   return (
     <>
-      <header className="studio-head">
+      <div className="cs-intro">
         <div>
-          <h1>Publish</h1>
-          <p className="studio-head-sub">
-            Publishing lists the course in the catalogue so anyone can start it.
-            Unpublishing takes it back out and deletes nothing.
-          </p>
+          <h2>Publish</h2>
+          <p>Publishing lists the course in Explore so anyone can start it. Unpublishing takes it out and deletes nothing.</p>
         </div>
-      </header>
+      </div>
 
-      <div className="editor">
-        <div className="editor-canvas" style={{ maxWidth: 620 }}>
-          <section className="stack-4">
-            <h2 className="title-l">Before it goes out</h2>
-            <div className="checklist">
-              {checklist.map((c) => (
-                <Link key={c.label} href={c.href} className="check" data-ok={c.ok}>
-                  {c.ok ? (
-                    <CheckCircleIcon size={16} weight="fill" />
-                  ) : (
-                    <CircleIcon size={16} />
-                  )}
-                  <span>
-                    <span className="check-label">{c.label}</span>
-                    <span className="check-note">
-                      {c.note}
-                    </span>
-                  </span>
-                  <span className="micro faint">{c.ok ? "" : "Fix"}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          <div className="rule" style={{ marginBlock: "var(--s5)" }} />
-
+      <div className="cs-split">
+        <div className="cs-stack">
           <PublishControls
             courseId={course.id}
             slug={course.slug}
@@ -130,41 +106,76 @@ export default async function PublishPage({ params }: { params: Promise<{ id: st
             canPublish={Boolean(course.currentVersion)}
             blocking={blocking}
           />
+
+          <section className="cs-panel" aria-labelledby="pub-ready">
+            <div className="cs-ready-head">
+              <Ring value={done / checklist.length} size={44} stroke={4} />
+              <div>
+                <h3 id="pub-ready">
+                  {done === checklist.length ? "Everything is in place" : `${done} of ${checklist.length} in place`}
+                </h3>
+                <p>What a learner needs before they can be taught it. Each row links to where it is fixed.</p>
+              </div>
+            </div>
+            <ul className="cs-checklist">
+              {checklist.map((c) => (
+                <li key={c.label}>
+                  <Link href={c.href} className="cs-check" data-ok={c.ok || undefined}>
+                    <span className="cs-check-mark">
+                      {c.ok ? <CheckIcon size={12} weight="bold" /> : null}
+                    </span>
+                    <span>
+                      <b>{c.label}</b>
+                      <small>{c.note}</small>
+                    </span>
+                    {c.ok ? null : (
+                      <span className="cs-check-fix">
+                        Fix <ArrowRightIcon size={12} />
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <DeleteCourse courseId={course.id} slug={course.slug} />
         </div>
 
-        <aside className="inspector">
-          <div className="inspector-group">
-            <h3>How it will look</h3>
-            <Cover
-              seed={course.slug}
-              subject={`${course.name} ${course.tags.join(" ")} ${course.description}`}
-            />
-            <p className="small strong">{course.name}</p>
-            <p className="micro dim clamp-3">{course.description}</p>
-            <p className="nano faint">
-              Artwork is generated from the course slug and its tags. Changing
-              the tags changes the cover.
-            </p>
+        <aside className="cs-aside">
+          <div className="cs-preview">
+            <p className="cs-preview-label">In Explore</p>
+            <div className={cardClass(course, "cs-preview-card")}>
+              <CourseCardBody
+                course={course}
+                desc={course.description}
+                foot={
+                  <>
+                    <span>{LEVEL[course.difficulty]}</span>
+                    {course.totalLessons ? <span>{plural(course.totalLessons, "lesson")}</span> : null}
+                  </>
+                }
+              />
+            </div>
           </div>
 
-          <div className="inspector-group">
-            <h3>Address</h3>
-            <p className="micro mono dim" style={{ wordBreak: "break-all" }}>
-              /courses/{course.slug}
-            </p>
-            <p className="nano faint">
-              Fixed when the course was created, so links to it keep working.
-            </p>
-          </div>
+          <section className="cs-panel" aria-labelledby="pub-addr">
+            <div className="cs-panel-head">
+              <h3 id="pub-addr">Address</h3>
+            </div>
+            <p className="cs-addr">/courses/{course.slug}</p>
+            <p className="cs-panel-note cs-tight">Fixed when the course was created, so links keep working.</p>
+          </section>
 
-          <div className="inspector-group">
-            <h3>Access</h3>
-            <p className="micro faint">
-              Everything is free on this instance. Pricing and payouts are
-              modelled in the schema but not wired to a payment provider, so
-              there is nothing here to set.
+          <section className="cs-panel muted" aria-labelledby="pub-access">
+            <div className="cs-panel-head">
+              <h3 id="pub-access">Access</h3>
+            </div>
+            <p className="cs-panel-note cs-tight">
+              Free on this instance. Pricing is modelled but not connected to a payment provider, so there is nothing to
+              set.
             </p>
-          </div>
+          </section>
         </aside>
       </div>
     </>

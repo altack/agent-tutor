@@ -638,15 +638,17 @@ const COMPUTED_WIDGET_SOURCE: Record<string, string> = {
     "  </div>",
     "`",
   ].join("\n"),
+  // Colours come from the widget tokens (lib/widgets/theme.ts), never
+  // literals: this widget once hard-coded a dark palette and drew near-white
+  // text on the light lesson page.
   "main.css": [
-    ".w { font: 14px ui-sans-serif, system-ui, sans-serif; color: #e6e9ef; }",
-    ".who { margin: 0 0 12px; color: #8b93a7; font-size: 12px; }",
+    ".who { margin: 0 0 12px; color: var(--w-ink-3); font-size: 12px; }",
     ".row { display: flex; align-items: center; gap: 12px; }",
-    "button { width: 34px; height: 34px; border-radius: 8px; cursor: pointer;",
-    "  border: 1px solid #2a3040; background: #161a22; color: #e6e9ef; font-size: 16px; }",
-    ".val { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }",
-    ".out { margin: 14px 0 2px; }",
-    ".hint { margin: 0; color: #8b93a7; font-size: 12px; }",
+    "button { width: 34px; height: 34px; padding: 0; text-align: center; font-size: 16px; }",
+    ".val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; color: var(--w-ink); }",
+    ".out { margin: 14px 0 2px; color: var(--w-ink); }",
+    ".out b { color: var(--w-accent); }",
+    ".hint { margin: 0; color: var(--w-ink-3); font-size: 12px; }",
   ].join("\n"),
 };
 

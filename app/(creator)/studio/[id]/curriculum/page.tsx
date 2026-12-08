@@ -8,6 +8,7 @@ import { courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownedCourse } from "@/lib/course/owner";
 import { loadSnapshot, readLesson } from "@/lib/course/snapshot";
+import { PlanArt } from "@/components/marketing/art";
 import {
   CurriculumWorkspace,
   type WorkPhase,
@@ -29,29 +30,21 @@ export default async function CurriculumPage({ params }: { params: Promise<{ id:
 
   if (!snapshot) {
     return (
-      <>
-        <header className="studio-head">
-          <div>
-            <h1>Curriculum</h1>
-            <p className="studio-head-sub">
-              The structure of the course, once there is one.
-            </p>
-          </div>
-        </header>
-
-        <div className="empty">
-          <h2 className="title-m">Nothing built yet</h2>
-          <p className="small dim" style={{ maxWidth: "52ch" }}>
-            The curriculum is planned by the builder from your source material.
-            Add what you have, then run a build, and the phases and lessons will
-            appear here to rearrange.
+      <section className="cs-empty tone-lav">
+        <div className="cs-empty-art">
+          <PlanArt />
+        </div>
+        <div>
+          <h2>No curriculum yet</h2>
+          <p>
+            The builder plans it from your source material. Add what you have and run a build, and the parts and
+            lessons appear here to rearrange.
           </p>
-          <Link href={`/studio/${id}/sources`} className="btn btn-primary">
-            <HammerIcon size={16} weight="bold" />
-            Go to sources
+          <Link href={`/studio/${id}/sources`} className="ui-btn primary lg">
+            <HammerIcon size={16} weight="bold" /> Go to sources
           </Link>
         </div>
-      </>
+      </section>
     );
   }
 
@@ -85,27 +78,11 @@ export default async function CurriculumPage({ params }: { params: Promise<{ id:
   const sourceNames = Object.fromEntries(rows.map((s) => [s.uri, s.title ?? s.uri]));
 
   return (
-    <>
-      <header className="studio-head">
-        <div>
-          <h1>Curriculum</h1>
-          <p className="studio-head-sub">
-            Rearrange it here. Because a published version is frozen, changes are
-            collected as instructions for the next build rather than applied to
-            what learners are reading now.
-          </p>
-        </div>
-        <Link href={`/studio/${id}/preview`} className="btn">
-          Preview as a learner
-        </Link>
-      </header>
-
-      <CurriculumWorkspace
-        courseId={course.id}
-        phases={phases}
-        sourceNames={sourceNames}
-        version={course.currentVersion ?? ""}
-      />
-    </>
+    <CurriculumWorkspace
+      courseId={course.id}
+      phases={phases}
+      sourceNames={sourceNames}
+      version={course.currentVersion ?? ""}
+    />
   );
 }

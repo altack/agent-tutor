@@ -1,0 +1,131 @@
+diff --git a/src/host/renderer.ts b/src/host/renderer.ts
+index 893a8a209a0ac6dc7812bc2fe9e37e80a59b7b98..95758f63c4067150b375b84561a058d1222d141f 100644
+--- a/src/host/renderer.ts
++++ b/src/host/renderer.ts
+@@ -7,6 +7,70 @@ import type {
+ 
+ const svgNamespaceUri = 'http://www.w3.org/2000/svg'
+ 
++// --- AgentTutor patch -------------------------------------------------------
++// The VM isolates the widget's JavaScript, but the markup it renders is built
++// in the host page with createElement/setAttribute, and nothing here filtered
++// it. A `<script>`, an `on*` handler attribute or a `javascript:` URL in a
++// template therefore ran in the window realm, outside QuickJS, wherever the
++// page's CSP allows inline script. The policy below is what model-authored
++// markup may become. It is enforced on both write paths: the first render and
++// every attribute patch after it.
++
++/**
++ * Elements that execute, load, or navigate. Rendered as an inert hidden span
++ * that takes no attributes. `form` is the exception: its submit navigates the
++ * host page, but its fields are the point, so it becomes a plain div.
++ */
++export const BLOCKED_TAGS: ReadonlySet<string> = new Set([
++  'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
++  'base', 'link', 'meta', 'portal', 'noscript',
++])
++
++/** Attributes whose value is a URL, or (for SMIL) becomes one. */
++const URL_ATTRIBUTES: ReadonlySet<string> = new Set([
++  'href', 'xlink:href', 'src', 'action', 'formaction', 'data', 'poster',
++  'background', 'ping', 'codebase', 'cite', 'longdesc', 'manifest',
++  'to', 'from', 'values', 'by',
++])
++
++/** True if this attribute may be written to a host element. */
++export function allowAttribute(name: string, value: string | boolean): boolean {
++  const n = name.toLowerCase()
++  if (n.startsWith('on')) return false
++  if (n === 'srcdoc') return false
++  const text = String(value)
++  // SMIL <set>/<animate> can retarget an href or a handler at runtime.
++  if (n === 'attributename' && /^\s*(on|href\s*$|xlink:href\s*$)/i.test(text)) return false
++  if (URL_ATTRIBUTES.has(n) || n.endsWith(':href')) {
++    // Browsers ignore whitespace and control characters inside a scheme.
++    const url = text.replace(/[\u0000- \u007f-\u009f]/g, '').toLowerCase()
++    if (/^(javascript|vbscript):/.test(url)) return false
++    if (/^data:(text\/html|[^,;]*script)/.test(url)) return false
++  }
++  return true
++}
++
++/**
++ * SVG element names the compiler lowercases (it reads `tagName`), which makes
++ * them unknown elements: gradients, clip paths and filters silently vanish.
++ */
++const SVG_TAG_CASE: Record<string, string> = Object.fromEntries(
++  [
++    'animateMotion', 'animateTransform', 'clipPath', 'feBlend', 'feColorMatrix',
++    'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
++    'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA',
++    'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur', 'feImage', 'feMerge',
++    'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting',
++    'feSpotLight', 'feTile', 'feTurbulence', 'foreignObject', 'linearGradient',
++    'radialGradient', 'textPath',
++  ].map((name) => [name.toLowerCase(), name])
++)
++
++export function svgTagName(tag: string): string {
++  return SVG_TAG_CASE[tag] ?? tag
++}
++// --- end AgentTutor patch ---------------------------------------------------
++
+ interface RegionAnchor {
+   start: Comment
+   end: Comment
+@@ -28,6 +92,8 @@ export class HostRenderer {
+   private readonly nodeIds = new WeakMap<Node, string>()
+   private readonly regionStarts = new WeakMap<Node, string>()
+   private readonly delegatedListeners = new Map<string, EventListener>()
++  /** AgentTutor patch: elements standing in for blocked tags. */
++  private readonly inert = new WeakSet<Element>()
+ 
+   constructor(options: RendererOptions) {
+     this.mountPoint = options.mountPoint
+@@ -73,10 +139,23 @@ export class HostRenderer {
+         return fragment
+       }
+       case 'element': {
+-        const element =
+-          serialized.namespace === 'svg'
+-            ? document.createElementNS(svgNamespaceUri, serialized.tag)
+-            : document.createElement(serialized.tag)
++        const tag = serialized.tag.toLowerCase()
++        let element: Element
++        if (BLOCKED_TAGS.has(tag)) {
++          // AgentTutor patch: kept as a node so patches addressed to its id
++          // still land, but inert, hidden and attribute-proof.
++          element = document.createElement('span')
++          element.setAttribute('hidden', '')
++          element.setAttribute('data-blocked', tag)
++          this.inert.add(element)
++        } else if (tag === 'form') {
++          element = document.createElement('div')
++        } else {
++          element =
++            serialized.namespace === 'svg'
++              ? document.createElementNS(svgNamespaceUri, svgTagName(serialized.tag))
++              : document.createElement(serialized.tag)
++        }
+         this.nodes.set(serialized.id, element)
+         this.nodeIds.set(element, serialized.id)
+ 
+@@ -132,7 +211,8 @@ export class HostRenderer {
+       }
+       case 'remove-attribute': {
+         const node = this.nodes.get(patch.nodeId)
+-        if (node instanceof Element) {
++        // AgentTutor patch: an inert element keeps its `hidden`.
++        if (node instanceof Element && !this.inert.has(node)) {
+           node.removeAttribute(patch.name)
+         }
+         return
+@@ -193,6 +273,8 @@ export class HostRenderer {
+     name: string,
+     value: string | boolean
+   ) {
++    // AgentTutor patch: the policy, on every attribute write.
++    if (this.inert.has(element) || !allowAttribute(name, value)) return
+     if (value === true) {
+       element.setAttribute(name, '')
+       return

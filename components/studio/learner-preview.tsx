@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CheckIcon, EyeIcon, WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
 import { previewLesson, type PreviewLesson } from "@/app/actions/studio";
 import { Markdown } from "@/components/markdown";
+import { FigureFrame } from "@/components/figure-frame";
 
 export interface PreviewProps {
   courseId: string;
@@ -113,6 +114,10 @@ export function LearnerPreview({ courseId, lessons, initial }: PreviewProps) {
                   </div>
                 )}
               </header>
+
+              {lesson.figures.map((f) => (
+                <FigureFrame key={f.id} figure={f} />
+              ))}
 
               <Markdown>{lesson.content}</Markdown>
 

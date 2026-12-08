@@ -57,6 +57,17 @@ export const buildStatusEnum = pgEnum("build_status", [
   "failed",
 ]);
 
+export const reviewStatusEnum = pgEnum("review_status", [
+  "running",
+  // Every finding was fixed or answered with proof.
+  "passed",
+  // Something is still open, or a lesson could not be reviewed: a human
+  // should read it.
+  "needs_attention",
+  // The review itself broke (the build failed around it).
+  "failed",
+]);
+
 export const messageRoleEnum = pgEnum("message_role", [
   "user",
   "assistant",
@@ -203,6 +214,87 @@ export const buildJobs = pgTable(
   },
   (t) => [index("build_jobs_status_idx").on(t.status, t.createdAt)],
 );
+
+// --- Course reviews ---------------------------------------------------------
+
+/**
+ * One adversarial review of a build (lib/course/course-review.ts): a reviewer
+ * agent attacks every lesson, the author agent fixes or challenges with proof,
+ * and the reviewer rules, until nothing is open.
+ *
+ * Read by humans only. Studio shows it to the course's owner; learners never
+ * see it and the tutor never reads it.
+ */
+export const courseReviews = pgTable(
+  "course_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    buildJobId: uuid("build_job_id").references(() => buildJobs.id, { onDelete: "set null" }),
+    /** The version the reviewed lessons were published as, once they were. */
+    version: varchar("version", { length: 50 }),
+    status: reviewStatusEnum("status").notNull().default("running"),
+    reviewerModel: varchar("reviewer_model", { length: 64 }).notNull(),
+    authorModel: varchar("author_model", { length: 64 }).notNull(),
+    /** Counts at close, for lists. The events are the record. */
+    summary: jsonb("summary").$type<ReviewSummary>(),
+    /**
+     * Hash of the last event, written at close. The chain proves no event was
+     * altered or removed from the middle; this proves none was cut off the end.
+     */
+    headHash: varchar("head_hash", { length: 64 }),
+    eventCount: integer("event_count").notNull().default(0),
+    startedAt: timestamp("started_at").notNull().defaultNow(),
+    finishedAt: timestamp("finished_at"),
+  },
+  (t) => [index("course_reviews_course_idx").on(t.courseId, t.startedAt)],
+);
+
+/**
+ * The review's audit trail: append-only and hash-chained.
+ *
+ * Each row's `hash` is sha256 over the previous row's hash and a canonical
+ * encoding of this row (lib/course/review-log.ts), so changing, removing or
+ * reordering any event breaks every hash after it, and `verifyChain` says
+ * where. Nothing updates or deletes these rows except the course's own
+ * deletion.
+ *
+ * `at` is the ISO string that was hashed, kept as text so it reads back
+ * byte-for-byte; a timestamp column would round-trip through a time zone.
+ */
+export const courseReviewEvents = pgTable(
+  "course_review_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reviewId: uuid("review_id")
+      .notNull()
+      .references(() => courseReviews.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    at: varchar("at", { length: 32 }).notNull(),
+    /** reviewer | author | host, and later human (feedback, after the review). */
+    actor: varchar("actor", { length: 16 }).notNull(),
+    kind: varchar("kind", { length: 32 }).notNull(),
+    lessonId: integer("lesson_id"),
+    findingId: varchar("finding_id", { length: 32 }),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    prevHash: varchar("prev_hash", { length: 64 }).notNull(),
+    hash: varchar("hash", { length: 64 }).notNull(),
+  },
+  (t) => [uniqueIndex("course_review_events_seq_idx").on(t.reviewId, t.seq)],
+);
+
+export interface ReviewSummary {
+  lessons: number;
+  findings: number;
+  fixed: number;
+  upheld: number;
+  unresolved: number;
+  /** Lessons the review could not complete (a model error), published unreviewed. */
+  unreviewed: number;
+  rounds: number;
+}
 
 // --- Enrollments ------------------------------------------------------------
 
@@ -453,6 +545,8 @@ export const payouts = pgTable("payouts", {
 export type User = typeof users.$inferSelect;
 export type Course = typeof courses.$inferSelect;
 export type CourseSnapshotRow = typeof courseSnapshots.$inferSelect;
+export type CourseReview = typeof courseReviews.$inferSelect;
+export type CourseReviewEvent = typeof courseReviewEvents.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type SessionMessage = typeof sessionMessages.$inferSelect;
 export type Progress = typeof progress.$inferSelect;

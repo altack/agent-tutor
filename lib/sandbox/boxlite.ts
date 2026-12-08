@@ -38,6 +38,12 @@ import {
   type GraderSandbox,
 } from "./grader";
 import { localImageLayout } from "./images";
+import {
+  WORKSHOP_LIMITS,
+  type FigureWorkshop,
+  type Workshop,
+  type WorkshopInput,
+} from "./workshop";
 
 const ENABLED = process.env.SANDBOX_ENABLED === "true";
 
@@ -424,6 +430,62 @@ class BoxliteBuilder implements BuilderSandbox {
   }
 }
 
+// --- Figure workshop: one box per command ------------------------------------
+
+class BoxliteWorkshop implements FigureWorkshop {
+  open(input: WorkshopInput): Workshop {
+    return {
+      run: async (command, timeoutMs) => {
+        const limit = Math.min(timeoutMs, WORKSHOP_LIMITS.maxTimeoutMs);
+        const started = Date.now();
+        const SimpleBox = await simpleBox();
+        const layout = localImageLayout(input.image);
+        // A fresh box per command, on purpose: see lib/sandbox/workshop.ts.
+        const box = new SimpleBox({
+          ...(layout ? { rootfsPath: layout } : { image: input.image }),
+          memoryMib: WORKSHOP_LIMITS.memoryMib,
+          cpus: WORKSHOP_LIMITS.cpus,
+          network: { mode: "disabled" },
+          volumes: [
+            { hostPath: input.skillDir, guestPath: "/skill", readOnly: true },
+            { hostPath: input.workDir, guestPath: "/work" },
+          ],
+          autoRemove: true,
+          security: {
+            jailerEnabled: JAILER_ENABLED,
+            seccompEnabled: SECCOMP_ENABLED,
+            maxProcesses: WORKSHOP_LIMITS.maxProcesses,
+            maxOpenFiles: WORKSHOP_LIMITS.maxOpenFiles,
+            maxFileSize: WORKSHOP_LIMITS.maxFileSizeBytes,
+          },
+        });
+        try {
+          // The command rides in as a positional parameter, as learner code
+          // does in the grader, so nothing is quoted into a script by hand.
+          const res = await box.exec("sh", ["-c", 'cd /work && eval "$1"', "workshop", command], undefined, {
+            timeoutSecs: toSecs(limit),
+          });
+          const durationMs = Date.now() - started;
+          return { ...res, durationMs, timedOut: durationMs >= limit };
+        } catch (err) {
+          const durationMs = Date.now() - started;
+          const text = String(err);
+          return {
+            exitCode: -1,
+            stdout: "",
+            stderr: text,
+            durationMs,
+            timedOut: /timed? ?out|timeout/i.test(text) || durationMs >= limit,
+          };
+        } finally {
+          await box.stop().catch(() => {});
+        }
+      },
+    };
+  }
+}
+
 export const graderSandbox: GraderSandbox = new BoxliteGrader();
 export const builderSandbox: BuilderSandbox = new BoxliteBuilder();
+export const figureWorkshop: FigureWorkshop = new BoxliteWorkshop();
 export const sandboxEnabled = ENABLED;

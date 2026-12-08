@@ -25,7 +25,7 @@ import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sessions, sessionMessages } from "@/lib/db/schema";
 import type { Session } from "@/lib/db/schema";
-import { loadSnapshot } from "@/lib/course/snapshot";
+import { findLesson, loadSnapshot } from "@/lib/course/snapshot";
 import { publishedVersion } from "@/lib/course/owner";
 import type { CourseSnapshot } from "@/lib/course/types";
 import { getOrCreateProgress, noteSessionStart } from "@/lib/progress";
@@ -46,7 +46,12 @@ import {
   runTool,
   type ToolContext,
 } from "./tools";
-import { renderTurnInput, type TurnInput, type TutorEvent } from "./events";
+import {
+  renderTurnInput,
+  type TurnInput,
+  type TurnPlace,
+  type TutorEvent,
+} from "./events";
 
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY
 
@@ -244,8 +249,23 @@ export class TutorSession {
     slot: "reader" | "exercise";
     lessonId: number;
   } | null> {
-    const rows = await db.execute<{ input: unknown; id: string }>(sql`
-      select b->'input' as input, b->>'id' as id
+    // The tool_result beside it says which lesson it went over ("over lesson
+    // N", written by the emitWidget handler). Calls from before that was
+    // written have none, and fall back below.
+    const rows = await db.execute<{ input: unknown; id: string; result: string | null }>(sql`
+      select b->'input' as input, b->>'id' as id,
+             (
+               select r->>'content'
+               from ${sessionMessages} s2,
+                    lateral jsonb_array_elements(
+                      case when jsonb_typeof(s2.content) = 'array' then s2.content else '[]'::jsonb end
+                    ) r
+               where s2.session_id = s.session_id
+                 and s2.seq > s.seq
+                 and r->>'type' = 'tool_result'
+                 and r->>'tool_use_id' = b->>'id'
+               limit 1
+             ) as result
       from ${sessionMessages} s,
            lateral jsonb_array_elements(
              case when jsonb_typeof(s.content) = 'array' then s.content else '[]'::jsonb end
@@ -257,7 +277,7 @@ export class TutorSession {
       limit 1
     `);
 
-    const row = (rows as unknown as { input: unknown; id: string }[])[0];
+    const row = (rows as unknown as { input: unknown; id: string; result: string | null }[])[0];
     const input = row?.input as
       | { title?: unknown; source?: unknown; contextKeys?: unknown; slot?: unknown }
       | undefined;
@@ -270,31 +290,43 @@ export class TutorSession {
     if (!source["main.ts"] && !source["main.js"]) return null;
 
     const progress = await getOrCreateProgress(this.row.learnerId, this.row.courseId);
+    // Where it was mounted, if the result recorded it and the lesson still
+    // exists; otherwise where the learner is now. Either way the context is
+    // built against the same lesson, so the two cannot disagree.
+    const recorded = Number(/over lesson (\d+)/.exec(row?.result ?? "")?.[1]);
+    const lessonId =
+      Number.isInteger(recorded) && findLesson(this.snapshot, recorded)
+        ? recorded
+        : progress.currentLesson;
     return {
       // Historical calls predate the id being carried, hence the fallback.
       id: row?.id ?? "restored",
       title: String(input.title ?? "Widget"),
       source,
-      context: await buildWidgetContext(
-        this.snapshot,
-        progress.currentLesson,
-        input.contextKeys,
-      ),
-      slot: input.slot === "exercise" ? "exercise" : "reader",
-      // The lesson it was emitted for is not recorded anywhere, so the closest
-      // true answer is where the learner is now — which is also the lesson the
-      // context above was built against, so the two cannot disagree.
-      lessonId: progress.currentLesson,
+      context: await buildWidgetContext(this.snapshot, lessonId, input.contextKeys),
+      // The handler downgrades an exercise-slot widget on a lesson without an
+      // exercise, and says so in the result.
+      slot:
+        input.slot === "exercise" && !/lesson pane/.test(row?.result ?? "")
+          ? "exercise"
+          : "reader",
+      lessonId,
     };
   }
 
   /** Layer 4 — volatile per-turn state. Rebuilt from Postgres, never cached. */
-  private async stateMessage(): Promise<{
+  private async stateMessage(place: TurnPlace): Promise<{
     message: Anthropic.MessageParam;
     text: string;
     currentLesson: number;
+    viewingLesson: number;
   }> {
     const p = await getOrCreateProgress(this.row.learnerId, this.row.courseId);
+    // Only a lesson this snapshot has. Anything else is the client being wrong
+    // or stale, and the tutor's own lesson is the honest fallback.
+    const viewed =
+      place.viewingLesson !== undefined ? findLesson(this.snapshot, place.viewingLesson) : null;
+    const viewingLesson = viewed ? viewed.lesson.id : p.currentLesson;
     const totalLessons = this.snapshot.phases.reduce(
       (n, phase) => n + phase.lessons.length,
       0,
@@ -305,6 +337,10 @@ export class TutorSession {
       runningExample: p.runningExample,
       completedCount: p.completedLessons.length,
       totalLessons,
+      viewing:
+        viewed && viewed.lesson.id !== p.currentLesson
+          ? { lesson: viewed.lesson.id, title: viewed.lesson.title }
+          : undefined,
     });
 
     if (supportsSystemMessages(this.row.model)) {
@@ -314,6 +350,7 @@ export class TutorSession {
         message: { role: "system", content: text } as unknown as Anthropic.MessageParam,
         text,
         currentLesson: p.currentLesson,
+        viewingLesson,
       };
     }
 
@@ -327,6 +364,7 @@ export class TutorSession {
       },
       text,
       currentLesson: p.currentLesson,
+      viewingLesson,
     };
   }
 
@@ -380,6 +418,7 @@ export class TutorSession {
   async *prompt(
     input: TurnInput,
     signal: AbortSignal,
+    place: TurnPlace = {},
   ): AsyncGenerator<TutorEvent> {
     const text = renderTurnInput(input);
 
@@ -392,7 +431,7 @@ export class TutorSession {
 
     // Volatile state goes HERE, after the cached history — never in `system`.
     // This is the whole reason the prefix stays warm across a lesson change.
-    const state = await this.stateMessage();
+    const state = await this.stateMessage(place);
     // Persisted for audit only. `history()` filters `system` rows back out.
     await this.append("system", state.text);
 
@@ -404,6 +443,7 @@ export class TutorSession {
       courseId: this.row.courseId,
       snapshot: this.snapshot,
       currentLesson: state.currentLesson,
+      viewingLesson: state.viewingLesson,
       emit,
     };
 

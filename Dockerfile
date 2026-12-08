@@ -25,5 +25,9 @@ COPY --from=build /app/dist ./dist
 # Migrations travel with the image so `docker compose exec next pnpm db:migrate`
 # has something to apply.
 COPY --from=build /app/lib/db/migrations ./lib/db/migrations
+# The Anatomy skill, for the builder's figure pass (lib/course/figures.ts). It
+# is mounted read-only into the workshop box, so it travels whole: kit,
+# references and examples.
+COPY --from=build /app/skills ./skills
 EXPOSE 3000
 CMD ["node", "server.js"]

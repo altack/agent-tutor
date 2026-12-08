@@ -418,6 +418,8 @@ export interface PreviewLesson {
   objectives: string[];
   content: string;
   exercise: { title: string; instructions: string } | null;
+  /** Built in advance by the figure pass; served sandboxed by app/api/figure. */
+  figures: { id: string; title: string; caption: string; src: string }[];
 }
 
 /**
@@ -449,5 +451,12 @@ export async function previewLesson(courseId: string, lessonId: number): Promise
     exercise: lesson.exercise
       ? { title: lesson.exercise.title, instructions: lesson.exercise.instructions }
       : null,
+    // The figure route lets the course's creator read any version.
+    figures: (lesson.figures ?? []).map((f) => ({
+      id: f.id,
+      title: f.title,
+      caption: f.caption,
+      src: `/api/figure/${course.id}/${snapshot.version}/${encodeURIComponent(f.id)}`,
+    })),
   };
 }

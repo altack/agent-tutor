@@ -56,6 +56,11 @@ services:
       UPLOAD_ROOT: /var/agenttutor/uploads
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       BUILDER_IMAGE: ${BUILDER_IMAGE}
+      # The figure pass's workshop boxes. Any image with Node 20.10+; a local
+      # layout under GRADER_IMAGE_ROOT of the same name wins over the registry.
+      FIGURE_IMAGE: ${FIGURE_IMAGE:-docker.io/library/node:22-alpine}
+      # Most figures one build draws; 0 turns the pass off.
+      BUILDER_FIGURES: ${BUILDER_FIGURES:-3}
       SANDBOX_ENABLED: "true"
       NODE_ENV: production
     volumes:

@@ -16,6 +16,8 @@ import { ownedCourse } from "@/lib/course/owner";
 import { loadSnapshot, readLesson } from "@/lib/course/snapshot";
 import { groupFindings, reviewCourse, SEVERITY_LABEL, type Severity } from "@/lib/studio/review";
 import { plural } from "@/lib/format";
+import { listReviews, loadReview } from "@/lib/course/review-store";
+import { AdversarialReview } from "@/components/studio/adversarial-review";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +29,17 @@ const ICON: Record<Severity, React.ComponentType<{ size?: number; weight?: "fill
   could: InfoIcon,
 };
 
-export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function ReviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ review?: string }>;
+}) {
   const { id } = await params;
+  const { review: wanted } = await searchParams;
   const user = await requireUser();
   const course = await ownedCourse(id, user.id).catch(() => null);
   if (!course) notFound();
@@ -65,6 +76,12 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
     sourceTitles: new Map(sources.map((s) => [s.uri, s.title ?? s.uri])),
   });
 
+  // The adversarial review: the newest, or one picked from the history. Read
+  // only here, behind the owner check above.
+  const history = await listReviews(id);
+  const pick = wanted && UUID.test(wanted) ? wanted : history[0]?.id;
+  const loaded = pick ? await loadReview(id, pick) : null;
+
   const grouped = groupFindings(findings);
   const blocking = findings.filter((f) => f.severity === "must").length;
 
@@ -87,6 +104,12 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           <ArrowRightIcon size={15} weight="bold" />
         </Link>
       </header>
+
+      <AdversarialReview courseId={id} loaded={loaded} history={history} />
+
+      <div className="severity-head rv-structural-head">
+        <h2>Structural checks</h2>
+      </div>
 
       {findings.length === 0 ? (
         <div className="empty">

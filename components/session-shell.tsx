@@ -121,7 +121,12 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         viewingLesson: action.lessonId,
-        browsing: action.manual ? true : state.browsing,
+        // Going back to the tutor's lesson rejoins it. The server assumes the
+        // same (viewing === current means following) when it decides where a
+        // widget goes after the tutor moves on mid-turn.
+        browsing: action.manual
+          ? action.lessonId !== state.progress.currentLesson
+          : state.browsing,
       };
 
     case "event": {
@@ -254,6 +259,10 @@ export function SessionShell(props: SessionShellProps) {
   const [unread, setUnread] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  // Read when a turn starts, not captured by `run`: the learner may have moved
+  // lessons since it was created, and the server stamps widgets with this.
+  const viewingRef = useRef(state.viewingLesson);
+  viewingRef.current = state.viewingLesson;
 
   // Abort any in-flight turn if the learner navigates away mid-answer, so we
   // stop paying for tokens nobody will read.
@@ -280,7 +289,9 @@ export function SessionShell(props: SessionShellProps) {
         exerciseId: input.kind === "exercise_submit" ? input.exerciseId : undefined,
       });
       try {
-        for await (const event of sendTurn(props.sessionId, input, controller.signal)) {
+        for await (const event of sendTurn(props.sessionId, input, controller.signal, {
+          viewingLesson: viewingRef.current,
+        })) {
           dispatch({ type: "event", event });
         }
         dispatch({ type: "done" });

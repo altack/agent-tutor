@@ -511,6 +511,56 @@
 }
 .island-error { color: var(--danger); font-size: var(--fs-small); }
 
+/* A figure built in advance (an interactive diagram), framed (see
+   components/figure-frame.tsx). The page brings its own background, so the
+   frame only rounds and borders it; the height comes from the page itself. */
+.lesson-figure { margin: var(--s5) 0 var(--s6); }
+.lesson-figure-frame {
+  display: block;
+  width: 100%;
+  height: 520px;
+  /* An outline, not a border: the frame's height is set to the page's
+     reported height, and a border would take 2px of it and bring back the
+     scrollbar the fit exists to remove. */
+  border: 0;
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  border-radius: var(--r-media);
+  background: var(--surface-2);
+}
+
+/* A widget that paints with literal colours was designed against a white
+   page; under the dark theme those colours meet inherited light ink and draw
+   blank buttons. It gets the light palette it was written for instead (see
+   usesLiteralColours in lib/widgets/theme.ts). The values are the light ones
+   from globals.css, and tests/widget-theme.test.ts keeps the two in step.
+   Custom properties cross the shadow boundary, so this reaches inside. */
+.widget-host[data-palette="light"] {
+  --paper: #fbfaf8;
+  --surface: #ffffff;
+  --surface-2: #f4f2ee;
+  --surface-3: #eae7e0;
+  --line: #e3dfd8;
+  --line-strong: #cec8bd;
+  --ink: #17150f;
+  --ink-2: #55504a;
+  --ink-3: #837c72;
+  --accent: #0f6b4a;
+  --accent-strong: #0a5237;
+  --accent-soft: rgba(15, 107, 74, 0.09);
+  --accent-line: rgba(15, 107, 74, 0.26);
+  --on-accent: #ffffff;
+  --warn: #8f5d0e;
+  --warn-soft: rgba(143, 93, 14, 0.1);
+  --danger: #ad231a;
+  --danger-soft: rgba(173, 35, 26, 0.09);
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--surface);
+  border-radius: var(--r-surface);
+  padding: var(--s3);
+}
+
 /* A widget the tutor addressed to the exercise, mounted inside the panel
    rather than at the top of the pane. Tighter margins than a free-standing
    island because it belongs to the block around it, and marked with the accent

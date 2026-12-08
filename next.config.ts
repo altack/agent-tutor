@@ -25,7 +25,9 @@ const CSP = [
   "font-src 'self' data:",
   "worker-src 'self' blob:",
   "connect-src 'self'",
-  "frame-src 'none'",
+  // Figures only: same-origin pages served by app/api/figure with their own
+  // `sandbox` CSP, so a framed figure runs at an opaque origin.
+  "frame-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

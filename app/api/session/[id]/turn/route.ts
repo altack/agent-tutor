@@ -11,7 +11,7 @@
 import type { NextRequest } from "next/server";
 import { requireUser, UnauthorizedError } from "@/lib/auth";
 import { SessionNotFoundError, TutorSession } from "@/lib/tutor/session";
-import { TurnInputSchema } from "@/lib/tutor/events";
+import { TurnInputSchema, TurnPlaceSchema } from "@/lib/tutor/events";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,10 +36,14 @@ export async function POST(
     throw err;
   }
 
-  const parsed = TurnInputSchema.safeParse(await req.json());
+  const body: unknown = await req.json();
+  const parsed = TurnInputSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json({ error: parsed.error.issues }, { status: 400 });
   }
+  // Advisory, so a bad value is dropped rather than failing the turn. The
+  // session checks the lesson exists in the pinned snapshot before using it.
+  const place = TurnPlaceSchema.safeParse(body);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -47,7 +51,11 @@ export async function POST(
       try {
         // req.signal propagates into the Anthropic stream (§9.1) — if the
         // learner closes the tab we stop paying for tokens immediately.
-        for await (const event of session.prompt(parsed.data, req.signal)) {
+        for await (const event of session.prompt(
+          parsed.data,
+          req.signal,
+          place.success ? place.data : {},
+        )) {
           controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         }
       } catch (err) {

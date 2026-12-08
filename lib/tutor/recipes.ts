@@ -24,11 +24,14 @@
  *   - no `.key()` on an html template — valid in @arrow-js/core, absent here,
  *     and it throws at mount rather than degrading
  *
- * A third rule is convention rather than assertion: dynamic values live inside
- * `${() => ...}` expressions that return text or templates, never in attribute
- * position. The one specimen shipped with the seed course only ever proved the
- * former, so the recipes stay inside what is known to mount.
+ * An earlier convention kept reactive expressions out of attribute position,
+ * because nothing had proved them. A read of the sandbox source since then
+ * found them supported and tested (vm/runtime/runtime.ts, index.spec.ts), and
+ * better than re-rendering: the element survives, so a CSS transition can
+ * animate the change. The recipes may use them.
  */
+
+import { WIDGET_STYLE_GUIDE } from "@/lib/widgets/theme";
 
 export interface WidgetRecipe {
   name: string;
@@ -272,11 +275,13 @@ export function renderRecipes(): string {
       "reduced Arrow the VM actually implements.",
     "",
     "Conventions they all follow, and you should too:",
-    "- Dynamic values live inside ${() => ...} expressions returning text or " +
-      "templates. Do not put a reactive expression in an attribute value; " +
-      "re-render the element from an enclosing expression instead.",
+    "- Dynamic values live inside ${() => ...} expressions: text, templates, " +
+      "or attribute values. A reactive class or style on an element that stays " +
+      "put is how to animate — the change transitions instead of popping.",
     "- Counters that must not be tracked are plain `let`, never reactive.",
     "- One 'answer' per question, sent when the learner commits.",
+    "",
+    WIDGET_STYLE_GUIDE,
     "",
     ...WIDGET_RECIPES.flatMap((r) => [
       `## ${r.name}`,

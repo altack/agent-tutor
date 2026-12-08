@@ -25,6 +25,7 @@ import path from "node:path";
 import type {
   CourseSnapshot,
   Exercise,
+  Figure,
   Lesson,
   Phase,
   SnapshotManifest,
@@ -262,6 +263,71 @@ export async function readWidget(
   return readJson<WidgetDef>(path.join(snapshot.dir, "widgets", `${widgetId}.json`));
 }
 
+/**
+ * One figure page, in the theme asked for. A figure built without a light
+ * page serves its dark one rather than nothing.
+ */
+export async function readFigure(
+  snapshot: Pick<CourseSnapshot, "dir" | "version">,
+  figureId: string,
+  theme: "dark" | "light",
+): Promise<string> {
+  if (!SAFE_ID.test(figureId)) throw new SnapshotError(`invalid figureId: ${figureId}`);
+  const dir = path.join(snapshot.dir, "figures");
+  if (theme === "light") {
+    const light = await fs.readFile(path.join(dir, `${figureId}-light.html`), "utf8").catch(() => null);
+    if (light !== null) return light;
+  }
+  try {
+    return await fs.readFile(path.join(dir, `${figureId}.html`), "utf8");
+  } catch {
+    throw new SnapshotError(`figure ${figureId} not found in ${snapshot.version}`);
+  }
+}
+
+/**
+ * A published version read back whole, in the shape `writeSnapshot` takes:
+ * every lesson body, and every figure with its pages. For republishing a
+ * course with one part changed (`builder figure` adds a figure to a lesson)
+ * without rebuilding the rest. Builder process only, in practice; reading is
+ * harmless anywhere.
+ */
+export async function loadDefinition(
+  courseId: string,
+  version?: string,
+): Promise<{ version: string; snapshot: WriteSnapshotInput["snapshot"] }> {
+  const loaded = await loadSnapshot(courseId, version);
+  const phases: Phase[] = [];
+  for (const phase of loaded.phases) {
+    const lessons: Lesson[] = [];
+    for (const summary of phase.lessons) {
+      const lesson = await readLesson(loaded, summary.id);
+      if (lesson.figures?.length) {
+        lesson.figures = await Promise.all(
+          lesson.figures.map(async (f) => {
+            const html = await readFigure(loaded, f.id, "dark");
+            const light = await readFigure(loaded, f.id, "light");
+            return { ...f, html, ...(light !== html ? { htmlLight: light } : {}) };
+          }),
+        );
+      }
+      lessons.push(lesson);
+    }
+    phases.push({ id: phase.id, title: phase.title, ...(phase.quiz ? { quiz: phase.quiz } : {}), lessons });
+  }
+  return {
+    version: loaded.version,
+    snapshot: {
+      createdAt: loaded.createdAt,
+      sourceManifest: loaded.sourceManifest,
+      metadata: loaded.metadata,
+      agentConfig: loaded.agentConfig,
+      runtime: loaded.runtime,
+      phases,
+    },
+  };
+}
+
 /** Flat lesson index, cheap — the manifest already carries it. */
 export function lessonIndex(
   snapshot: CourseSnapshot,
@@ -329,18 +395,35 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
   await fs.mkdir(path.join(tmpDir, "lessons"), { recursive: true });
   await fs.mkdir(path.join(tmpDir, "widgets"), { recursive: true });
   await fs.mkdir(path.join(tmpDir, "exercises"), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, "figures"), { recursive: true });
 
   const checksums: Record<string, string> = {};
-  const write = async (rel: string, value: unknown) => {
-    const body = JSON.stringify(value, null, 2);
+  const writeRaw = async (rel: string, body: string) => {
     await fs.writeFile(path.join(tmpDir, rel), body, "utf8");
     checksums[rel] = createHash("sha256").update(body).digest("hex");
   };
+  const write = (rel: string, value: unknown) => writeRaw(rel, JSON.stringify(value, null, 2));
 
   let lessonCount = 0;
   for (const phase of snapshot.phases) {
     for (const lesson of phase.lessons) {
-      await write(`lessons/${lesson.id}.json`, lesson);
+      // Figure pages go to their own files; the lesson keeps the reference.
+      const figures: Figure[] = [];
+      for (const figure of lesson.figures ?? []) {
+        // `-light` is the light page's suffix; an id ending in it would land
+        // on another figure's light page.
+        if (!SAFE_ID.test(figure.id) || figure.id.endsWith("-light")) {
+          throw new SnapshotError(`invalid figure id: ${figure.id}`);
+        }
+        if (!figure.html) throw new SnapshotError(`figure ${figure.id} has no page`);
+        await writeRaw(`figures/${figure.id}.html`, figure.html);
+        if (figure.htmlLight) await writeRaw(`figures/${figure.id}-light.html`, figure.htmlLight);
+        figures.push({ id: figure.id, title: figure.title, caption: figure.caption });
+      }
+      await write(`lessons/${lesson.id}.json`, {
+        ...lesson,
+        ...(lesson.figures ? { figures } : {}),
+      });
       lessonCount++;
       if (lesson.exercise) await write(`exercises/${lesson.exercise.id}.json`, lesson.exercise);
       for (const widget of lesson.widgets ?? []) {
@@ -368,6 +451,7 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
         sources: l.sources,
         hasExercise: Boolean(l.exercise),
         widgetIds: (l.widgets ?? []).map((w) => w.id),
+        figureIds: (l.figures ?? []).map((f) => f.id),
       })),
     })),
   };

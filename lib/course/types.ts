@@ -99,14 +99,45 @@ export interface Lesson {
   content: string;
   exercise?: Exercise;
   widgets?: WidgetDef[];
+  /**
+   * Interactive diagrams built in advance by the builder: the lesson's idea
+   * drawn as its own parts, which the learner clicks or steps through. Only
+   * some lessons have one; the planner decides where seeing it teaches more
+   * than prose does. Older versions hold isometric Anatomy figures instead.
+   */
+  figures?: Figure[];
   /** Source files this lesson was distilled from — provenance for `refresh`. */
   sources?: string[];
 }
 
+/**
+ * A figure: a standalone interactive page (SVG plus its own script) that the
+ * reader shows in a sandboxed iframe, never inline. It is model-authored code
+ * built from creator-supplied material, so it runs at an opaque origin with
+ * no network: see app/api/figure.
+ */
+export interface Figure {
+  /** Same shape as every other id that becomes a file name. */
+  id: string;
+  title: string;
+  /** The true caption shown under the card. */
+  caption: string;
+  /**
+   * The pages themselves, dark and light. Present only on the way into
+   * `writeSnapshot`, which writes them to `figures/{id}.html` and
+   * `figures/{id}-light.html` and keeps them out of the lesson JSON: a figure
+   * is 100 KB to 1.6 MB, and lesson JSON is read on every lesson open.
+   */
+  html?: string;
+  htmlLight?: string;
+}
+
 /** Manifest-level lesson entry: everything but the body. */
-export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets"> & {
+export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets" | "figures"> & {
   hasExercise: boolean;
   widgetIds: string[];
+  /** Absent in snapshots written before figures existed. */
+  figureIds?: string[];
 };
 
 export interface Exercise {

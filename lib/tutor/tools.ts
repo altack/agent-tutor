@@ -34,8 +34,14 @@ export interface ToolContext {
   learnerId: string;
   courseId: string;
   snapshot: CourseSnapshot;
-  /** The learner's current lesson, so a widget asking for `lessonTitle` gets one. */
+  /** The learner's current lesson: where progress says the tutor is teaching. */
   currentLesson: number;
+  /**
+   * The lesson on the learner's screen. Usually `currentLesson`; not when they
+   * browsed elsewhere or submitted another lesson's exercise. A widget is
+   * written for, built against and shown over this one.
+   */
+  viewingLesson: number;
   emit: (event: TutorEvent) => void;
 }
 
@@ -65,19 +71,36 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "Call readReference({what:'widget_recipes'}) for worked, tested source " +
       "for the four shapes that cover most of this: a multiple-choice check, a " +
       "two-state comparison, a stepper through an execution, and a live demo " +
-      "with a driveable input. Start from one rather than from memory.\n\n" +
+      "with a driveable input. Start from one rather than from memory. It also " +
+      "lists the themed classes every widget gets for free — cards, callouts, " +
+      "chips, segmented controls, SVG diagram nodes and edges, and motion — so " +
+      "a widget looks finished without CSS of its own. Never use literal " +
+      "colours: the page has a light and a dark theme.\n\n" +
       "RUNTIME SURFACE. The source runs in a QuickJS VM against a REDUCED " +
       "reimplementation of Arrow, not the published @arrow-js/core package. " +
       "Idiomatic Arrow that the standalone library documents will fail here, " +
       "so write against this list and nothing else. It provides exactly:\n" +
       "- Import ONLY these from '@arrow-js/core': html, reactive, watch, " +
       "component, svg, pick, nextTick, onCleanup.\n" +
-      "- There is NO computed(). Derive with a plain function and call it from " +
-      "the template: ${() => double()}.\n" +
+      "- There is NO computed(), and reactive(() => ...) throws. Derive with a " +
+      "plain function and call it from the template: ${() => double()}.\n" +
       "- DO NOT call .key() on an html template. It exists in the standalone " +
       "library but NOT in this runtime, and " +
       "items.map(i => html`...`.key(i.id)) throws 'not a function' at mount. " +
       "Map to plain templates and accept unkeyed reconciliation.\n" +
+      "- Attributes can be reactive: class=\"${() => s.on ? 'node active' : " +
+      "'node'}\", style=\"${() => `transform: translateX(${s.x}px)`}\", an SVG " +
+      "d= or cx=. Prefer that to re-rendering an element: the element stays, " +
+      "so CSS transitions animate the change.\n" +
+      "- Motion: setTimeout and setInterval work and are cleared on unmount " +
+      "(there is no requestAnimationFrame). Autoplay a stepper, reveal in " +
+      "sequence, run a small simulation. CSS transitions and @keyframes work.\n" +
+      "- SVG: put the shapes inside html`<svg viewBox=...>` and build any " +
+      "fragment that goes inside an <svg> with svg``, not html``. Markers, " +
+      "defs, gradients, clipPath and filters work.\n" +
+      "- Not available: <script>, <iframe>, <form> (renders as a div; handle " +
+      "the button's @click), inline on*= handlers, external images (use inline " +
+      "SVG or a data: URI), fetch, Intl/toLocaleString, .json files.\n" +
       "- output({ type, data }) is a VM GLOBAL. Do not import it. It is the " +
       "only outbound channel, so the discriminator lives in the payload:\n" +
       "    type 'answer'   — the learner answered. Send " +
@@ -91,15 +114,19 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "most recent one is delivered as context alongside the next answer, so " +
       "use it for how they got there, never for something you need a reply to.\n" +
       "    type 'complete' — the widget is finished with. Produces a turn.\n" +
-      "- Input events give you event.value and event.checked directly (also " +
-      "event.target.value / .checked). That is the whole forms surface: " +
-      "@click, @change and @input on buttons, radios, checkboxes, selects and " +
-      "text inputs all work, which is what makes a quiz or a questionnaire " +
-      "possible here.\n" +
-      "- console.log works and is forwarded to the host.\n" +
-      "- Session context is an ASYNC PULL, not a live binding: " +
-      "import { getContext } from 'host-bridge:tutor' and await it once at " +
-      "boot. It will not update afterwards.\n" +
+      "  Keep `data` shallow: anything nested three levels deep arrives as " +
+      "'[object Object]'. Send the answer as a string or number.\n" +
+      "- Events: any event that bubbles works — @click, @input, @change, " +
+      "@keydown, @pointerdown/@pointermove/@pointerup, @wheel, @focusin. The " +
+      "handler gets a plain object: value, checked, key, clientX, clientY, " +
+      "button, the modifier keys, and target {tagName, id, value, checked}. " +
+      "Events that do not bubble never fire: use @focusin/@focusout, not " +
+      "@focus/@blur, and @pointerover/@pointerout, not @mouseenter. " +
+      "e.preventDefault() throws; do not call it.\n" +
+      "- console.log goes nowhere. Show state in the widget instead.\n" +
+      "- Session context is an ASYNC PULL: import { getContext } from " +
+      "'host-bridge:tutor' and await it. Each call returns the current " +
+      "values.\n" +
       "- Provide exactly one 'main.ts' whose DEFAULT EXPORT is an html " +
       "template. 'main.css' is optional.\n" +
       "- Never mutate reactive state inside a reactive read. That re-triggers " +
@@ -306,6 +333,11 @@ const handlers: Record<string, Handler> = {
       currentLesson: row.currentLesson,
       currentPhase: row.currentPhase,
     });
+    // A learner reading the tutor's lesson follows it to the new one (the
+    // shell does the same on this event), so a widget emitted later this turn
+    // belongs over the new lesson. One who browsed elsewhere stays put.
+    if (ctx.viewingLesson === ctx.currentLesson) ctx.viewingLesson = row.currentLesson;
+    ctx.currentLesson = row.currentLesson;
     return JSON.stringify({
       currentLesson: row.currentLesson,
       currentPhase: row.currentPhase,
@@ -323,12 +355,17 @@ const handlers: Record<string, Handler> = {
       return "source must contain exactly one main.ts or main.js whose default export is the template";
     }
 
-    const slot = input.slot === "exercise" ? "exercise" : "reader";
-    const context = await buildWidgetContext(
-      ctx.snapshot,
-      ctx.currentLesson,
-      input.contextKeys,
-    );
+    // The lesson on screen, not progress: the pane shows a widget only over the
+    // lesson it was stamped with, so stamping any other hides it.
+    const lessonId = ctx.viewingLesson;
+    // The exercise panel exists only on a lesson with an exercise. Addressed
+    // to one that has none, the widget would mount nowhere; the top of the
+    // pane is the next best place, and the tool result says which it got.
+    const hasExercise =
+      input.slot === "exercise" &&
+      Boolean((await readLesson(ctx.snapshot, lessonId).catch(() => null))?.exercise);
+    const slot = hasExercise ? "exercise" : "reader";
+    const context = await buildWidgetContext(ctx.snapshot, lessonId, input.contextKeys);
 
     ctx.emit({
       type: "widget",
@@ -337,10 +374,12 @@ const handlers: Record<string, Handler> = {
       source,
       context,
       slot,
-      lessonId: ctx.currentLesson,
+      lessonId,
     });
     return (
-      `Widget mounted in the ${slot === "exercise" ? "exercise panel" : "lesson pane"}. ` +
+      // "over lesson N" is read back by `latestWidget()` on reload; keep it.
+      `Widget mounted in the ${slot === "exercise" ? "exercise panel" : "lesson pane"}, ` +
+      `over lesson ${lessonId}. ` +
       "The learner sees it now. If they answer inside it, that answer arrives as " +
       "their own turn and you should respond to it as you would to a typed reply. " +
       "Ongoing fiddling does not interrupt you; it arrives as context on the answer."

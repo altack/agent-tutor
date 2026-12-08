@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usesLiteralColours, withTheme } from "@/lib/widgets/theme";
 
 /**
  * The React / Arrow bridge (§10.3), corrected against the real
@@ -103,25 +104,36 @@ export function ArrowIsland({
     if (!host) return;
 
     let cancelled = false;
+    // One verdict per mount. onError and the element's sandbox-error event can
+    // both report the same failure, and each report is a tutor turn.
+    let settled = false;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     setStatus("booting");
     setFailure(null);
 
     const fail = (reason: string) => {
-      if (cancelled) return;
+      if (cancelled || settled) return;
+      settled = true;
+      clearTimeout(deadline);
       setStatus("failed");
       setFailure(reason);
       onEventRef.current({ type: "error", data: reason });
     };
 
-    const deadline = setTimeout(() => {
-      // The VM cannot be interrupted from here — QuickJS runs the agent's code
-      // synchronously inside WASM. Detaching the element is the only lever, and
-      // it is what makes the failure visible instead of silent.
-      if (!cancelled && host.childElementCount === 0) {
-        host.replaceChildren();
-        fail(`widget did not render within ${bootDeadlineMs}ms`);
-      }
-    }, bootDeadlineMs);
+    // <arrow-sandbox> announces itself: `sandbox-ready` once the first render
+    // is in, `sandbox-error` if mounting threw. Neither bubbles, so listen in
+    // the capture phase from the host. (The old check, "the host has no child
+    // yet", never fired: the custom element is appended synchronously, long
+    // before the widget inside it renders anything.)
+    const onReady = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      setStatus("ready");
+    };
+    const onSandboxError = (e: Event) => fail(String((e as CustomEvent).detail ?? "mount failed"));
+    host.addEventListener("sandbox-ready", onReady, { capture: true });
+    host.addEventListener("sandbox-error", onSandboxError, { capture: true });
 
     void (async () => {
       try {
@@ -134,7 +146,9 @@ export function ArrowIsland({
 
         const template = sandbox(
           {
-            source,
+            // The themed base sheet goes in as main.css, ahead of the
+            // widget's own, so every widget is legible in both themes.
+            source: withTheme(source),
             shadowDOM: true,
             onError: (err: unknown) => fail(String(err)),
           },
@@ -158,11 +172,9 @@ export function ArrowIsland({
             // Context in. The VM holds no reference to our React state — only
             // to this function, which hands back a structured clone on demand.
             //
-            // Note this is a one-shot async PULL, not a live binding: bridge
-            // exports compile to a host call that returns a Promise, so a
-            // widget does `const ctx = await getContext()` once at boot and
-            // will not see later changes. Per widget, choose between
-            // remounting (loses widget-local state) and exposing a poll.
+            // An async PULL, not a live binding: bridge exports compile to a
+            // host call that returns a Promise. Each call reads the current
+            // context, so a widget that needs fresh values calls it again.
             "host-bridge:tutor": {
               getContext: () => structuredClone(contextRef.current),
             },
@@ -171,7 +183,17 @@ export function ArrowIsland({
 
         host.replaceChildren();
         template(host);
-        if (!cancelled) setStatus("ready");
+        // Counted from here, not from the effect: loading the package (WASM
+        // and the in-browser TypeScript compiler) is ours, not the widget's.
+        // A widget whose first render never arrives — a top-level await that
+        // never settles, a watcher that never stops — is detached and named.
+        // A synchronous infinite loop is beyond this: the VM has no interrupt
+        // handler, so it blocks the tab before any timer can fire.
+        deadline = setTimeout(() => {
+          if (cancelled || settled) return;
+          host.replaceChildren();
+          fail(`widget did not render within ${bootDeadlineMs}ms`);
+        }, bootDeadlineMs);
       } catch (err) {
         fail(String(err));
       }
@@ -180,6 +202,8 @@ export function ArrowIsland({
     return () => {
       cancelled = true;
       clearTimeout(deadline);
+      host.removeEventListener("sandbox-ready", onReady, { capture: true });
+      host.removeEventListener("sandbox-error", onSandboxError, { capture: true });
       // `sandbox()` returns no dispose handle. Detaching the custom element is
       // the only teardown lever there is.
       host.replaceChildren();
@@ -188,7 +212,13 @@ export function ArrowIsland({
 
   return (
     <div data-status={status}>
-      <div ref={hostRef} />
+      <div
+        ref={hostRef}
+        className="widget-host"
+        // Literal colours were chosen against a white page; give them one
+        // rather than let them meet the dark theme's light ink.
+        data-palette={usesLiteralColours(source) ? "light" : undefined}
+      />
       {status === "booting" && (
         <div className="stack-2" aria-live="polite">
           <span className="skeleton skeleton-line" style={{ width: "70%" }} />

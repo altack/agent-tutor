@@ -10,6 +10,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { ArrowIsland, type WidgetEvent } from "@/components/arrow-island";
+import { FigureFrame } from "@/components/figure-frame";
 import { ExercisePanel, type ExerciseRun } from "@/components/exercise-panel";
 import { Markdown } from "@/components/markdown";
 import { fetchLesson, type LessonView } from "@/app/actions/course";
@@ -149,6 +150,14 @@ export function LessonPane({
               </div>
             )}
           </header>
+
+          {/* Built in advance by the builder with the Anatomy skill: the
+              lesson's idea as a machine you can watch. Ahead of the prose,
+              because the object is meant to be the mental model the prose
+              then names. */}
+          {lesson.figures.map((f) => (
+            <FigureFrame key={f.id} figure={f} />
+          ))}
 
           <Markdown>{lesson.content}</Markdown>
 

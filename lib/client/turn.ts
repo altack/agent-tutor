@@ -6,16 +6,17 @@
  * lives in Postgres. On reconnect the client refetches recent messages and
  * carries on. There is no replay buffer and no sync protocol to get wrong.
  */
-import type { TurnInput, TutorEvent } from "@/lib/tutor/events";
+import type { TurnInput, TurnPlace, TutorEvent } from "@/lib/tutor/events";
 
 export async function* sendTurn(
   sessionId: string,
   input: TurnInput,
   signal: AbortSignal,
+  place: TurnPlace = {},
 ): AsyncGenerator<TutorEvent> {
   const res = await fetch(`/api/session/${sessionId}/turn`, {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, ...place }),
     headers: { "Content-Type": "application/json" },
     signal,
   });

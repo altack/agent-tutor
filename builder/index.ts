@@ -13,12 +13,22 @@
  *   node dist/builder.js publish <file.json>   write a prepared definition
  *   node dist/builder.js list [courseId]       show published snapshots
  *   node dist/builder.js reap                  drop snapshot trees with no course
+ *   node dist/builder.js figure <courseId> <lessonId> [concept] [interaction] [--keep]
+ *                                              draw one diagram into a new version
+ *   node dist/builder.js review <courseId> [lessonIds] [--sources <dir>]
+ *                                              adversarially review a published course
  */
 
 // Declared BEFORE anything imports the snapshot manager. `writeSnapshot` reads
 // this at module evaluation and refuses to run in any other role, so the
 // imports below must be dynamic.
 process.env.AGENT_TUTOR_ROLE = "builder";
+
+// Boxlite allows one runtime per home directory, and the app server's grader
+// already holds the default one (~/.boxlite) on a box that runs both. The
+// figure pass boots boxes too, so the builder keeps a home of its own unless
+// the deployment names one.
+process.env.BOXLITE_HOME ??= `${process.env.HOME ?? "/tmp"}/.boxlite-builder`;
 
 const POLL_MS = Number(process.env.BUILDER_POLL_MS ?? 3_000);
 
@@ -37,6 +47,12 @@ async function main(): Promise<void> {
       break;
     case "list":
       await list(args[0]);
+      break;
+    case "figure":
+      await figure(args);
+      break;
+    case "review":
+      await review(args);
       break;
     case "reap": {
       const removed = await reapOrphanSnapshots();
@@ -57,6 +73,12 @@ async function main(): Promise<void> {
           "  publish <definition.json>  write an immutable snapshot directly",
           "  list [courseId]          show published snapshots",
           "  reap                     delete snapshot trees no course row points at",
+          "  figure <courseId> <lessonId> [concept] [interaction] [--keep]",
+          "                           draw one diagram for a lesson and publish it as a new version;",
+          "                           it replaces the lesson's figures unless --keep",
+          "  review <courseId> [lessonIds] [--sources <dir>]",
+          "                           adversarially review a published course (or lessons 1,4,7);",
+          "                           publishes a new version if anything was fixed",
         ].join("\n"),
       );
       process.exitCode = command ? 1 : 0;
@@ -176,6 +198,8 @@ async function execute(jobId: string): Promise<void> {
   const { buildCourse, readSources } = await import("../lib/course/builder");
   const { publishSnapshot } = await import("../lib/course/publish");
   const { currentVersion } = await import("../lib/course/snapshot");
+  const { openReview, closeReview } = await import("../lib/course/review-store");
+  const { REVIEW_MODEL } = await import("../lib/course/course-review");
 
   const lines: string[] = [];
   const log = (line: string) => {
@@ -190,6 +214,10 @@ async function execute(jobId: string): Promise<void> {
   };
 
   const started = Date.now();
+  // The adversarial review runs inside the build, between writing and
+  // figures; its record outlives the build either way. BUILDER_REVIEW=0
+  // turns it off.
+  let review: Awaited<ReturnType<typeof openReview>> | null = null;
   try {
     const job = await db.query.buildJobs.findFirst({ where: eq(buildJobs.id, jobId) });
     if (!job) throw new Error(`job ${jobId} not found`);
@@ -206,11 +234,21 @@ async function execute(jobId: string): Promise<void> {
     const sources = await readSources(job.courseId, entries);
     log(`read ${sources.length} of ${entries.length} registered source(s)`);
 
+    if (process.env.BUILDER_REVIEW !== "0") {
+      review = await openReview({
+        courseId: job.courseId,
+        buildJobId: jobId,
+        reviewerModel: REVIEW_MODEL,
+        authorModel: process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5",
+      });
+    }
+
     const built = await buildCourse({
       sources,
       instructions: job.instructions,
       fallbackSlug: course.slug,
       log,
+      review,
     });
 
     const version = nextVersion(await currentVersion(job.courseId));
@@ -222,6 +260,16 @@ async function execute(jobId: string): Promise<void> {
       version,
       snapshot: built.snapshot,
     });
+
+    if (review) {
+      await closeReview(
+        review,
+        built.review
+          ? { ...built.review, version: result.version }
+          : { status: "failed", summary: null, version: result.version, reason: "the build returned no review outcome" },
+      );
+      review = null;
+    }
 
     log(`done in ${Math.round((Date.now() - started) / 1000)}s`);
     await db
@@ -238,6 +286,11 @@ async function execute(jobId: string): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     lines.push(`FAILED: ${message}`);
     console.error(`builder: job ${jobId} failed —`, message);
+    if (review) {
+      await closeReview(review, { status: "failed", summary: null, version: null, reason: message }).catch((e) =>
+        console.error("builder: could not close the review —", e instanceof Error ? e.message : e),
+      );
+    }
     await db
       .update(buildJobs)
       .set({ status: "failed", finishedAt: new Date(), log: lines.join("\n") })
@@ -250,6 +303,172 @@ function nextVersion(current: string | null): string {
   if (!current) return "1.0.0";
   const [maj = 1, min = 0] = current.replace(/^v/, "").split(".").map(Number);
   return `${maj}.${min + 1}.0`;
+}
+
+// --- Figures ----------------------------------------------------------------
+
+/**
+ * Draw one diagram for one lesson of a published course, and publish the course
+ * again with it as a new patch version. Everything else is carried over
+ * unchanged from the newest version, so this is how an existing course gains a
+ * figure without a rebuild, and how one is redrawn: the new diagram replaces
+ * the lesson's figures (`--keep` appends instead). Sessions pinned to the old
+ * version keep what they had.
+ *
+ * Without a concept and an interaction, the lesson's own title and objectives
+ * are the brief and the agent decides what to draw.
+ */
+async function figure(argv: string[]): Promise<void> {
+  const keep = argv.includes("--keep");
+  const args = argv.filter((a) => a !== "--keep");
+  const [courseId, lessonArg, concept, interaction] = args;
+  const lessonId = Number(lessonArg);
+  if (!courseId || !Number.isInteger(lessonId)) {
+    throw new Error("usage: figure <courseId> <lessonId> [concept] [interaction] [--keep]");
+  }
+  const { db } = await import("../lib/db");
+  const { courses } = await import("../lib/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const { loadDefinition } = await import("../lib/course/snapshot");
+  const { buildFigure } = await import("../lib/course/figures");
+  const { publishSnapshot } = await import("../lib/course/publish");
+
+  const course = await db.query.courses.findFirst({ where: eq(courses.id, courseId) });
+  if (!course) throw new Error(`course ${courseId} not found`);
+
+  const { version: from, snapshot } = await loadDefinition(courseId);
+  const lesson = snapshot.phases.flatMap((p) => p.lessons).find((l) => l.id === lessonId);
+  if (!lesson) throw new Error(`lesson ${lessonId} is not in ${courseId} v${from}`);
+
+  const log = (line: string) => console.log(`  ${line}`);
+  log(`${course.name} v${from}, lesson ${lessonId}: ${lesson.title}`);
+  const drawn = await buildFigure({
+    courseName: snapshot.metadata.name,
+    lesson,
+    brief: {
+      concept: concept ?? `(your choice: the parts of this lesson's central idea) ${lesson.objectives.join("; ") || lesson.title}`,
+      interaction: interaction ?? "(your choice: what the learner clicks or steps through to see the idea work)",
+    },
+    instructions: null,
+    log,
+  });
+  if (!drawn) {
+    process.exitCode = 1;
+    console.log("builder: no figure drawn; nothing published");
+    return;
+  }
+
+  // Ids must stay unique within the version when the old ones are kept.
+  const kept = keep ? (lesson.figures ?? []) : [];
+  const taken = new Set(kept.map((f) => f.id));
+  let id = drawn.id;
+  for (let n = 2; taken.has(id); n++) id = `${drawn.id}-${n}`;
+  const replaced = (lesson.figures?.length ?? 0) - kept.length;
+  lesson.figures = [...kept, { ...drawn, id }];
+  if (replaced > 0) log(`replacing ${replaced} earlier figure${replaced === 1 ? "" : "s"} on this lesson`);
+
+  const version = nextPatch(from);
+  const result = await publishSnapshot({
+    courseId,
+    creatorId: course.creatorId,
+    version,
+    snapshot: { ...snapshot, createdAt: new Date().toISOString() },
+  });
+  console.log(`builder: published ${courseId} v${result.version} with figure "${drawn.title}" (${id})`);
+}
+
+// --- Review -----------------------------------------------------------------
+
+/**
+ * Run the adversarial review over a course that is already published: the
+ * one builds now run inline, for courses built before they did (or to look
+ * again). Lessons the author fixes are published as a new patch version;
+ * figures are carried over as they were, drawn from the earlier text.
+ *
+ * Sources are the course's registered uploads, as a build reads them.
+ * `--sources <dir>` reads the lessons' source paths from another root
+ * instead: the seed course's live in a sibling checkout (SEED_SOURCE_ROOT).
+ */
+async function review(argv: string[]): Promise<void> {
+  const at = argv.indexOf("--sources");
+  const root = at >= 0 ? argv[at + 1] : undefined;
+  const args = at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1) : argv;
+  const [courseId, only] = args;
+  if (!courseId || (at >= 0 && !root)) {
+    throw new Error("usage: review <courseId> [lessonIds, e.g. 1,4,7] [--sources <dir>]");
+  }
+  const picked = only ? new Set(only.split(",").map(Number)) : null;
+
+  const { db } = await import("../lib/db");
+  const { courses } = await import("../lib/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const { loadDefinition } = await import("../lib/course/snapshot");
+  const { readSources } = await import("../lib/course/builder");
+  const { reviewCourse, REVIEW_MODEL } = await import("../lib/course/course-review");
+  const { openReview, closeReview } = await import("../lib/course/review-store");
+  const { publishSnapshot } = await import("../lib/course/publish");
+
+  const course = await db.query.courses.findFirst({ where: eq(courses.id, courseId) });
+  if (!course) throw new Error(`course ${courseId} not found`);
+  const { version: from, snapshot } = await loadDefinition(courseId);
+  const lessons = snapshot.phases.flatMap((p) => p.lessons).filter((l) => !picked || picked.has(l.id));
+  if (lessons.length === 0) throw new Error(`no such lessons in ${courseId} v${from}`);
+
+  const log = (line: string) => console.log(`  ${line}`);
+  log(`${course.name} v${from}: reviewing ${lessons.length} lesson(s)`);
+  const withSources = await Promise.all(
+    lessons.map(async (lesson) => ({
+      lesson,
+      sources: await readSources(courseId, (lesson.sources ?? []).map((uri) => ({ uri, title: null })), root),
+    })),
+  );
+  for (const { lesson, sources } of withSources) {
+    if (sources.length < (lesson.sources?.length ?? 0)) {
+      log(`lesson ${lesson.id}: found ${sources.length} of ${lesson.sources?.length ?? 0} source file(s)`);
+    }
+  }
+
+  const before = new Map(lessons.map((l) => [l.id, JSON.stringify([l.content, l.exercise ?? null])]));
+  const trail = await openReview({
+    courseId,
+    buildJobId: null,
+    reviewerModel: REVIEW_MODEL,
+    authorModel: process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5",
+  });
+  try {
+    const outcome = await reviewCourse({
+      courseName: snapshot.metadata.name,
+      audience: snapshot.metadata.targetAudience ?? "",
+      lessons: withSources,
+      instructions: null,
+      log: trail,
+      buildLog: log,
+    });
+
+    const changed = lessons.filter((l) => before.get(l.id) !== JSON.stringify([l.content, l.exercise ?? null]));
+    let version = from;
+    if (changed.length) {
+      version = nextPatch(from);
+      await publishSnapshot({
+        courseId,
+        creatorId: course.creatorId,
+        version,
+        snapshot: { ...snapshot, createdAt: new Date().toISOString() },
+      });
+      log(`published v${version} with ${changed.length} revised lesson(s)${changed.some((l) => l.figures?.length) ? "; their figures were drawn from the earlier text" : ""}`);
+    }
+    await closeReview(trail, { ...outcome, version });
+    console.log(`builder: review ${trail.reviewId} ${outcome.status} (${trail.count} entries)`);
+  } catch (err) {
+    await closeReview(trail, { status: "failed", summary: null, version: null, reason: err instanceof Error ? err.message : String(err) }).catch(() => {});
+    throw err;
+  }
+}
+
+/** A change that adds to a version without rebuilding it. */
+function nextPatch(current: string): string {
+  const [maj = 1, min = 0, patch = 0] = current.replace(/^v/, "").split(".").map(Number);
+  return `${maj}.${min}.${patch + 1}`;
 }
 
 // --- Direct publish ---------------------------------------------------------

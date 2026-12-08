@@ -42,6 +42,14 @@ export interface PublishedWidget {
   context: Record<string, unknown>;
 }
 
+export interface FigureView {
+  id: string;
+  title: string;
+  caption: string;
+  /** The page, served by app/api/figure. Add `?theme=light` for the light one. */
+  src: string;
+}
+
 export interface LessonView {
   id: number;
   title: string;
@@ -51,6 +59,8 @@ export interface LessonView {
   content: string;
   exercise: ExerciseView | null;
   widgets: PublishedWidget[];
+  /** Built in advance with the Anatomy skill; framed, never inlined. */
+  figures: FigureView[];
   prevId: number | null;
   nextId: number | null;
 }
@@ -141,6 +151,12 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
         }
       : null,
     widgets,
+    figures: (lesson.figures ?? []).map((f) => ({
+      id: f.id,
+      title: f.title,
+      caption: f.caption,
+      src: `/api/figure/${courseId}/${version}/${encodeURIComponent(f.id)}`,
+    })),
     prevId: i > 0 ? (flat[i - 1] ?? null) : null,
     nextId: i >= 0 && i < flat.length - 1 ? (flat[i + 1] ?? null) : null,
   };

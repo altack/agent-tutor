@@ -74,8 +74,174 @@ invocations, so helper scripts must live under `~`.
 
 ## Where the work stopped
 
-Phase 0 complete, most of Phase 1, and the Phase 4 Course Builder. The last
-thing finished, on 8 Dec, is **grading that actually grades**: exercise tests
+**Latest, 8 Dec: the adversarial review.** After the lessons are written, and
+before figures are drawn, a second agent reviews each lesson against its sources
+and the author agent answers each finding. README "The adversarial review" has
+the design; this is the state.
+
+- **The loop** (`lib/course/course-review.ts`). Reviewer (`BUILDER_REVIEW_MODEL`,
+  default `claude-opus-5-5`) raises findings with quotes. The author fixes the
+  lesson or challenges with evidence. The reviewer rules on each challenge. The
+  loop runs at most `REVIEW_MAX_EXCHANGES` (default 2) exchanges, with
+  `REVIEW_CONCURRENCY` (default 3) lessons at a time. `BUILDER_REVIEW=0` skips
+  it.
+- **The host decides what counts, not either model:**
+  - A finding whose quote is not in the lesson is discarded.
+  - A challenge is upheld only with at least one quote the host verified in
+    the lesson or the sources.
+  - A fix closes only if the lesson actually changed that round.
+  - A revision shorter than 40% of the lesson is refused.
+  - After round 1, new findings must be about text that round changed. This
+    makes the loop converge.
+- **The audit trail** (`lib/course/review-log.ts`, `review-store.ts`). Every
+  event is a row in `course_review_events`. Each row is hash-chained
+  (`sha256(prevHash + canonical JSON)`, genesis 64 zeros). The closing event's
+  hash is kept on `course_reviews.head_hash`, so a truncated trail is detected
+  too. Migration `0002` adds a trigger that refuses any UPDATE on the events
+  table.
+- **Seen by humans only.** The Studio Review page shows each review: status,
+  chain check, counts, per-lesson threads, revision diffs, discarded findings
+  and a history list. `/api/studio/<course>/reviews/<id>` exports the whole
+  trail as JSON with the verification result. Both are owner-only.
+- **One-off reviews:** `pnpm builder review <courseId> [1,4,7] [--sources
+  <dir>]` reviews an existing course. It publishes the next patch version only
+  if a lesson changed.
+- **It does not block publishing.** Unresolved findings make the status
+  `needs_attention`, and the course still publishes. Whether that should gate
+  publish is an open decision.
+- **The human feedback phase is not built.** The user wants it only after the
+  initial review has closed. The event log already allows an actor `human`;
+  the rule to enforce is "no human events before `closed`".
+
+**Verified live** on seed lessons 1, 11 and 12, with sources from
+`/mnt/c/Git/learn-signal-store`:
+
+- **4 findings, all fixed**, over 3 rounds:
+  - L1: the "know when not to" objective was not taught.
+  - L1: in round 2, the reviewer caught a claim the author had added without
+    support in the sources.
+  - L11: id generation was unspecified, and types were missing.
+- **One late finding** was discarded by the convergence rule.
+- **Lesson 12 was clean.**
+- **Outcome:** status `passed`, published as **v1.1.3**. Review
+  `28eb4da5-ea48-4fcf-b6cd-73f90f2c76da` has 28 events.
+- **In the browser:**
+  - The chain verifies.
+  - Threads and diffs render.
+  - The export returns verification `ok`.
+  - The learner gets 404 on the page and the export; signed out gets 401.
+  - A forged `UPDATE` in psql was refused by the trigger.
+
+**Not verified:**
+- A full Studio build with the review inline (the live run used the CLI).
+- A challenge upheld live. None occurred, so that path is covered by unit
+  tests only.
+
+**Tamper evidence, not tamper proofing.** Someone with database rights can drop
+the trigger and rewrite the whole chain consistently. Anchoring `head_hash`
+somewhere outside the database would close that gap.
+
+**Same day: figures became plain diagrams.** The isometric "machine" figures
+were dropped: the user wants a simple diagram you click to understand a
+concept, not a device standing in for it.
+
+- The brief is now `figure {concept, interaction}`.
+- The figure agent is given a diagram skeleton, and the host injects the
+  palette and widget classes (`lib/course/figure-base.ts`). The light page is
+  the same page with `data-theme` flipped.
+- The Anatomy skill is still mounted at `/skill`, as optional reference.
+- **Live result:** the lesson-1 diagram took **3 rounds and 59 s** (against 52
+  rounds, 13 min and about $3 for the machine). It was published as **v1.1.2**.
+  The interaction was checked in both themes.
+- The CLI is now `pnpm builder figure <courseId> <lessonId> [concept]
+  [interaction] [--keep]`.
+
+**Dev data:** the active dev session is pinned to **1.1.2** (the diagram
+figure). **1.1.3** exists from the review run. `pnpm db:reset --yes` still
+seeds 1.1.0.
+
+**Before that, 8 Dec: figures built in advance.** Parts of a course are drawn at
+build time, not by the live tutor. The first version used the Anatomy skill
+(isometric, interactive SVG figures). The bullets below describe that version;
+the diagram change above supersedes its brief and its look.
+
+- **The skill is vendored whole** in `skills/anatomy/` (kit, examples, PDFs,
+  shaders), pinned to upstream `1482e84`, MIT. `skills/README.md` says how to
+  update it. The Docker runner stage copies it in.
+- **The figure pass.** The planner may mark up to three lessons with a
+  `figure {object, mechanism}` brief (`BUILDER_FIGURES`, default 3). After the
+  write pass, `drawFigures` runs the figure agent (`lib/course/figures.ts`) on
+  each, two at a time. It reads the full SKILL.md, writes a build script, runs
+  it in a **workshop box** (`lib/sandbox/workshop.ts`: a fresh Boxlite box per
+  command, skill mounted read-only at `/skill`, a temp dir at `/work`, no
+  network), looks at a librsvg **preview** (`lib/course/figure-preview.ts`),
+  and submits a dark and a light page. A figure that fails any check, or an
+  agent that gives up or runs out of rounds, leaves the lesson without one.
+- **One-off figures:** `pnpm builder figure <courseId> <lessonId> [object]
+  [mechanism]` draws one into an existing course and publishes the next patch
+  version. Point `FIGURE_IMAGE` at a local layout
+  (`agent-tutor/grader-ngrx-signals:20` works) when the registry is unreachable.
+- **Serving.** `/api/figure/<course>/<version>/<id>` returns the page with a
+  `sandbox allow-scripts` CSP and no network; `FigureFrame` puts it in a
+  `sandbox="allow-scripts"` iframe sized by a height message. Lesson view and
+  Studio preview both draw them.
+
+**Verified live:** the seed course's lesson 1 got a signal, computed and effect
+figure in **52 rounds, about 13 minutes, about $3** (5.1M cache-read tokens),
+published as **v1.1.1**. In the browser: it renders, it is interactive
+(setting `a` updates the readout; `b.set(3)` leaves `result()` alone, as the
+lesson says), storage and fetch are blocked inside the frame, it fits its
+height with no scrollbar, the wheel scrolls the lesson, and it swaps pages
+with the theme. Four fixes came out of looking at it: the height script went
+before the **last** `</body>` (the kit inlines a template containing one, and
+splicing at the first killed every figure's script); the frame border became
+an outline; the page gets `overflow:hidden`; and the frame's own caption is
+screen-reader only, because the page prints one.
+
+**Dev data changed:** the active dev session
+`cb7e56ae-6be1-4920-805b-f11c69b58448` was re-pinned from 1.1.0 to 1.1.1 in
+SQL so `/learn` shows the figure. `pnpm db:reset --yes` still seeds 1.1.0, with
+no figure.
+
+**Not verified:** a full `buildCourse` where the planner marks lessons itself
+(the live run used the CLI); the Studio preview with a figure in it (the dev
+user does not own the seed course, so its preview 404s, correctly).
+
+**Probes:** `scripts/figure-workshop-probe.ts` boots the workshop and builds a
+skill example with no model, the cheap check after touching the box.
+`scripts/figure-preview-probe.ts <page> <out.png> [region]` renders a page the
+way the agent sees it.
+
+**Before that, 8 Dec, in the browser: widgets.** The direction from here is a much
+more visual, interactive tutor (see Next candidates). This round fixed what
+stood in the way. Each fix below was verified live.
+
+- **Widget markup ran in the real page.** A template's `on*=` handler or
+  `javascript:` URL executed outside the VM. Patched in `@arrow-js/sandbox`; see
+  README "The four things that are load-bearing", point 4.
+- **Widgets landed on the wrong lesson.** They were stamped with the tutor's
+  progress lesson, not the lesson on screen, so one written in reply to a
+  lesson-11 submission was hidden. Every turn now carries `viewingLesson`
+  (`TurnPlaceSchema`). The tutor's state message names it when it differs, and
+  the emitWidget result records "over lesson N" so a reload restores it there.
+- **Widget buttons were blank in the dark theme.** Every widget now starts from
+  a themed base sheet with a class vocabulary (`lib/widgets/theme.ts`), injected
+  as `main.css`. A widget that still paints with literal colours is mounted on
+  the light palette instead.
+- **The boot deadline never fired.** It now waits for `<arrow-sandbox>`'s
+  `sandbox-ready`.
+- **The emitWidget description was wrong in both directions.** A source audit
+  of the sandbox found reactive attributes, timers, pointer and keyboard events
+  all supported. It also found `console.log` dropped, non-bubbling events
+  silent, `preventDefault()` throwing, and `output()` payloads truncated at
+  three levels deep. The description now says so.
+
+First widget written against the new description: an SVG step-through of
+`patchState` with autoplay, using the base classes and reactive `class=`
+bindings, and no literal colours.
+
+Phase 0 complete, most of Phase 1, and the Phase 4 Course Builder. Before the
+widget round, the last thing finished was **grading that actually grades**: exercise tests
 ship in the snapshot as `testCode`, a grader image bakes the course's packages
 and a `node:test` harness, and a submission comes back as per-test rows with
 assertion messages. Full account in `README.md` under "What grades it".
@@ -243,14 +409,22 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
 3. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.
-4. **Do NOT teach the builder to ship widgets.** Widgets are the agent's medium,
-   not the course's: written for one learner about the thing they are stuck on,
-   not frozen into a snapshot for everyone. Adding widget authoring to
-   `lib/course/builder.ts` would freeze model-authored executable code into an
-   immutable snapshot reviewed once at publish, where the runtime path is
-   contained per session. The same argument is why `Quiz`/`QuizQuestion` and
-   `quiz_results` are still deliberately unused now that the tutor can ask a
-   question itself.
+4. **Built-in visuals: figures, then more.** The direction from 8 Dec is that
+   parts of a course are built in advance, visual and interactive, rather than
+   left to the live tutor. This reverses the old "do not let the builder ship
+   executable content" stance, on terms: a figure is model-written script, so
+   it runs only in a sandboxed, network-less iframe at an opaque origin, never
+   in the app's document (see README "Figures"). The figure pass is the first of
+   these, now drawing plain clickable diagrams. Open questions: let the creator review or reject a figure in Studio
+   before publish (today it ships with the build), give the workshop a
+   Chromium image so the agent can run the skill's own `capture.mjs` and
+   `lines.mjs` checks instead of the librsvg preview, and decide whether the
+   builder should also ship course widgets on the same iframe terms.
+   `Quiz`/`QuizQuestion` and `quiz_results` are still unused.
+5. **Human feedback on a closed review.** The next step the user named. A
+   creator works through findings with the author agent, but only after the
+   initial review has closed. Those turns go into the same chain as actor
+   `human`. Decide first whether `needs_attention` blocks publishing.
 
 Full list of known gaps is at the end of `README.md`.
 
@@ -266,6 +440,24 @@ names the runtime. Revisit if Boxlite stalls; the test would be
 `measure-harness.ts` against it, plus booting `data/images/` layouts.
 
 ## Traps
+
+**The widget markup patch drops silently on an `@arrow-js/sandbox` upgrade.**
+`patches/@arrow-js__sandbox@1.0.6.patch` is keyed to that exact version. Bump
+the package and pnpm installs the unpatched renderer, and model-written `on*=`
+handlers run in the page again. `tests/widget-markup-policy.test.ts` imports the
+renderer from `node_modules` and fails when the patch is missing: re-port it
+before upgrading, never delete the test to get green.
+
+**The builder needs its own Boxlite home.** One Boxlite runtime per
+`BOXLITE_HOME`, and the dev server's grader holds `~/.boxlite`. The builder
+defaults to `~/.boxlite-builder` (top of `builder/index.ts`); a probe script
+that boots boxes while the dev server runs needs the same, or it fails with
+"Another BoxliteRuntime is already using directory".
+
+**Figure workshop paths are guest paths, and the guest owns `/work`.** It can
+leave a symlink there pointing anywhere on the host. Every host-side read and
+write goes through `safePath` in `lib/course/figures.ts`, which resolves the
+real path and refuses links; a new tool that touches `/work` must too.
 
 **Never add a `loading.tsx` to `/learn`.** On Next 16.3.2 with Turbopack it
 leaves the page unhydrated on a hard load: complete server HTML, React attached
@@ -320,7 +512,21 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
 - The rail lesson list is navigation only. Clicking a lesson changes what you
   *read*; it does not change progress. Progress is the tutor's to write.
 - The reading pane follows the tutor until you click a lesson yourself, then it
-  stops following. That is deliberate.
+  stops following. Navigating back to the tutor's current lesson rejoins it.
+  That is deliberate.
+- A widget the tutor wrote shows on a light card in the dark theme. It paints
+  with literal colours (`#fff` and the like), so it is mounted on the light
+  palette rather than left illegible. New widgets use the themed classes.
+- A widget's `console.log` prints nothing. The sandbox drops it unless
+  `debug` is set; this is the VM, not the bridge.
+- A lesson has no figure though the planner suggested one. The figure agent
+  may decline, run out of rounds, or fail; each logs one line in the build log
+  and the lesson ships without. A figure added in a later version does not
+  appear in a session pinned to an earlier one.
+- A figure looks unchanged after editing `lib/course/figure-page.ts`. Figure
+  pages are served `Cache-Control: private, max-age=86400`, so the browser
+  keeps the old wrapper for a day. Add a query string or clear the cache; a
+  learner never sees this, because a published figure never changes.
 - A widget's own state resets on reload. It only ever existed inside the VM; the
   source is rehydrated from history, the state is not.
 - A widget stops showing when you navigate to another lesson. It records the

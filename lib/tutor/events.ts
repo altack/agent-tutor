@@ -58,6 +58,25 @@ export const TurnInputSchema = z.discriminatedUnion("kind", [
 
 export type TurnInput = z.infer<typeof TurnInputSchema>;
 
+/**
+ * Where the learner is, sent beside every turn.
+ *
+ * The lesson on screen is not always the tutor's current lesson: the learner
+ * can browse ahead or back, and the exercise panel they submit from belongs to
+ * whatever lesson they are reading. Without this the server only knew progress,
+ * so a widget written in answer to a lesson-11 submission was stamped lesson 1
+ * and the pane, which shows a widget only over its own lesson, hid it.
+ *
+ * Kept out of `TurnInput` because it is not part of what the learner said and
+ * never enters the transcript as such. A top-level key on the same body, so
+ * `TurnInputSchema` (which strips unknown keys) ignores it.
+ */
+export const TurnPlaceSchema = z.object({
+  viewingLesson: z.number().int().min(1).max(100_000).optional(),
+});
+
+export type TurnPlace = z.infer<typeof TurnPlaceSchema>;
+
 export type TutorEvent =
   | { type: "stream"; delta: string }
   | { type: "thinking"; delta: string }

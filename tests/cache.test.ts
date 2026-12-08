@@ -119,6 +119,19 @@ describe("layer 4 — the volatile state message", () => {
     expect(text).toContain("TodoStore");
   });
 
+  it("says which lesson is on screen only when it is not the tutor's", () => {
+    const base = {
+      lesson: 1,
+      phase: 0,
+      runningExample: null,
+      completedCount: 0,
+      totalLessons: 35,
+    };
+    expect(stateText(base)).not.toContain("reading");
+    const text = stateText({ ...base, viewing: { lesson: 11, title: "signalState" } });
+    expect(text).toContain('reading Lesson 11 ("signalState")');
+  });
+
   it("prompts for a running example rather than saying null", () => {
     const text = stateText({
       lesson: 1,

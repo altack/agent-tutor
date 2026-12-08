@@ -15,6 +15,13 @@
       "when": 1787524333244,
       "tag": "0001_nappy_boom_boom",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796733958492,
+      "tag": "0002_course_reviews",
+      "breakpoints": true
     }
   ]
 }

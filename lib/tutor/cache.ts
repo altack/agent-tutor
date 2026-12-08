@@ -43,6 +43,11 @@ export interface VolatileState {
   runningExample: string | null;
   completedCount: number;
   totalLessons: number;
+  /**
+   * The lesson on the learner's screen, when it is not `lesson`. They browsed
+   * there, or submitted that lesson's exercise. Absent when the two agree.
+   */
+  viewing?: { lesson: number; title: string };
 }
 
 /** The layer-4 text. Identical in both the system-message and fallback paths. */
@@ -51,6 +56,12 @@ export function stateText(s: VolatileState): string {
     `Learner is on Lesson ${s.lesson}, Phase ${s.phase}.`,
     `Running example: ${s.runningExample ?? "none yet — ask them to choose"}.`,
     `Completed ${s.completedCount} of ${s.totalLessons} lessons.`,
+    ...(s.viewing
+      ? [
+          `They are reading Lesson ${s.viewing.lesson} (${JSON.stringify(s.viewing.title)}) ` +
+            "right now; a widget you emit appears over that lesson.",
+        ]
+      : []),
   ].join(" ");
 }
 

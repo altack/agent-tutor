@@ -10,3 +10,5 @@
 # Replaces `onlyBuiltDependencies`, which pnpm 11 no longer reads.
 allowBuilds:
   esbuild: true
+patchedDependencies:
+  '@arrow-js/sandbox@1.0.6': patches/@arrow-js__sandbox@1.0.6.patch

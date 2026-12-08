@@ -124,6 +124,96 @@ Nothing is invented — the prompts state that sources are data to summarise, an
 a lesson whose mapped sources do not cover an objective is told to leave the gap
 rather than fill it from the model's own knowledge.
 
+### Figures
+
+A third pass draws the few lessons whose idea is clearer seen and clicked than
+read: a data flow, an order of operations, a state machine, a dependency graph.
+The planner marks them (what the diagram shows and what the learner does to it,
+at most three per course), and after the lessons are written a figure agent
+draws each one as an **interactive diagram**: the concept's own parts as boxes,
+nodes, arrows and states, named as the lesson names them, which the learner
+clicks or steps through while a line underneath explains the current state.
+Built in advance, like everything else a learner reads; the tutor never draws
+one live.
+
+**The concept, not a metaphor for it.** The first version drew each idea as a
+detailed isometric machine with the Anatomy skill (vendored under
+`skills/anatomy`, `skills/README.md` has the commit): a pin-tumbler lock for a
+cache key. A picture the learner has to decode before reaching the concept is
+one more thing to learn, and it cost 50-odd agent rounds and about $3 a figure.
+A plain diagram of the real parts teaches more for a fraction of that (3 rounds
+and a minute for the seed course's lesson 1). The skill stays mounted as
+optional reference; the prompt no longer carries it.
+
+**The page is given its look.** `lib/course/figure-base.ts` adds the app's
+palette, both themes, and the class vocabulary the tutor's live widgets use
+(`.node`, `.edge`, `.card`, buttons, motion) to the page the agent writes, so
+diagrams look like the product. The light page is the same page with the other
+theme, which only works because colours come from variables: submit refuses a
+literal colour, a script that does not parse, a page with no diagram or nothing
+that responds to the learner, and any network reference.
+
+The agent writes one HTML page and checks it by looking: it has no browser, so
+`lib/course/figure-preview.ts` renders the diagram's SVG at rest, in either
+theme, to PNG with librsvg; it previews a clicked state by writing a copy with
+that state in the markup. Anything it runs goes to a **workshop box**
+(`lib/sandbox/workshop.ts`): no network, a fresh box per command. It may
+decline when a diagram would not teach more than the prose; a lesson without a
+figure is an ordinary lesson.
+
+The page is model-written script, so it never enters the app's document. It is
+served by `app/api/figure/...` with a `sandbox allow-scripts` CSP and
+`default-src 'none'`: an opaque origin with no network, even opened directly.
+
+To add or redraw a lesson's diagram without rebuilding the course:
+`pnpm builder figure <courseId> <lessonId> [concept] [interaction] [--keep]`. It
+replaces the lesson's figures (`--keep` adds instead) and publishes a new patch
+version; sessions keep the version they opened with.
+
+### The adversarial review
+
+Every build now has a second agent attack the course before it is published.
+After the lessons are written and before the figures are drawn, a **reviewer**
+(`BUILDER_REVIEW_MODEL`, Opus 5.5 by default) reads each lesson against the
+sources it was written from and reports what a learner would come away
+believing that is false or broken: claims the sources contradict or do not
+support, code that would not run, objectives not taught, exercises the lesson
+does not equip a learner for. The **author** (the lesson writer's model) answers
+every finding: *fix* it, or *challenge* it and keep the text, with verbatim
+quotes from the sources or the lesson as proof. The reviewer rules on each
+answer, and that repeats (`REVIEW_MAX_EXCHANGES`, default 2) until nothing is
+open. Whatever is still open is marked unresolved, for a human.
+
+**The host checks the proof, not the agents.** Every quote is looked up in the
+text it claims to come from (`lib/course/course-review.ts`), and:
+
+- a finding whose quote is not in the lesson is discarded;
+- a challenge is upheld only with at least one quote the host found, whatever
+  the reviewer says;
+- a fix is closed only if the lesson really changed that round;
+- a revision that cuts the lesson to under 40% of its length is refused;
+- after the first round, a new finding must be about text that round changed,
+  so the loop converges instead of moving the goalposts.
+
+**Auditable, and for humans only.** Every step is an event in
+`course_review_events`: findings, answers with each quote marked found or not,
+rulings, full before-and-after text of every revision, every decision the host
+made on its own, and token usage per role. Events are hash-chained
+(`lib/course/review-log.ts`): each hash covers the previous one, so a changed,
+removed or reordered entry breaks the chain from that point, and the review row
+keeps the closing hash so a trail cut short shows too. A trigger refuses
+updates to the table. Studio's Review page shows the newest review to the
+course's owner, verifies the chain on every load, and offers the whole trail as
+JSON (`/api/studio/<course>/reviews/<review>`). Learners never see it and the
+tutor never reads it; they get the lessons it settled on.
+
+The review does not block publishing yet: a course with unresolved findings
+still publishes, flagged "needs attention" in Studio. To review a course that
+was built before reviews existed, or to look again:
+`pnpm builder review <courseId> [1,4,7] [--sources <dir>]`. It publishes a new
+patch version only if the author fixed something. `BUILDER_REVIEW=0` turns the
+pass off for builds.
+
 ## Doing an exercise
 
 A lesson with an exercise gets an editor in the reading pane. Run sends the code
@@ -236,8 +326,10 @@ components/
   chrome/  learner/  studio/  ui/
 lib/
   tutor/                the agent loop, prompt layering, tools, cache telemetry
-  sandbox/              two ports (grader, builder), one Boxlite adapter
-  course/               snapshot manager, publish, build-log parser, types
+  sandbox/              three ports (grader, builder, figure workshop), one
+                        Boxlite adapter
+  course/               snapshot manager, publish, builder, figure agent, review,
+                        build-log parser, types
   brand/cover.ts        deterministic cover artwork
   studio/               pre-publish review checks, revision queue
   discovery/            marketplace search and browse queries
@@ -245,6 +337,7 @@ lib/
   exercises/            submission reads and writes
   auth/  progress/  analytics/  notifications/  client/
 builder/index.ts        separate process — the ONLY snapshot writer
+skills/anatomy/         the Anatomy skill, vendored; optional reference for the figure agent
 grader/
   harness/              grade, run, reporter.mjs → /opt/agenttutor in every image
   images/ngrx-signals/  the NgRx course's packages, preloads and self-test
@@ -446,6 +539,27 @@ Verified end to end in a browser against the seeded course:
 | a widget cannot impersonate the learner | tutor replied "that was the widget reporting… **not you typing**" |
 | a widget survives a page reload | remounted from history and still reactive (`rows 3` → `rows 4` on click) |
 | `connect-src 'self'` contains the VM's proxied `fetch` | `securitypolicyviolation`, `violatedDirective: connect-src`, for `example.com` and `api.github.com`; same-origin still reachable |
+| widget markup cannot run script in the page | a probe widget's `onerror` logged from the page before the patch below; after it, the same widget mounts with the handler and its `javascript:` link gone |
+
+**Markup was the hole the VM did not cover.** QuickJS isolates a widget's
+JavaScript, but `@arrow-js/sandbox` builds the widget's *markup* in the real
+page with `createElement`/`setAttribute`, and filtered nothing. An `on*=`
+attribute, a `<script>` or a `javascript:` URL in a template therefore ran in
+the window realm, because `script-src` carries `'unsafe-inline'` for Next's
+bootstrap. Found by reading the sandbox source and confirmed live on 8 Dec.
+`patches/@arrow-js__sandbox@1.0.6.patch`, applied by pnpm, puts a policy on both
+renderer write paths (first render and every attribute patch):
+
+- tags that execute, load or navigate become inert hidden spans, and `<form>`
+  becomes a `<div>`;
+- `on*` and `srcdoc` attributes are dropped;
+- script URLs are dropped, including whitespace-split spellings and SMIL
+  retargeting.
+
+`tests/widget-markup-policy.test.ts` fails to load if the patch is missing. The
+same patch restores the camelCase SVG tag names the compiler lowercases:
+gradients, `clipPath` and filters used to vanish silently. Worth reporting
+upstream. A nonce-based CSP without `'unsafe-inline'` would be the second layer.
 
 The CSP result matters because the spike found `fetch` **exposed** inside the
 VM while `document.cookie`, `window.location` and `localStorage` were blocked.

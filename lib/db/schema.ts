@@ -409,7 +409,7 @@ export const sessions = pgTable(
       .references(() => courses.id, { onDelete: "cascade" }),
     // Both pinned at session start and never changed mid-session — a model
     // switch or snapshot swap invalidates the entire prompt cache (§9.3).
-    model: varchar("model", { length: 64 }).notNull().default("claude-opus-5"),
+    model: varchar("model", { length: 64 }).notNull().default("claude-opus-5-5"),
     snapshotVersion: varchar("snapshot_version", { length: 32 }).notNull(),
     status: sessionStatusEnum("status").notNull().default("active"),
     startedAt: timestamp("started_at").notNull().defaultNow(),

@@ -16,7 +16,8 @@
  *      to. Generating 35 lesson bodies in a single response would blow the
  *      output budget and degrade badly toward the end.
  *
- * Both passes force a tool call rather than parsing prose for JSON.
+ * Both passes take their result from a tool call rather than parsing prose
+ * for JSON. The call is asked for, not forced: see `callTool`.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { promises as fs } from "node:fs";
@@ -35,8 +36,8 @@ import type { ReviewLog } from "./review-log";
 
 const anthropic = new Anthropic();
 
-const PLAN_MODEL = process.env.BUILDER_MODEL ?? "claude-opus-5";
-const WRITE_MODEL = process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5";
+const PLAN_MODEL = process.env.BUILDER_MODEL ?? "claude-opus-5-5";
+const WRITE_MODEL = process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5-5";
 
 /** Head of each source shown to the planner. Enough to classify, not to drown. */
 const EXCERPT_CHARS = 3_000;
@@ -246,21 +247,55 @@ const LESSON_TOOL: Anthropic.Tool = {
   },
 };
 
-function forcedInput(message: Anthropic.Message, toolName: string): Record<string, unknown> {
-  const block = message.content.find(
-    (b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === toolName,
-  );
-  if (!block) {
-    const reason = message.stop_reason === "refusal" ? "refused" : message.stop_reason;
-    throw new Error(`builder did not call ${toolName} (stop_reason: ${reason})`);
+/**
+ * One result, taken from a tool call the model is asked for.
+ *
+ * Opus 5.5 rejects a forced `tool_choice` with a 400, and its thinking is
+ * always on, so the call is steered by the prompt and checked here. A model
+ * that answers in prose gets one reminder, appended after its turn: the
+ * history stays exactly as it was sent, which preserved thinking requires.
+ * Streamed, because output limits sized for thinking plus the result are past
+ * what the SDK allows a plain request.
+ */
+async function callTool(req: {
+  model: string;
+  maxTokens: number;
+  system: string;
+  tool: Anthropic.Tool;
+  prompt: string;
+}): Promise<Record<string, unknown>> {
+  const name = req.tool.name;
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: req.prompt }];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const message = await anthropic.messages
+      .stream({
+        model: req.model,
+        max_tokens: req.maxTokens,
+        system: `${req.system}\n\nDeliver the result by calling ${name}. Prose outside it is not read.`,
+        tools: [req.tool],
+        messages,
+      })
+      .finalMessage();
+    if (message.stop_reason === "refusal") throw new Error(`builder: the model declined ${name}`);
+    if (message.stop_reason === "max_tokens") {
+      throw new Error(`builder ran out of output tokens before finishing ${name}`);
+    }
+    const block = message.content.find(
+      (b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === name,
+    );
+    if (block) return block.input as Record<string, unknown>;
+    messages.push(
+      { role: "assistant", content: message.content },
+      { role: "user", content: `Call ${name} now, with the whole result in it.` },
+    );
   }
-  return block.input as Record<string, unknown>;
+  throw new Error(`builder: the model did not call ${name}`);
 }
 
 /**
  * Coerce a model-supplied list of strings.
  *
- * A forced tool call guarantees the tool was called. It does NOT guarantee the
+ * A tool call guarantees the tool was called. It does NOT guarantee the
  * arguments match their declared types, and `as string[]` is a cast that does
  * nothing at runtime. The planner declares `tags` as an array of strings and
  * has returned "angular, signals, reactivity, ..." as one comma-separated
@@ -292,11 +327,11 @@ export async function planCourse(
 ): Promise<BuildPlan> {
   log(`planning from ${sources.length} source(s)`);
 
-  const res = await anthropic.messages.create({
+  const p = await callTool({
     model: PLAN_MODEL,
-    max_tokens: 16_000,
-    tools: [PLAN_TOOL],
-    tool_choice: { type: "tool", name: "submitCoursePlan" },
+    // Thinking counts against this too, and the plan is the whole curriculum.
+    maxTokens: 64_000,
+    tool: PLAN_TOOL,
     system: [
       "You design courses for AgentTutor, where an AI tutor teaches from the",
       "course you produce and from nothing else.",
@@ -310,17 +345,10 @@ export async function planCourse(
       "Mark a lesson for a figure (an interactive diagram) only where seeing and",
       "clicking through its idea teaches it better than prose; most lessons get none.",
     ].join("\n"),
-    messages: [
-      {
-        role: "user",
-        content:
-          (instructions ? `Creator's guidance: ${instructions}\n\n` : "") +
-          `Source material inventory:\n\n${renderSources(sources, EXCERPT_CHARS)}`,
-      },
-    ],
+    prompt:
+      (instructions ? `Creator's guidance: ${instructions}\n\n` : "") +
+      `Source material inventory:\n\n${renderSources(sources, EXCERPT_CHARS)}`,
   });
-
-  const p = forcedInput(res, "submitCoursePlan");
   const phases = (p.phases as BuildPlan["phases"]) ?? [];
   if (phases.length === 0) throw new Error("planner returned no phases");
 
@@ -372,7 +400,7 @@ export async function planCourse(
 }
 
 /**
- * A figure brief, or nothing. Optional and nested, so the forced tool call says
+ * A figure brief, or nothing. Optional and nested, so the tool call says
  * even less about its shape than it does about `exercise`: keep it only when
  * both halves arrived as real text.
  */
@@ -405,11 +433,11 @@ async function writeLesson(
     Math.floor(SOURCE_CHARS_PER_LESSON / Math.max(1, sources.length)),
   );
 
-  const res = await anthropic.messages.create({
+  const out = await callTool({
     model: WRITE_MODEL,
-    max_tokens: 12_000,
-    tools: [LESSON_TOOL],
-    tool_choice: { type: "tool", name: "submitLesson" },
+    // Thinking counts against this too.
+    maxTokens: 32_000,
+    tool: LESSON_TOOL,
     system: [
       `You are writing one lesson of "${plan.metadata.name}".`,
       `Teaching approach: ${plan.pedagogy.approach}. Audience: ${plan.metadata.targetAudience}.`,
@@ -421,30 +449,23 @@ async function writeLesson(
       "rest — a confident invention is worse than a gap.",
       "Lead with a short runnable example, then explain it.",
     ].join("\n"),
-    messages: [
-      {
-        role: "user",
-        content:
-          `Phase: ${phaseTitle}\n` +
-          `Lesson ${lessonId}: ${spec.title}\n` +
-          `Objectives:\n${spec.objectives.map((o) => `- ${o}`).join("\n")}\n` +
-          (spec.needsExercise
-            ? "This lesson NEEDS an exercise: end it with something the " +
-              "learner writes and runs, with starter code and hints.\n"
-            : "This lesson needs NO exercise. Omit it.\n") +
-          // The creator's guidance reaches the writer as well as the planner.
-          // It used to stop at the plan, so a creator asking for practice on
-          // particular lessons was heard only by the call that cannot produce
-          // an exercise, and never by the one that can.
-          (instructions ? `\nCreator's guidance: ${instructions}\n` : "") +
-          `\nSources:\n\n${renderSources(sources, perSource)}`,
-      },
-    ],
+    prompt:
+      `Phase: ${phaseTitle}\n` +
+      `Lesson ${lessonId}: ${spec.title}\n` +
+      `Objectives:\n${spec.objectives.map((o) => `- ${o}`).join("\n")}\n` +
+      (spec.needsExercise
+        ? "This lesson NEEDS an exercise: end it with something the " +
+          "learner writes and runs, with starter code and hints.\n"
+        : "This lesson needs NO exercise. Omit it.\n") +
+      // The creator's guidance reaches the writer as well as the planner.
+      // It used to stop at the plan, so a creator asking for practice on
+      // particular lessons was heard only by the call that cannot produce
+      // an exercise, and never by the one that can.
+      (instructions ? `\nCreator's guidance: ${instructions}\n` : "") +
+      `\nSources:\n\n${renderSources(sources, perSource)}`,
   });
 
-  const out = forcedInput(res, "submitLesson");
-
-  // A forced tool call guarantees the tool was called, NOT that every nested
+  // A tool call guarantees the tool was called, NOT that every nested
   // required field arrived — `exercise` is an optional object, and a partial
   // one is a normal thing for a model to emit. Treat it as present only when
   // it actually carries what a learner would need.
@@ -599,7 +620,7 @@ export async function buildCourse(input: {
         language: "en",
       },
       agentConfig: {
-        model: process.env.COURSE_MODEL ?? "claude-opus-5",
+        model: process.env.COURSE_MODEL ?? "claude-opus-5-5",
         persona: plan.persona,
         pedagogy: {
           approach: plan.pedagogy.approach,

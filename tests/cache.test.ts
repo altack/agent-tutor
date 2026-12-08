@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import {
   MIN_CACHEABLE_PREFIX_TOKENS,
+  replayHistory,
   stateText,
   summarizeUsage,
   supportsSystemMessages,
@@ -146,9 +147,53 @@ describe("layer 4 — the volatile state message", () => {
 
   it("knows which models accept a mid-conversation system message", () => {
     expect(supportsSystemMessages("claude-opus-5")).toBe(true);
+    expect(supportsSystemMessages("claude-opus-5-5")).toBe(true);
     expect(supportsSystemMessages("claude-opus-4-8")).toBe(true);
     // Returns `400 role 'system' is not supported on this model`.
     expect(supportsSystemMessages("claude-sonnet-5")).toBe(false);
+  });
+});
+
+describe("history replay", () => {
+  // Opus 5.5 ties each thinking block to the exact conversation before it, so
+  // the next request must start with the previous one, byte for byte.
+  const think = { type: "thinking", thinking: "", signature: "sig" };
+  const rows = [
+    { role: "user", content: "first" },
+    { role: "system", content: "Learner is on Lesson 1." },
+    { role: "assistant", content: [think, { type: "tool_use", id: "t1", name: "readLesson", input: {} }] },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "ok" }] },
+    { role: "assistant", content: [think, { type: "text", text: "answer" }] },
+  ];
+
+  it("keeps each state message where it was sent", () => {
+    const out = replayHistory(rows, "claude-opus-5-5");
+    expect(out.map((m) => m.role)).toEqual(["user", "system", "assistant", "user", "assistant"]);
+    expect(out[1]!.content).toBe("Learner is on Lesson 1.");
+    expect(out[2]!.content).toEqual(rows[2]!.content);
+  });
+
+  it("only appends: a later turn starts with the earlier one unchanged", () => {
+    const before = replayHistory(rows, "claude-opus-5-5");
+    const after = replayHistory(
+      [...rows, { role: "user", content: "second" }, { role: "system", content: "Lesson 2." }, { role: "assistant", content: "ok" }],
+      "claude-opus-5-5",
+    );
+    expect(after.slice(0, before.length)).toEqual(before);
+  });
+
+  it("drops a state message the model never answered", () => {
+    const out = replayHistory(
+      [{ role: "user", content: "refused" }, { role: "system", content: "Lesson 1." }, { role: "user", content: "again" }],
+      "claude-opus-5-5",
+    );
+    expect(out.map((m) => m.role)).toEqual(["user", "user"]);
+  });
+
+  it("labels the state as a user block where system messages are refused", () => {
+    const out = replayHistory(rows, "claude-sonnet-5");
+    expect(out[1]!.role).toBe("user");
+    expect(JSON.stringify(out[1]!.content)).toContain("[platform state — not learner input] Learner is on Lesson 1.");
   });
 });
 

@@ -797,7 +797,7 @@ export async function buildCourseDefinition() {
         prerequisites: ["TypeScript", "Angular components and dependency injection"],
       },
       agentConfig: {
-        model: "claude-opus-5",
+        model: "claude-opus-5-5",
         persona: {
           name: "Sig",
           personality:

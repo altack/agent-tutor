@@ -446,6 +446,15 @@ spike measured that construction at a 0.0% hit rate and ~14.8× the input cost.
 `lib/tutor/cache.ts`, and `tests/cache.test.ts` guards it: the failure has no
 symptom other than the bill.
 
+Each state message then **stays where it was sent**, and history is replayed
+exactly as it went out. On Opus 5.5 a thinking block is valid only alongside
+the conversation that produced it, and dropping old state messages (as the
+tutor once did) edits that conversation: the API rejects the next turn with a
+400 "bound to a different conversation", or discards the reasoning. Check a
+session with `scripts/thinking-binding-probe.ts <sessionId>`. It replays the
+session with enforcement on: the current replay must be accepted, and the old
+one is the control that gets rejected.
+
 Verified live against the seeded course — the tutor's own reply cited the state
 message ("the system says no running example is chosen yet"), which is the
 channel doing its job. Measured stable prefix, re-measured on 2026-12-08 by

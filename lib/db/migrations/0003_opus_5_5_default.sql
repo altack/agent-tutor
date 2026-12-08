@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ALTER COLUMN "model" SET DEFAULT 'claude-opus-5-5';

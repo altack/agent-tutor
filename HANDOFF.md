@@ -74,7 +74,35 @@ invocations, so helper scripts must live under `~`.
 
 ## Where the work stopped
 
-**Latest, 8 Dec: the adversarial review.** After the lessons are written, and
+**Latest, 8 Dec: Opus 5.5 for everything.** Every model default is now
+`claude-opus-5-5`: planner, writer, review author and reviewer, figures, and
+the tutor (via `COURSE_MODEL` in built snapshots, the seed course, the session
+fallback, and the `sessions.model` default in migration `0003`). Opus 5.5 broke
+two things, both fixed:
+
+- **Forced tool calls return a 400.** The planner and writer now ask for the
+  call, check that it happened, and remind the model once (`callTool` in
+  `lib/course/builder.ts`). Their output limits went up (64K and 32K), because
+  thinking is always on and counts against them. Verified: one live planner
+  run, 21 s.
+- **History must be append-only.** The tutor dropped each turn's state message
+  and appended a fresh one, which on Opus 5.5 invalidates every later thinking
+  block. State messages now stay in place (`replayHistory` in
+  `lib/tutor/cache.ts`).
+  - Verified live: two tutor turns with tool rounds on the dev session.
+  - `scripts/thinking-binding-probe.ts` with enforcement on: the new replay is
+    accepted, and the old replay is rejected with a 400.
+
+Not done: the tutor runs at Opus 5.5's default effort (`medium`; Opus 5's
+default was `high`). Notes the model writes between tool calls now arrive as
+empty thinking blocks, so the learner sees fewer of those mid-turn lines.
+
+**Dev data:** the active dev session `cb7e56ae` was switched to
+`claude-opus-5-5` in SQL. Snapshots published before this change still name
+`claude-opus-5`, so a new session on them starts on Opus 5 until the course is
+rebuilt or the database reset.
+
+**Before that, same day: the adversarial review.** After the lessons are written, and
 before figures are drawn, a second agent reviews each lesson against its sources
 and the author agent answers each finding. README "The adversarial review" has
 the design; this is the state.

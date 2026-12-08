@@ -239,7 +239,7 @@ async function execute(jobId: string): Promise<void> {
         courseId: job.courseId,
         buildJobId: jobId,
         reviewerModel: REVIEW_MODEL,
-        authorModel: process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5",
+        authorModel: process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5-5",
       });
     }
 
@@ -433,7 +433,7 @@ async function review(argv: string[]): Promise<void> {
     courseId,
     buildJobId: null,
     reviewerModel: REVIEW_MODEL,
-    authorModel: process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5",
+    authorModel: process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5-5",
   });
   try {
     const outcome = await reviewCourse({

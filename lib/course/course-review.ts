@@ -746,7 +746,7 @@ function describeOpen(open: OpenFinding[], withHistory: boolean): string {
  */
 export function anthropicModels(
   reviewerModel = REVIEW_MODEL,
-  authorModel = process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5",
+  authorModel = process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5-5",
 ): ReviewModels & { usage: Record<string, ModelUsage> } {
   const usage: Record<string, ModelUsage> = {};
 

@@ -34,9 +34,10 @@ import { graderSandbox } from "@/lib/sandbox";
 import { buildCourseLayer } from "./prompt";
 import {
   MIN_CACHEABLE_PREFIX_TOKENS,
+  replayHistory,
+  stateParam,
   stateText,
   summarizeUsage,
-  supportsSystemMessages,
   systemBlocks,
   withCacheBreakpoints,
 } from "./cache";
@@ -118,7 +119,7 @@ export class TutorSession {
         learnerId,
         courseId,
         snapshotVersion: snapshot.version,
-        model: snapshot.agentConfig.model ?? "claude-opus-5",
+        model: snapshot.agentConfig.model ?? "claude-opus-5-5",
         status: "active",
       })
       .returning();
@@ -197,15 +198,9 @@ export class TutorSession {
       orderBy: asc(sessionMessages.seq),
     });
 
-    // `system` rows are persisted for audit but never replayed: the state
-    // message is rebuilt fresh each turn, and a stale one inside the cached
-    // prefix is exactly the invalidation the layering exists to avoid.
-    return rows
-      .filter((r) => r.role !== "system")
-      .map((r) => ({
-        role: r.role as "user" | "assistant",
-        content: r.content as Anthropic.MessageParam["content"],
-      }));
+    // Replayed exactly as sent, each turn's state message included where it
+    // was: Opus 5.5 rejects or drops thinking whose conversation changed.
+    return replayHistory(rows, this.row.model);
   }
 
   private async append(
@@ -343,25 +338,8 @@ export class TutorSession {
           : undefined,
     });
 
-    if (supportsSystemMessages(this.row.model)) {
-      // The non-spoofable operator channel: unlike state smuggled into a user
-      // turn, a learner cannot forge this by typing.
-      return {
-        message: { role: "system", content: text } as unknown as Anthropic.MessageParam,
-        text,
-        currentLesson: p.currentLesson,
-        viewingLesson,
-      };
-    }
-
-    // Sonnet 5 returns `400 role 'system' is not supported on this model`.
-    // Same text, same caching profile, weaker injection resistance — which is
-    // why the fallback labels itself.
     return {
-      message: {
-        role: "user",
-        content: [{ type: "text", text: `[platform state — not learner input] ${text}` }],
-      },
+      message: stateParam(this.row.model, text),
       text,
       currentLesson: p.currentLesson,
       viewingLesson,
@@ -432,8 +410,10 @@ export class TutorSession {
     // Volatile state goes HERE, after the cached history — never in `system`.
     // This is the whole reason the prefix stays warm across a lesson change.
     const state = await this.stateMessage(place);
-    // Persisted for audit only. `history()` filters `system` rows back out.
+    // Kept in place for the rest of the turn and replayed there afterwards:
+    // the history only ever grows at the end.
     await this.append("system", state.text);
+    messages.push(state.message);
 
     const pending: TutorEvent[] = [];
     const emit = (e: TutorEvent) => pending.push(e);
@@ -456,7 +436,7 @@ export class TutorSession {
           max_tokens: 32_000,
           system: this.systemBlocks(),
           tools: TUTOR_TOOLS,
-          messages: [...withCacheBreakpoints(messages), state.message],
+          messages: withCacheBreakpoints(messages),
         },
         { signal },
       );

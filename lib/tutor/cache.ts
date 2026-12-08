@@ -16,17 +16,19 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { PLATFORM_SYSTEM_PROMPT } from "./prompt";
 
 /**
- * Opus 5's minimum cacheable prefix, halved from 4.8's 1024. A prefix below
- * this silently does not cache — no error, no marker rejection.
+ * The minimum cacheable prefix on Opus 5 and Opus 5.5, half of 4.8's 1024. A
+ * prefix below this silently does not cache — no error, no marker rejection.
  */
 export const MIN_CACHEABLE_PREFIX_TOKENS = 512;
 
 /**
  * Models that accept a mid-conversation `{"role":"system"}` message with no
  * beta header. Sonnet 5 returns `400 role 'system' is not supported on this
- * model`; everything else here was confirmed working in the spike.
+ * model`; the rest were confirmed working in the spike, except Opus 5.5, which
+ * the API docs list. Matched by prefix, so "claude-opus-5" alone would cover it.
  */
 const SYSTEM_MESSAGE_MODELS = [
+  "claude-opus-5-5",
   "claude-opus-5",
   "claude-opus-4-8",
   "claude-fable-5",
@@ -63,6 +65,61 @@ export function stateText(s: VolatileState): string {
         ]
       : []),
   ].join(" ");
+}
+
+/**
+ * The state message as the API takes it: a mid-conversation system message
+ * where the model accepts one, else a labelled user block.
+ */
+export function stateParam(model: string, text: string): Anthropic.MessageParam {
+  if (supportsSystemMessages(model)) {
+    // The non-spoofable operator channel: unlike state smuggled into a user
+    // turn, a learner cannot forge this by typing.
+    return { role: "system", content: text } as unknown as Anthropic.MessageParam;
+  }
+  // Sonnet 5 returns `400 role 'system' is not supported on this model`.
+  // Same text, same caching profile, weaker injection resistance — which is
+  // why the fallback labels itself.
+  return {
+    role: "user",
+    content: [{ type: "text", text: `[platform state — not learner input] ${text}` }],
+  };
+}
+
+export interface StoredMessage {
+  role: string;
+  content: unknown;
+}
+
+/**
+ * Stored rows back into the conversation, exactly as it was sent.
+ *
+ * Each turn's state message stays where it was sent, right after the learner's
+ * message. It used to be dropped from history, with a fresh one appended at the
+ * end of every request. That edits history. On Opus 5.5 a thinking block is
+ * valid only alongside the exact conversation that produced it, so every turn
+ * after the first replayed blocks whose prefix had changed: a 400, or the
+ * reasoning thrown away. Append-only also keeps more of the prefix cacheable.
+ *
+ * A state row with no assistant reply after it is left out: a turn that failed
+ * or was refused before the model answered. A system message must be followed
+ * by an assistant turn, and no thinking block was produced after it.
+ */
+export function replayHistory(rows: StoredMessage[], model: string): Anthropic.MessageParam[] {
+  const out: Anthropic.MessageParam[] = [];
+  rows.forEach((r, i) => {
+    if (r.role === "system") {
+      if (typeof r.content === "string" && rows[i + 1]?.role === "assistant") {
+        out.push(stateParam(model, r.content));
+      }
+      return;
+    }
+    out.push({
+      role: r.role as "user" | "assistant",
+      content: r.content as Anthropic.MessageParam["content"],
+    });
+  });
+  return out;
 }
 
 /**
@@ -123,8 +180,8 @@ export function withCacheBreakpoints(
 
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    // A `{"role":"system"}` state message must never carry a breakpoint: it
-    // changes every turn, so caching up to it caches nothing.
+    // A `{"role":"system"}` state message never carries a breakpoint; the
+    // conversation turn before it does.
     if (m.role !== "user" && m.role !== "assistant") continue;
 
     if (marks.size === 0) {

@@ -83,7 +83,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     url: form.get("url") ?? undefined,
   });
   if (!parsed.success) {
-    return { error: "Describe the goal in a sentence, and pick a starting point and a pace." };
+    return { error: "Write your goal in a sentence, then pick a level and a pace." };
   }
 
   const { goal, level, pace, outcome } = parsed.data;
@@ -94,13 +94,13 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   if (pastedText.length < 20 && !url && files.length === 0) {
     return {
       error:
-        "Add at least one source. Lessons are written only from material you provide, which is what keeps the course from inventing things.",
+        "Add at least one source. The course only learns from what you give it.",
     };
   }
 
   const title = workingTitle(goal);
   const slug = await freeSlug(title);
-  if (!slug) return { error: "Could not find a free URL for that goal. Try rewording it." };
+  if (!slug) return { error: "That name is taken. Try rewording your goal." };
 
   if (user.role === "learner") {
     await db.update(users).set({ role: "creator" }).where(eq(users.id, user.id));
@@ -117,7 +117,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
       published: false,
     })
     .returning();
-  if (!course) return { error: "Could not start that course." };
+  if (!course) return { error: "Couldn't start that course. Try again." };
 
   // Sources. Every failure is reported rather than swallowed, because a build
   // that runs on half the material a learner supplied is worse than one that
@@ -149,7 +149,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
           ? `That page is ${err.message}.`
           : err instanceof IngestError
             ? err.message
-            : "Could not fetch that URL.",
+            : "Couldn't fetch that page.",
       );
     }
   }
@@ -165,16 +165,16 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
           ? err.message
           : err instanceof IngestError
             ? err.message
-            : "could not be read";
+            : "couldn't be read";
       problems.push(`${file.name}: ${why}`);
     }
   }
 
   if (stored === 0) {
     // Nothing usable landed. Remove the empty shell rather than leaving a
-    // sourceless course in the creator's Studio.
+    // sourceless course behind.
     await db.delete(courses).where(eq(courses.id, course.id));
-    return { error: problems.join(" ") || "None of those sources could be read." };
+    return { error: problems.join(" ") || "We couldn't read any of those sources." };
   }
 
   const instructions = [

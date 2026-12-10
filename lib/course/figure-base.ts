@@ -21,6 +21,7 @@
  * tokens and fonts do not reach it: the values are copied here, and the fonts
  * fall back to the system's.
  */
+import { createHash } from "node:crypto";
 import { WIDGET_BASE_CSS } from "@/lib/widgets/theme";
 
 /** The app's tokens (app/globals.css), plus two hues for diagrams with several kinds of thing. */
@@ -45,6 +46,31 @@ const DARK = {
   "--w-blue-soft": "rgba(106, 165, 238, 0.13)",
   "--w-violet": "#a98be8",
   "--w-violet-soft": "rgba(169, 139, 232, 0.13)",
+  // What the widget sheet reads for fills, the strong button, verdicts and
+  // its six hues. Missing, they fell back to the light theme's values: pale
+  // buttons and segmented controls under near-white ink.
+  "--muted-2": "#262421",
+  "--muted-3": "#302d29",
+  "--btn-bg": "#f6f3ed",
+  "--btn-ink": "#17150f",
+  "--focus": "#4ac08d",
+  "--ok": "#5dcd98",
+  "--ok-bg": "rgba(93, 205, 152, 0.13)",
+  "--warn-bg": "rgba(224, 165, 66, 0.12)",
+  "--bad": "#f0776a",
+  "--bad-bg": "rgba(240, 119, 106, 0.12)",
+  "--lav": "#24223a",
+  "--lav-ink": "#aaa0f6",
+  "--sky": "#1b283a",
+  "--sky-ink": "#81b2f6",
+  "--peach": "#36241b",
+  "--peach-ink": "#f59a6c",
+  "--mint": "#192d24",
+  "--mint-ink": "#5dcd98",
+  "--butter": "#312b18",
+  "--butter-ink": "#e2bf57",
+  "--rose": "#36202a",
+  "--rose-ink": "#f08dac",
 };
 
 const LIGHT: Record<keyof typeof DARK, string> = {
@@ -68,6 +94,28 @@ const LIGHT: Record<keyof typeof DARK, string> = {
   "--w-blue-soft": "rgba(31, 95, 168, 0.09)",
   "--w-violet": "#6b4bb3",
   "--w-violet-soft": "rgba(107, 75, 179, 0.09)",
+  "--muted-2": "#f1efea",
+  "--muted-3": "#e9e6df",
+  "--btn-bg": "#17150f",
+  "--btn-ink": "#ffffff",
+  "--focus": "#0f6b4a",
+  "--ok": "#1f7a4f",
+  "--ok-bg": "#e2f4ea",
+  "--warn-bg": "#fdf1dc",
+  "--bad": "#ad231a",
+  "--bad-bg": "rgba(173, 35, 26, 0.09)",
+  "--lav": "#e8e6fc",
+  "--lav-ink": "#6457e0",
+  "--sky": "#e1eefc",
+  "--sky-ink": "#357fea",
+  "--peach": "#fde0cf",
+  "--peach-ink": "#e8622a",
+  "--mint": "#ddf2e6",
+  "--mint-ink": "#1f9a63",
+  "--butter": "#fbf1cc",
+  "--butter-ink": "#b98600",
+  "--rose": "#fce2ea",
+  "--rose-ink": "#d94b78",
 };
 
 const decls = (vars: Record<string, string>) =>
@@ -116,6 +164,24 @@ export const FIGURE_STYLE_GUIDE = [
   "  --w-violet(-soft). A literal colour (#fff, rgb(), white) is refused at",
   "  submit, because the light page is your page with the other theme.",
 ].join("\n");
+
+/**
+ * Changes when the base sheet does. Figure URLs carry it, so a browser that
+ * cached a figure under the old sheet asks again instead of keeping it.
+ */
+export const FIGURE_BASE_REV = createHash("sha1").update(FIGURE_BASE_CSS).digest("base64url").slice(0, 10);
+
+const BASE_TAG = /<style data-figure-base>[\s\S]*?<\/style>/;
+
+/**
+ * A stored page with today's base sheet in place of the one it was built
+ * with. The sheet is ours, not the agent's, so a fix to it (a token the dark
+ * palette lacked) reaches figures already frozen into snapshots. A page
+ * without one (an older isometric figure) is returned as it is.
+ */
+export function rebaseFigure(html: string): string {
+  return html.replace(BASE_TAG, () => `<style data-figure-base>${FIGURE_BASE_CSS}</style>`);
+}
 
 /**
  * The page as served: the base sheet first in <head>, the theme on <body>.

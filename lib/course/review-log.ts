@@ -12,8 +12,9 @@
  *   - cutting events off the end is caught by the head hash the review row
  *     keeps once it closes.
  *
- * `verifyChain` recomputes all of it, and Studio shows the answer next to the
- * record, so whoever reads a review can tell whether it is the one that ran.
+ * `verifyChain` recomputes all of it, so whoever reads a review can tell
+ * whether it is the one that ran (Studio showed the answer next to the record;
+ * nothing displays reviews since it was removed).
  * This is tamper evidence, not tamper proofing: someone with write access to
  * the database could rewrite the whole chain consistently. Anchoring the head
  * hash somewhere else (a signed log line, an external timestamp) is the step

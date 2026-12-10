@@ -21,29 +21,29 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: "AgentTutor: courses built from your own material" },
+  title: { absolute: "AgentTutor: your docs, taught back to you" },
   description:
-    "Describe what you want to learn and hand over the material you trust. You get a course written only from it, and a tutor that teaches it one idea at a time.",
+    "Drop in your docs and get a course written only from them. A live AI tutor sits beside every lesson.",
 };
 
 const STEPS = [
   {
     tone: "peach",
     Art: BringArt,
-    title: "Bring the material",
-    body: "Paste notes, link a page or upload files: the docs, the spec, the runbook nobody reads. That is all the course will know.",
+    title: "Bring your docs",
+    body: "Paste notes, add a link or upload files. Even the runbook nobody reads.",
   },
   {
     tone: "lav",
     Art: PlanArt,
-    title: "It plans and writes",
-    body: "The smallest curriculum that covers your goal, then each lesson written from only the sources mapped to it, and reviewed against them.",
+    title: "AI writes the course",
+    body: "It plans the lessons and writes each one from your sources. Then a second AI checks every lesson against them.",
   },
   {
     tone: "mint",
     Art: TeachArt,
     title: "A tutor teaches it",
-    body: "One idea at a time, at your pace. When something does not land, it builds a small interactive piece for exactly that.",
+    body: "One idea at a time, at your pace. Stuck? It builds a small widget just for that.",
   },
 ] as const;
 
@@ -56,33 +56,33 @@ export default async function LandingPage() {
       <section className="mk-hero">
         <div className="mk-hero-copy ui-rise">
           <span className="ui-badge tone-lav lg">
-            <SparkleIcon size={13} weight="fill" /> Courses from your own material
+            <SparkleIcon size={13} weight="fill" /> Courses made from your docs
           </span>
           <h1>
-            Your material.
-            <br />A course that{" "}
+            Drop in your docs.
+            <br />Get a course that{" "}
             <span className="mk-hl">
               teaches
               <svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true">
                 <path d="M4 14 C 40 6, 80 6, 112 11 S 170 16, 196 7" />
               </svg>
             </span>{" "}
-            it.
+            them.
           </h1>
           <p className="mk-lede">
-            Describe what you want to learn and hand over what you trust. You get a course written only from
-            it, and a tutor that teaches it one idea at a time.
+            Every lesson is written from your sources and nothing else. A live tutor sits beside it and answers
+            as you read.
           </p>
           <div className="mk-actions">
             <Link href={start} className="ui-btn primary lg">
-              Build your first course <ArrowRightIcon size={16} weight="bold" />
+              Build a course <ArrowRightIcon size={16} weight="bold" />
             </Link>
             <Link href="/courses" className="ui-btn outline lg">
               <CompassIcon size={17} /> Explore courses
             </Link>
           </div>
           <ul className="mk-proof">
-            {["Free to start", "Nothing invented", "Real tests, real sandbox"].map((t) => (
+            {["Free to sign up", "Nothing made up", "Real tests for your code"].map((t) => (
               <li key={t}>
                 <CheckIcon size={14} weight="bold" /> {t}
               </li>
@@ -97,7 +97,7 @@ export default async function LandingPage() {
       <section className="mk-sec" aria-labelledby="mk-h-how">
         <header className="mk-sec-head">
           <p className="ui-kicker">How it works</p>
-          <h2 id="mk-h-how">Three steps, then you are learning</h2>
+          <h2 id="mk-h-how">Three steps to your first lesson</h2>
         </header>
         <ol className="mk-steps">
           {STEPS.map(({ tone, Art, title, body }, i) => (
@@ -115,47 +115,45 @@ export default async function LandingPage() {
 
       <section className="mk-sec" aria-labelledby="mk-h-why">
         <header className="mk-sec-head">
-          <p className="ui-kicker">Why it holds up</p>
-          <h2 id="mk-h-why">Built so you can trust what it teaches</h2>
+          <p className="ui-kicker">Why trust it</p>
+          <h2 id="mk-h-why">Checked before you ever see it</h2>
         </header>
         <div className="mk-bento">
           <article className="mk-feat wide tone-butter">
             <GroundedArt />
             <div>
-              <h3>Nothing invented</h3>
+              <h3>Nothing made up</h3>
               <p>
-                Every lesson traces back to the material it was written from. Where your sources are silent, the
-                course says so instead of filling the gap.
+                Every lesson comes from your sources, and a second AI checks it against them. Where they&apos;re silent,
+                the course says so.
               </p>
             </div>
           </article>
           <article className="mk-feat tone-sky">
             <WidgetArt />
             <div>
-              <h3>Built for what you missed</h3>
+              <h3>Help right where you&apos;re stuck</h3>
               <p>
-                When an explanation is not landing, the tutor writes a small widget for that exact misunderstanding
-                and watches how you use it.
+                When an explanation doesn&apos;t land, the tutor builds a small widget for that one idea. Then it watches
+                how you use it.
               </p>
             </div>
           </article>
           <article className="mk-feat tone-rose">
             <SandboxArt />
             <div>
-              <h3>Real tests, behind a wall</h3>
+              <h3>Real tests, locked box</h3>
               <p>
-                Exercises run your code against the actual test suite in an isolated sandbox with no network. You get
-                the real failure back.
+                Your code runs against the actual tests, in a sandbox with no internet. You get the real error back.
               </p>
             </div>
           </article>
           <article className="mk-feat wide tone-lav">
             <VersionArt />
             <div>
-              <h3>Versions do not move under you</h3>
+              <h3>No surprises mid-course</h3>
               <p>
-                Every build is frozen. Your session stays on the version it started with, even when the course is
-                rebuilt halfway through.
+                Every build is frozen. You stay on the version you started, even if the course is rebuilt.
               </p>
             </div>
           </article>
@@ -166,11 +164,11 @@ export default async function LandingPage() {
         <section className="mk-sec" aria-labelledby="mk-h-courses">
           <div className="mk-sec-row">
             <header className="mk-sec-head">
-              <p className="ui-kicker">In the catalogue</p>
-              <h2 id="mk-h-courses">Built this way already</h2>
+              <p className="ui-kicker">Explore</p>
+              <h2 id="mk-h-courses">Try one now</h2>
             </header>
             <Link href="/courses" className="ui-btn ghost">
-              Explore all <ArrowRightIcon size={14} />
+              See all <ArrowRightIcon size={14} />
             </Link>
           </div>
           <div className="mk-courses ui-stagger">
@@ -197,7 +195,7 @@ export default async function LandingPage() {
         <CourseArt shape="burst" className="mk-final-art b" />
         <CourseArt shape="petals" className="mk-final-art c" />
         <h2 id="mk-h-final">What do you want to learn?</h2>
-        <p>Say it in a sentence. Bring what you have. The course is written while you get a coffee.</p>
+        <p>Say it in one line. Add what you have. Get a course.</p>
         {user ? (
           <form action="/create" className="mk-final-form">
             <label htmlFor="mk-goal" className="sr-only">
@@ -216,7 +214,7 @@ export default async function LandingPage() {
           </form>
         ) : (
           <Link href="/login?mode=signup" className="ui-btn primary lg">
-            Create a free account <ArrowRightIcon size={16} weight="bold" />
+            Sign up free <ArrowRightIcon size={16} weight="bold" />
           </Link>
         )}
       </section>

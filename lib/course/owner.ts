@@ -5,7 +5,7 @@ import { courses } from "@/lib/db/schema";
 /**
  * Ownership and slugs.
  *
- * Deliberately free of filesystem imports. Almost every Studio page needs
+ * Deliberately free of filesystem imports. Most owner-only pages need
  * `ownedCourse` and nothing else; when this lived alongside the upload writer,
  * importing it dragged `node:fs` and an env-resolved upload path into the
  * module graph of pages that never touch a file, which made the build trace

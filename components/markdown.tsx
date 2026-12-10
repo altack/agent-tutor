@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent } from "react";
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { lessonMarked, renderLessonMarkdown } from "@/lib/markdown/lesson-markdown";
 
 /** Nothing to subscribe to: whether a DOM exists does not change after load. */
 const noSubscription = () => () => {};
@@ -25,7 +25,24 @@ const noSubscription = () => () => {};
  * either side. A server-side DOM (jsdom) would remove the one-frame swap at the
  * cost of a heavy dependency in the server bundle.
  */
-export function Markdown({ children }: { children: string }) {
+export function Markdown({
+  children,
+  onRendered,
+  inline = false,
+}: {
+  children: string;
+  /** One line of inline markdown in a span: an answer option, a label. */
+  inline?: boolean;
+  /**
+   * Called with the prose element each time sanitized HTML lands in it, for a
+   * caller that mounts things into the lesson blocks (course widgets) or
+   * reads them (slides). Not called for the escaped server render.
+   */
+  onRendered?: (root: HTMLDivElement) => void;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const onRenderedRef = useRef(onRendered);
+  onRenderedRef.current = onRendered;
   const canSanitize = useSyncExternalStore(
     noSubscription,
     () => DOMPurify.isSupported,
@@ -34,12 +51,22 @@ export function Markdown({ children }: { children: string }) {
 
   const html = useMemo(() => {
     if (!canSanitize) return null;
-    const raw = marked.parse(children, { async: false, breaks: true }) as string;
+    const raw = inline
+      ? (lessonMarked.parseInline(children, { async: false }) as string)
+      : renderLessonMarkdown(children);
     return DOMPurify.sanitize(raw, {
       FORBID_TAGS: ["style", "form", "input", "iframe", "object", "embed"],
       FORBID_ATTR: ["style", "onerror", "onload"],
     });
-  }, [children, canSanitize]);
+  }, [children, canSanitize, inline]);
+
+  useEffect(() => {
+    if (html !== null && rootRef.current) onRenderedRef.current?.(rootRef.current);
+  }, [html]);
+
+  if (inline) {
+    return html === null ? <span>{children}</span> : <span className="prose-inline" dangerouslySetInnerHTML={{ __html: html }} />;
+  }
 
   if (html === null) {
     return (
@@ -48,5 +75,25 @@ export function Markdown({ children }: { children: string }) {
       </div>
     );
   }
-  return <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className="prose" ref={rootRef} onClick={switchTab} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/**
+ * Tabs in a `:::tabs` block. The markup arrives as sanitized HTML with no
+ * handlers, so one delegated listener switches them: the pressed tab and its
+ * panel take `is-active`, their siblings lose it.
+ */
+function switchTab(e: MouseEvent<HTMLDivElement>) {
+  const tab = (e.target as HTMLElement).closest<HTMLElement>(".md-tab[data-tab]");
+  const group = tab?.closest(".md-tabs");
+  if (!tab || !group) return;
+  const at = tab.dataset.tab;
+  for (const t of Array.from(group.querySelectorAll<HTMLElement>(":scope > .md-tablist > .md-tab"))) {
+    const on = t.dataset.tab === at;
+    t.classList.toggle("is-active", on);
+    t.setAttribute("aria-selected", String(on));
+  }
+  for (const p of Array.from(group.querySelectorAll<HTMLElement>(":scope > .md-tab-panel"))) {
+    p.classList.toggle("is-active", p.dataset.panel === at);
+  }
 }

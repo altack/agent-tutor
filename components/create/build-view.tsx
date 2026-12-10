@@ -14,7 +14,7 @@ import {
   WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { latestBuild } from "@/app/actions/studio";
+import { latestBuild } from "@/app/actions/owner";
 import { enroll } from "@/app/actions/enrollment";
 import { headlineFor, parseBuildLog } from "@/lib/course/build-log";
 import { plural } from "@/lib/format";
@@ -104,7 +104,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
                 .filter(Boolean)
                 .join(" in ") || "Written and frozen."
             : failed
-              ? "The build stopped before it finished."
+              ? "The build stopped early."
               : headline}
         </p>
         {ready && (
@@ -116,7 +116,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
               </button>
             </form>
             <Link href={`/courses/${courseSlug}`} className="ui-btn outline lg">
-              <BookOpenTextIcon size={16} /> See the curriculum
+              <BookOpenTextIcon size={16} /> See the lessons
             </Link>
           </div>
         )}
@@ -126,9 +126,8 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
         <p className="bld-alert" role="alert">
           <WarningCircleIcon size={17} weight="fill" />
           <span>
-            <strong>{progress.failure ?? "The builder did not say why."}</strong> Your sources are kept. Fix or add to
-            them in Studio and build again.{" "}
-            <Link href={`/studio/${courseId}/sources`}>Open the sources</Link>
+            <strong>{progress.failure ?? "No reason given."}</strong> Try again from Create, with the same sources
+            or different ones. <Link href="/create">Go to Create</Link>
           </span>
         </p>
       )}
@@ -191,7 +190,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
                 <i />
                 <i />
               </span>
-              <p>Lessons appear here as each one is written.</p>
+              <p>Lessons show up here as they&apos;re written.</p>
             </div>
           )}
         </section>
@@ -211,7 +210,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
           </ul>
           <p className="bld-note">
             <LockSimpleIcon size={13} weight="fill" />
-            Nothing outside these reaches the lessons.
+            The lessons use these and nothing else.
           </p>
         </section>
       </div>
@@ -220,8 +219,8 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
         <p className="bld-close">
           <BellSimpleIcon size={16} weight="fill" />
           <span>
-            <strong>You can close this.</strong> The build keeps going on the server and lands in Updates when it is
-            done, usually in two to four minutes.
+            <strong>You can close this.</strong> The build keeps going and shows up in Updates when it&apos;s done,
+            usually in two to four minutes.
           </span>
         </p>
       )}
@@ -230,17 +229,17 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
         <p className="bld-close">
           <CheckIcon size={16} weight="bold" />
           <span>
-            This version is frozen{progress.version ? ` as v${progress.version}` : ""}. Rebuilding later makes a new
-            one, and a session already running stays on the version it started with.{" "}
-            <Link href={`/studio/${courseId}/publish`}>Manage who can see it</Link>
+            This version is frozen{progress.version ? ` as v${progress.version}` : ""}. A rebuild makes a new one,
+            and anyone mid-course stays on theirs. You can unpublish it from{" "}
+            <Link href={`/courses/${courseSlug}`}>its page</Link> any time.
           </span>
         </p>
       )}
 
       {status === "queued" && (
         <p className="bld-dev">
-          Nothing moving? The builder is a separate process; in development it needs <code>pnpm builder:work</code>{" "}
-          running alongside the app.
+          Nothing moving? The builder runs as its own process. In development, start <code>pnpm builder:work</code>{" "}
+          next to the app.
         </p>
       )}
 

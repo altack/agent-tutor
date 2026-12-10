@@ -85,7 +85,11 @@ describe("the widget base sheet", () => {
   });
 
   it("documents every class it tells the tutor about", () => {
-    for (const cls of [".card", ".callout", ".seg", ".node", ".edge", ".flow", ".rise-in", ".chip", ".meter"]) {
+    for (const cls of [
+      ".card", ".callout", ".seg", ".node", ".edge", ".flow", ".rise-in", ".chip", ".meter",
+      ".choice", ".feedback", ".hud", ".dots", ".bars", ".bucket", ".timeline", ".switch", ".tabs",
+      ".hue-mint", ".tk-kw", ".ping", ".flash", ".tile",
+    ]) {
       expect(WIDGET_STYLE_GUIDE).toContain(cls);
       expect(WIDGET_BASE_CSS).toContain(cls);
     }

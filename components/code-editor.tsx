@@ -107,7 +107,7 @@ export function CodeEditor({
       // listener because Monaco swallows keydown inside its own textarea.
       const submit = editor.addAction({
         id: "agent-tutor.submit",
-        label: "Run the tests",
+        label: "Run tests",
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
         run: () => onSubmitRef.current?.(),
       });
@@ -164,7 +164,7 @@ export function CodeEditor({
     return (
       <div className="code-editor-failed">
         <p role="status">
-          The code editor could not load, so this is a plain text box instead.
+          The code editor didn&apos;t load, so here&apos;s a plain text box instead.
           Your code still runs. ({failure})
         </p>
         <textarea

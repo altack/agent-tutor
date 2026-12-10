@@ -87,6 +87,33 @@ export async function applyProgress(
   return row;
 }
 
+/**
+ * Removes one note, the first stored with exactly this text, and returns what
+ * is left. By text rather than position: the list is appended to by the tutor
+ * as well, so an index from the learner's screen may already be stale. A text
+ * that is not there removes nothing (the `coalesce` to 0 matters: a NULL
+ * there would make every row's comparison NULL and empty the list).
+ */
+export async function removeNote(learnerId: string, courseId: string, note: string): Promise<string[]> {
+  const [row] = await db
+    .update(progress)
+    .set({
+      notes: sql`(
+        select coalesce(jsonb_agg(t.value order by t.ord), '[]'::jsonb)
+        from jsonb_array_elements(${progress.notes}) with ordinality as t(value, ord)
+        where t.ord <> coalesce((
+          select u.ord from jsonb_array_elements(${progress.notes}) with ordinality as u(value, ord)
+          where u.value = to_jsonb(${note}::text)
+          order by u.ord limit 1
+        ), 0)
+      )`,
+    })
+    .where(and(eq(progress.learnerId, learnerId), eq(progress.courseId, courseId)))
+    .returning({ notes: progress.notes });
+  if (!row) throw new Error("progress row missing");
+  return row.notes;
+}
+
 export async function noteSessionStart(
   learnerId: string,
   courseId: string,

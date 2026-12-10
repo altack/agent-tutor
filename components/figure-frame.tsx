@@ -29,7 +29,7 @@ export function FigureFrame({ figure }: { figure: FigureView }) {
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  const src = theme === "light" ? `${figure.src}?theme=light` : figure.src;
+  const src = theme === "light" ? `${figure.src}${figure.src.includes("?") ? "&" : "?"}theme=light` : figure.src;
 
   return (
     <figure className="play-figure">

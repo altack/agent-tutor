@@ -8,8 +8,8 @@ import { courseSources } from "@/lib/db/schema";
 /**
  * The shared tail of every ingestion path.
  *
- * Extracted so the learner's goal flow and Studio register sources exactly the
- * same way. Two implementations of "write the file, record the row" is how the
+ * Extracted so the learner's goal flow and scripts/add-sources.ts register
+ * sources exactly the same way. Two implementations of "write the file, record the row" is how the
  * builder ends up with a source it cannot read.
  *
  * Ownership checks deliberately live in `./owner`, which has no filesystem

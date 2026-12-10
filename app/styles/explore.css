@@ -112,6 +112,10 @@
 }
 .cp-draft span { color: var(--ink); }
 .cp-draft a { text-decoration: underline; text-underline-offset: 2px; }
+.cp-draft .cp-pub { margin-left: auto; }
+.cp-pub { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.cp-pub-note { font-size: var(--t-xs); color: var(--ink-2); }
+.cp-pub-err { flex-basis: 100%; text-align: right; font-size: var(--t-xs); color: var(--bad); }
 
 .cp-hero {
   position: relative; isolation: isolate; overflow: hidden;

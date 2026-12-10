@@ -23,7 +23,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { CourseGlyph } from "@/components/ui/glyph";
 import { Ring } from "@/components/ui/bits";
 import { courseTheme } from "@/lib/ui/course-theme";
-import { addNote } from "@/app/actions/progress";
+import { addNote, deleteNote } from "@/app/actions/progress";
 import { describeTurn } from "@/lib/tutor/turn-display";
 import { percent } from "@/lib/format";
 
@@ -146,13 +146,27 @@ interface State {
   viewingLesson: number;
   /** True once the learner navigates by hand; after that we stop following. */
   browsing: boolean;
+  /**
+   * A passage to bring into view: from the tutor (showPassage, on the lesson
+   * on screen) or from the learner following one of its cards. `key` makes the
+   * same passage pointed at twice scroll twice.
+   */
+  point: PassagePoint | null;
   error: string | null;
+}
+
+export interface PassagePoint {
+  key: number;
+  lessonId: number;
+  quote: string | null;
 }
 
 type Action =
   | { type: "send"; text: string; exerciseId?: string }
   | { type: "event"; event: TutorEvent }
   | { type: "view"; lessonId: number; manual: boolean }
+  /** The learner chose to follow a passage card: open that lesson there. */
+  | { type: "point"; lessonId: number; quote: string | null }
   | { type: "done" }
   | { type: "fail"; message: string };
 
@@ -187,9 +201,21 @@ function reducer(state: State, action: Action): State {
           : state.browsing,
       };
 
+    case "point":
+      return {
+        ...state,
+        viewingLesson: action.lessonId,
+        browsing: action.lessonId !== state.progress.currentLesson,
+        point: { key: Date.now(), lessonId: action.lessonId, quote: action.quote },
+      };
+
     case "event": {
       const e = action.event;
       switch (e.type) {
+        case "point":
+          // Only ever the lesson on screen (the server checks); the pane
+          // ignores it if the learner has moved on since.
+          return { ...state, point: { key: Date.now(), lessonId: e.lessonId, quote: e.quote } };
         case "stream":
           return { ...state, streaming: state.streaming + e.delta, thinking: false };
         case "thinking":
@@ -275,7 +301,7 @@ function reducer(state: State, action: Action): State {
             ...state,
             streaming: "",
             error:
-              "The tutor declined to answer that. Rephrase it, or ask about the lesson instead.",
+              "The tutor won't answer that one. Try rephrasing, or ask about the lesson.",
           };
         case "error":
           return { ...state, error: e.message };
@@ -308,6 +334,14 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+/** A turn the shell started on its own because a widget failed to run. */
+function isFailureReport(input: TurnInput): boolean {
+  return (
+    input.kind === "widget_interaction" &&
+    !!(input.detail as { widgetFailed?: unknown } | undefined)?.widgetFailed
+  );
+}
+
 export function SessionShell(props: SessionShellProps) {
   const [state, dispatch] = useReducer(reducer, {
     messages: props.initialMessages,
@@ -323,6 +357,7 @@ export function SessionShell(props: SessionShellProps) {
     progress: props.initialProgress,
     viewingLesson: props.initialProgress.currentLesson,
     browsing: false,
+    point: null,
     error: null,
   });
 
@@ -332,6 +367,10 @@ export function SessionShell(props: SessionShellProps) {
   const [focusWidget, setFocusWidget] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  /** Automatic widget-failure turns since the learner last acted. */
+
+  const failureReportsRef = useRef(0);
   // Read when a turn starts, not captured by `run`: the learner may have moved
   // lessons since it was created, and the server stamps widgets with this.
   const viewingRef = useRef(state.viewingLesson);
@@ -343,6 +382,9 @@ export function SessionShell(props: SessionShellProps) {
 
   const run = useCallback(
     async (input: TurnInput) => {
+      // Anything but an automatic failure report is the learner acting, which
+      // earns the tutor one more report (see onWidgetEvent).
+      if (!isFailureReport(input)) failureReportsRef.current = 0;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -371,7 +413,7 @@ export function SessionShell(props: SessionShellProps) {
         // is in Postgres, so reloading resumes exactly where this left off.
         dispatch({
           type: "fail",
-          message: "The connection dropped. Reload to pick up where this left off.",
+          message: "Connection lost. Reload to pick up where you left off.",
         });
       }
     },
@@ -411,6 +453,11 @@ export function SessionShell(props: SessionShellProps) {
     dispatch({ type: "view", lessonId, manual: true });
     player.current?.reveal("lesson");
   }, []);
+  /** A passage card in the chat, followed: the click is the learner's yes. */
+  const showPassage = useCallback((lessonId: number, quote: string | null) => {
+    dispatch({ type: "point", lessonId, quote });
+    player.current?.reveal("lesson");
+  }, []);
 
   const saveNote = useCallback(
     (lessonId: number, text: string) => {
@@ -422,6 +469,18 @@ export function SessionShell(props: SessionShellProps) {
       });
     },
     [props.courseId],
+  );
+
+  const dropNote = useCallback(
+    (index: number) => {
+      const before = notes;
+      const note = before[index];
+      if (note === undefined) return;
+      setNotes(before.filter((_, i) => i !== index));
+      // The server's list wins: the tutor may have added one meanwhile.
+      deleteNote({ courseId: props.courseId, note }).then(setNotes, () => setNotes(before));
+    },
+    [notes, props.courseId],
   );
 
   /**
@@ -469,6 +528,7 @@ export function SessionShell(props: SessionShellProps) {
    * a lesson can show a widget the course shipped and a widget the tutor wrote
    * at the same time, and the tutor has to be told which was used.
    */
+  const restored = state.widget?.key === 0;
   const onWidgetEvent = useCallback(
     (event: WidgetEvent, widgetTitle: string, widgetId?: string) => {
       if (event.type === "interact") {
@@ -497,6 +557,16 @@ export function SessionShell(props: SessionShellProps) {
       } else if (event.type === "complete") {
         input = { kind: "widget_interaction", widgetTitle, detail: event.data };
       } else {
+        // One automatic report per learner action. A failure the tutor cannot
+        // fix (a broken page, a sandbox that will not boot) otherwise loops:
+        // report, rebuild, fail, report, each a billed turn, until the learner
+        // leaves. The card still shows the failure; the learner can ask.
+        if (failureReportsRef.current >= 1) return;
+        // The widget restored on load was built and shown in an earlier visit;
+        // failing now is the page, not the tutor's code, and the learner has
+        // done nothing yet. The card says it failed; they can ask.
+        if (restored) return;
+        failureReportsRef.current += 1;
         input = {
           kind: "widget_interaction",
           widgetTitle,
@@ -510,7 +580,7 @@ export function SessionShell(props: SessionShellProps) {
       }
       void run(input);
     },
-    [run, state.busy],
+    [run, state.busy, restored],
   );
 
   const flat = useMemo(() => props.phases.flatMap((p) => p.lessons), [props.phases]);
@@ -584,8 +654,8 @@ export function SessionShell(props: SessionShellProps) {
               type="button"
               className="ui-icon-btn plain sm"
               aria-pressed={!c.outlineCollapsed}
-              aria-label={c.outlineCollapsed ? "Open the curriculum" : "Fold the curriculum"}
-              title="Curriculum  ["
+              aria-label={c.outlineCollapsed ? "Show lessons" : "Hide lessons"}
+              title="Lessons  ["
               onClick={c.toggleOutline}
             >
               <SidebarSimpleIcon size={17} />
@@ -594,7 +664,7 @@ export function SessionShell(props: SessionShellProps) {
               type="button"
               className="ui-icon-btn plain sm play-bar-tutor"
               aria-pressed={!c.tutorCollapsed}
-              aria-label={c.tutorCollapsed ? "Open the tutor" : "Fold the tutor"}
+              aria-label={c.tutorCollapsed ? "Show tutor" : "Hide tutor"}
               title="Tutor  ]"
               data-unread={c.unread || undefined}
               onClick={c.toggleTutor}
@@ -605,7 +675,7 @@ export function SessionShell(props: SessionShellProps) {
               type="button"
               className="ui-icon-btn plain sm"
               aria-pressed={c.focus}
-              aria-label={c.focus ? "Leave focus" : "Focus on the lesson"}
+              aria-label={c.focus ? "Exit focus mode" : "Focus on the lesson"}
               title={"Focus  \\"}
               onClick={c.toggleFocus}
             >
@@ -624,6 +694,7 @@ export function SessionShell(props: SessionShellProps) {
           viewing={state.viewingLesson}
           runningExample={state.progress.runningExample}
           notes={notes}
+          onDeleteNote={dropNote}
           shape={theme.shape}
           collapsed={c.outlineCollapsed}
           onSelect={view}
@@ -638,6 +709,8 @@ export function SessionShell(props: SessionShellProps) {
           position={{ index: index + 1, total }}
           completed={state.progress.completedLessons.includes(state.viewingLesson)}
           teaching={state.progress.currentLesson === state.viewingLesson}
+          tutorStarted={state.messages.some((m) => m.role === "assistant")}
+          point={state.point}
           shape={theme.shape}
           titleOf={(id) => titles.get(id)}
           // Only over the lesson it was written for. Elsewhere the pane shows
@@ -663,6 +736,9 @@ export function SessionShell(props: SessionShellProps) {
           runs={state.runs}
           liveWidget={state.widget ? { id: state.widget.id, slot: state.widget.slot } : null}
           onShowWidget={showWidget}
+          viewingLesson={state.viewingLesson}
+          titleOf={(id) => titles.get(id)}
+          onShowPassage={showPassage}
           commands={props.commands}
           context={{ lessonTitle: viewing?.title ?? "", lessonId: state.viewingLesson, done, total }}
           collapsed={c.tutorCollapsed}

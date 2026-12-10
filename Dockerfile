@@ -29,5 +29,9 @@ COPY --from=build /app/lib/db/migrations ./lib/db/migrations
 # is mounted read-only into the workshop box, so it travels whole: kit,
 # references and examples.
 COPY --from=build /app/skills ./skills
+# The narration renderer, for the builder's narration pass. The image has no
+# Python or GPU, so the pass skips itself unless a deployment adds both and
+# sets NARRATION_PYTHON (see narration/setup.sh).
+COPY --from=build /app/narration ./narration
 EXPOSE 3000
 CMD ["node", "server.js"]

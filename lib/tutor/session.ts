@@ -32,6 +32,7 @@ import { getOrCreateProgress, noteSessionStart } from "@/lib/progress";
 import { recordTurnUsage, track } from "@/lib/analytics";
 import { graderSandbox } from "@/lib/sandbox";
 import { buildCourseLayer } from "./prompt";
+import { recipesStale } from "./recipes";
 import {
   MIN_CACHEABLE_PREFIX_TOKENS,
   replayHistory,
@@ -57,6 +58,33 @@ import {
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY
 
 const MAX_TOOL_ITERATIONS = 12;
+
+/**
+ * What the API does with a thinking block whose conversation changed.
+ *
+ * The history is append-only, so inside a session nothing ever mismatches.
+ * A release does: adding or rewording a tool edits `tools`, which every stored
+ * session's earlier thinking was produced under, and with this unset Opus 5.5
+ * may answer that session's next turn with a 400. "drop_block" discards the
+ * stale blocks once and carries on (the model thinks again where they were).
+ * Each drop is logged, so an accidental history edit still shows up;
+ * scripts/thinking-binding-probe.ts checks replay exactness with "error".
+ */
+const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
+const THINKING = {
+  type: "adaptive",
+  block_binding: { prefix_mismatch_behavior: "drop_block" },
+} as const;
+
+/** One line per response that dropped thinking, with why. */
+function logDroppedThinking(sessionId: string, message: unknown): void {
+  const entries =
+    (message as { input_transformations?: { type?: string; reason?: string }[] }).input_transformations ?? [];
+  const dropped = entries.filter((e) => e.type === "thinking_dropped");
+  if (dropped.length === 0) return;
+  const reasons = [...new Set(dropped.map((e) => e.reason ?? "unknown"))].join(", ");
+  console.warn(`[tutor] session ${sessionId}: dropped ${dropped.length} thinking block(s) (${reasons})`);
+}
 
 export class SessionNotFoundError extends Error {}
 
@@ -310,7 +338,10 @@ export class TutorSession {
   }
 
   /** Layer 4 — volatile per-turn state. Rebuilt from Postgres, never cached. */
-  private async stateMessage(place: TurnPlace): Promise<{
+  private async stateMessage(
+    place: TurnPlace,
+    history: Anthropic.MessageParam[],
+  ): Promise<{
     message: Anthropic.MessageParam;
     text: string;
     currentLesson: number;
@@ -336,6 +367,7 @@ export class TutorSession {
         viewed && viewed.lesson.id !== p.currentLesson
           ? { lesson: viewed.lesson.id, title: viewed.lesson.title }
           : undefined,
+      recipesStale: recipesStale(history),
     });
 
     return {
@@ -409,7 +441,7 @@ export class TutorSession {
 
     // Volatile state goes HERE, after the cached history — never in `system`.
     // This is the whole reason the prefix stays warm across a lesson change.
-    const state = await this.stateMessage(place);
+    const state = await this.stateMessage(place, messages);
     // Kept in place for the rest of the turn and replayed there afterwards:
     // the history only ever grows at the end.
     await this.append("system", state.text);
@@ -437,11 +469,18 @@ export class TutorSession {
           system: this.systemBlocks(),
           tools: TUTOR_TOOLS,
           messages: withCacheBreakpoints(messages),
+          // `block_binding` is typed only in the SDK's beta namespace; the
+          // header below is what lets the API accept it.
+          thinking: THINKING as unknown as Anthropic.MessageCreateParams["thinking"],
         },
-        { signal },
+        { signal, headers: { "anthropic-beta": THINKING_BINDING_BETA } },
       );
 
       for await (const event of stream) {
+        if (event.type === "message_start") {
+          logDroppedThinking(this.row.id, event.message);
+          continue;
+        }
         if (event.type !== "content_block_delta") continue;
         if (event.delta.type === "text_delta") {
           yield { type: "stream", delta: event.delta.text };
@@ -491,7 +530,7 @@ export class TutorSession {
         if (response.stop_reason === "max_tokens") {
           yield {
             type: "error",
-            message: "The tutor hit its output limit mid-answer. Ask it to continue.",
+            message: "The tutor ran out of room mid-answer. Ask it to keep going.",
           };
         }
         yield { type: "message", content: response.content };
@@ -524,7 +563,7 @@ export class TutorSession {
 
     yield {
       type: "error",
-      message: `Tutor exceeded ${MAX_TOOL_ITERATIONS} tool rounds in one turn and was stopped.`,
+      message: `The tutor took more than ${MAX_TOOL_ITERATIONS} steps on one answer and was stopped. Try asking again.`,
     };
   }
 }

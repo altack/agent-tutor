@@ -6,7 +6,7 @@ import { GroundedArt, PlanArt, SandboxArt, TeachArt, VersionArt } from "@/compon
 
 export const metadata: Metadata = {
   title: "How it works",
-  description: "Where course content comes from, what the tutor can see, and what runs inside a sandbox.",
+  description: "Where lessons come from, what the tutor sees, and how your code gets tested.",
 };
 
 const SECTIONS = [
@@ -14,22 +14,22 @@ const SECTIONS = [
     id: "content",
     tone: "butter",
     Art: GroundedArt,
-    nav: "Where content comes from",
-    heading: "Every lesson comes from material somebody brought",
+    nav: "Where lessons come from",
+    heading: "Every lesson starts with your sources",
     paras: [
-      "A course starts as documentation, a spec, notes, a transcript or a page. It is read and split into sources, a curriculum is planned that genuinely covers them, and each lesson is written from only the sources it was mapped to.",
-      "Where those sources do not cover an objective, the lesson is told to leave the gap rather than fill it from the model's own knowledge. Then every lesson is reviewed against its sources before the course is published.",
+      "You bring docs, notes, a spec or a web page. Each lesson is written only from the sources it maps to, and leaves a gap where they're silent.",
+      "Then a second AI hunts for claims your sources don't back up. Each one gets fixed, or proven with a quote.",
     ],
   },
   {
     id: "plan",
     tone: "lav",
     Art: PlanArt,
-    nav: "How it is planned",
+    nav: "How it's planned",
     heading: "Planned first, written second",
     paras: [
-      "Planning and writing are separate passes. The plan is the smallest curriculum that reaches your goal; lessons are then written a few at a time, so the last one gets the same care as the first.",
-      "Your goal, level and pace steer the shape of the plan. They never become content: only your sources do.",
+      "First a plan: the shortest path to your goal. Then the lessons, a few at a time, so the last gets the same care as the first.",
+      "Your goal, level and pace shape the plan. Only your sources become content, and a few ideas that are easier to see get a diagram you can click through.",
     ],
   },
   {
@@ -39,19 +39,19 @@ const SECTIONS = [
     nav: "What the tutor sees",
     heading: "A tutor that knows where you are",
     paras: [
-      "The tutor reads lessons from a frozen copy of the course as you reach them. It knows which lesson you are on, what you have finished and what you asked before, and it teaches one idea at a time.",
-      "When an explanation is not landing, it writes a small interactive piece for that exact misunderstanding. When you use it, that arrives as a distinct kind of event: a widget cannot speak as you, and the tutor knows which is which.",
+      "The tutor knows which lesson you're on, what you've finished and what you asked before. It teaches one idea at a time.",
+      "Stuck? It builds a small widget for exactly that idea. Your clicks reach the tutor as clicks, so a widget can never speak for you.",
     ],
   },
   {
     id: "sandbox",
     tone: "rose",
     Art: SandboxArt,
-    nav: "What runs behind a wall",
-    heading: "Real tests, run behind a wall",
+    nav: "How your code is tested",
+    heading: "Real tests in a locked box",
     paras: [
-      "Exercise code runs in an isolated sandbox with network access denied and a timeout enforced. It is the real test suite, so the failure you see is the real failure.",
-      "The interactive pieces the tutor writes are untrusted too. They run in their own sandbox, and one that breaks shows a failure panel rather than taking the page down.",
+      "Your code runs in a sandbox with no internet and a time limit. It's the real test suite, so the failure you see is real.",
+      "Widgets the tutor builds run in their own sandbox too. If one breaks, you get an error panel, not a broken page.",
     ],
   },
   {
@@ -59,10 +59,10 @@ const SECTIONS = [
     tone: "sky",
     Art: VersionArt,
     nav: "Why versions stay put",
-    heading: "Versions do not move under you",
+    heading: "No surprises mid-course",
     paras: [
-      "Every build produces a new, immutable version. When you start a course, your session pins the version that existed at that moment.",
-      "If it is rebuilt while you are partway through, your curriculum does not change shape mid-course. You pick up the new version the next time you start fresh.",
+      "Every build makes a new version that never changes. Your session sticks to the version you started.",
+      "If the course is rebuilt while you're halfway through, your lessons stay put. You get the new version next time you start fresh.",
     ],
   },
 ] as const;
@@ -73,11 +73,8 @@ export default async function HowItWorksPage() {
     <>
       <header className="hw-head ui-rise">
         <p className="ui-kicker">How it works</p>
-        <h1>How a course gets made here</h1>
-        <p>
-          Most of what makes this different is not visible in the interface, so it is written down here: where the
-          words come from, what the tutor can see, and what is kept behind a wall.
-        </p>
+        <h1>How a course gets made</h1>
+        <p>Most of the work happens out of sight. Here it is, step by step.</p>
       </header>
 
       <nav className="hw-toc" aria-label="On this page">
@@ -107,8 +104,8 @@ export default async function HowItWorksPage() {
       </div>
 
       <section className="mk-final tone-lav" aria-labelledby="hw-h-final">
-        <h2 id="hw-h-final">See it on something you care about</h2>
-        <p>Bring one document and a goal. The course is ready in a few minutes.</p>
+        <h2 id="hw-h-final">Try it on your own docs</h2>
+        <p>Bring one document and a goal. That&apos;s enough.</p>
         <div className="mk-actions">
           <Link href={user ? "/create" : "/login?mode=signup"} className="ui-btn primary lg">
             Build a course <ArrowRightIcon size={16} weight="bold" />

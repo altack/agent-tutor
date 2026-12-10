@@ -1,8 +1,8 @@
 /**
  * Register local files as course sources, without going through a browser.
  *
- * Studio's own upload path is `addSourceFromFile` -> `ingestFile` ->
- * `storeSource`. This calls the same `storeSource`, so a source added here is
+ * Create's upload path is `ingestFile` -> `storeSource` (app/actions/goal.ts).
+ * This calls the same `storeSource`, so a source added here is
  * indistinguishable from one a creator dropped on the page: same duplicate
  * detection by content hash, same generated filename under UPLOAD_ROOT, same
  * row shape for the builder to read.

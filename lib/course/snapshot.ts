@@ -12,6 +12,8 @@
  *         lessons/{id}.json    body + exercise + widgets
  *         widgets/{id}.json    publish-time Arrow source
  *         exercises/{id}.json  starter code + harness
+ *         figures/{id}.html    interactive diagrams (and {id}-light.html)
+ *         narration/{id}.mp3   the lesson's recorded voice-over
  *       v1.1.0/ ...
  *
  * Immutability is enforced by the kernel, not by discipline: the Next container
@@ -27,6 +29,7 @@ import type {
   Exercise,
   Figure,
   Lesson,
+  Narration,
   Phase,
   SnapshotManifest,
   WidgetDef,
@@ -99,6 +102,20 @@ function versionDir(courseId: string, version: string): string {
 
 async function readJson<T>(file: string): Promise<T> {
   return JSON.parse(await fs.readFile(file, "utf8")) as T;
+}
+
+/**
+ * The fingerprint a narration carries of the lesson body it was written from.
+ * Here rather than in ./narration because the app reads snapshots too, and
+ * that module is builder-only.
+ */
+export function narrationHash(content: string): string {
+  return createHash("sha256").update(content).digest("hex");
+}
+
+/** The lesson's narration still matches its body. */
+export function narrationCurrent(lesson: Pick<Lesson, "content" | "narration">): boolean {
+  return Boolean(lesson.narration && lesson.narration.contentHash === narrationHash(lesson.content));
 }
 
 /**
@@ -304,9 +321,23 @@ export async function readFigure(
   }
 }
 
+/** One lesson's recorded voice-over, as MP3 bytes. */
+export async function readNarration(
+  snapshot: Pick<CourseSnapshot, "dir" | "version">,
+  lessonId: number,
+): Promise<Buffer> {
+  if (!Number.isInteger(lessonId) || lessonId < 0) throw new SnapshotError("lessonId must be an integer");
+  try {
+    return await fs.readFile(path.join(snapshot.dir, "narration", `${lessonId}.mp3`));
+  } catch {
+    throw new SnapshotError(`narration for lesson ${lessonId} not found in ${snapshot.version}`);
+  }
+}
+
 /**
  * A published version read back whole, in the shape `writeSnapshot` takes:
- * every lesson body, and every figure with its pages. For republishing a
+ * every lesson body, every figure with its pages, and every narration with
+ * its audio. For republishing a
  * course with one part changed (`builder figure` adds a figure to a lesson)
  * without rebuilding the rest. Builder process only, in practice; reading is
  * harmless anywhere.
@@ -329,6 +360,9 @@ export async function loadDefinition(
             return { ...f, html, ...(light !== html ? { htmlLight: light } : {}) };
           }),
         );
+      }
+      if (lesson.narration) {
+        lesson.narration = { ...lesson.narration, audio: new Uint8Array(await readNarration(loaded, lesson.id)) };
       }
       lessons.push(lesson);
     }
@@ -388,6 +422,8 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
   manifestDigest: string;
   lessonCount: number;
   phaseCount: number;
+  /** Lessons whose narration was left out because their body had changed since it was recorded. */
+  narrationDropped: number[];
 }> {
   if (!IS_BUILDER) {
     throw new SnapshotError(
@@ -415,6 +451,7 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
   await fs.mkdir(path.join(tmpDir, "widgets"), { recursive: true });
   await fs.mkdir(path.join(tmpDir, "exercises"), { recursive: true });
   await fs.mkdir(path.join(tmpDir, "figures"), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, "narration"), { recursive: true });
 
   const checksums: Record<string, string> = {};
   const writeRaw = async (rel: string, body: string) => {
@@ -422,6 +459,11 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
     checksums[rel] = createHash("sha256").update(body).digest("hex");
   };
   const write = (rel: string, value: unknown) => writeRaw(rel, JSON.stringify(value, null, 2));
+  const writeBytes = async (rel: string, body: Uint8Array) => {
+    await fs.writeFile(path.join(tmpDir, rel), body);
+    checksums[rel] = createHash("sha256").update(body).digest("hex");
+  };
+  const narrationDropped: number[] = [];
 
   let lessonCount = 0;
   for (const phase of snapshot.phases) {
@@ -439,9 +481,25 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
         if (figure.htmlLight) await writeRaw(`figures/${figure.id}-light.html`, figure.htmlLight);
         figures.push({ id: figure.id, title: figure.title, caption: figure.caption });
       }
+      // The audio goes to its own file too. A narration recorded from an
+      // earlier body (the review revised the lesson, say) reads a lesson that
+      // no longer exists, so it is left out rather than shipped.
+      let narration: Narration | undefined;
+      if (lesson.narration) {
+        if (!narrationCurrent(lesson)) {
+          narrationDropped.push(lesson.id);
+        } else {
+          const { audio, ...meta } = lesson.narration;
+          if (!audio?.byteLength) throw new SnapshotError(`narration for lesson ${lesson.id} has no audio`);
+          await writeBytes(`narration/${lesson.id}.mp3`, audio);
+          narration = { ...meta, file: `${lesson.id}.mp3` };
+        }
+      }
+      const { narration: _incoming, ...body } = lesson;
       await write(`lessons/${lesson.id}.json`, {
-        ...lesson,
+        ...body,
         ...(lesson.figures ? { figures } : {}),
+        ...(narration ? { narration } : {}),
       });
       lessonCount++;
       if (lesson.exercise) await write(`exercises/${lesson.exercise.id}.json`, lesson.exercise);
@@ -489,6 +547,7 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
     manifestDigest: createHash("sha256").update(manifestBody).digest("hex"),
     lessonCount,
     phaseCount: snapshot.phases.length,
+    narrationDropped,
   };
 }
 
@@ -536,8 +595,8 @@ function courseDir(courseId: string): string {
  *
  * Builder-only, for the same reason writing is: the app container mounts this
  * tree `:ro`, so a Server Action that deleted snapshots would be claiming a
- * permission it does not have. Deleting a course from Studio removes the
- * database rows; `reapOrphanSnapshots` in the builder removes what they
+ * permission it does not have. Deleting a course's database rows (by SQL,
+ * since there is no delete in the app now); `reapOrphanSnapshots` in the builder removes what they
  * pointed at.
  */
 export async function removeCourseSnapshots(courseId: string): Promise<boolean> {

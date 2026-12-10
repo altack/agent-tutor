@@ -45,6 +45,8 @@ export interface PublishResult {
   dir: string;
   lessonCount: number;
   phaseCount: number;
+  /** Lessons whose narration was left out: their body changed after it was recorded. */
+  narrationDropped: number[];
 }
 
 export class PublishError extends Error {}
@@ -85,6 +87,7 @@ export async function publishSnapshot(input: PublishInput): Promise<PublishResul
     dir: written.dir,
     lessonCount: written.lessonCount,
     phaseCount: written.phaseCount,
+    narrationDropped: written.narrationDropped,
   };
 }
 

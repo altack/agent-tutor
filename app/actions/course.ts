@@ -5,9 +5,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { enrollments, sessions } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
-import { findLesson, loadSnapshot, readLesson } from "@/lib/course/snapshot";
+import { findLesson, loadSnapshot, narrationCurrent, readLesson } from "@/lib/course/snapshot";
+import { checkpointQuestions, type CheckpointView } from "@/lib/course/checkpoint";
 import { publishedVersion } from "@/lib/course/owner";
 import { stripRedundantTitle } from "@/lib/course/lesson-body";
+import { FIGURE_BASE_REV } from "@/lib/course/figure-base";
 import { buildWidgetContext } from "@/lib/course/widget-context";
 import { latestSubmission, type LastSubmission } from "@/lib/exercises";
 
@@ -42,6 +44,17 @@ export interface PublishedWidget {
   context: Record<string, unknown>;
 }
 
+/**
+ * The lesson's recorded voice-over. Each segment names the block of the body
+ * it talks about (numbered by `lessonBlocks`), so the reader can mark it.
+ */
+export interface NarrationView {
+  /** The MP3, served by app/api/narration. */
+  src: string;
+  durationS: number;
+  segments: { block: number; start: number; end: number }[];
+}
+
 export interface FigureView {
   id: string;
   title: string;
@@ -61,6 +74,9 @@ export interface LessonView {
   widgets: PublishedWidget[];
   /** Built in advance with the Anatomy skill; framed, never inlined. */
   figures: FigureView[];
+  narration: NarrationView | null;
+  /** On the last lesson of a phase that has one: the phase's checkpoint. */
+  checkpoint: CheckpointView | null;
   prevId: number | null;
   nextId: number | null;
 }
@@ -155,9 +171,27 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
       id: f.id,
       title: f.title,
       caption: f.caption,
-      src: `/api/figure/${courseId}/${version}/${encodeURIComponent(f.id)}`,
+      src: `/api/figure/${courseId}/${version}/${encodeURIComponent(f.id)}?b=${FIGURE_BASE_REV}`,
     })),
+    // Only a narration that matches this body; `writeSnapshot` already drops
+    // a stale one, and this holds for versions written before it did.
+    narration:
+      lesson.narration && narrationCurrent(lesson)
+        ? {
+            src: `/api/narration/${courseId}/${version}/${lesson.id}`,
+            durationS: lesson.narration.durationS,
+            segments: lesson.narration.segments.map(({ block, start, end }) => ({ block, start, end })),
+          }
+        : null,
+    checkpoint: checkpointFor(found),
     prevId: i > 0 ? (flat[i - 1] ?? null) : null,
     nextId: i >= 0 && i < flat.length - 1 ? (flat[i + 1] ?? null) : null,
   };
+}
+
+/** The phase's checkpoint, when this is the phase's last lesson and it has questions. */
+function checkpointFor(found: ReturnType<typeof findLesson>): CheckpointView | null {
+  if (!found || found.phase.lessons.at(-1)?.id !== found.lesson.id) return null;
+  const questions = checkpointQuestions(found.phase.quiz);
+  return questions.length ? { phaseTitle: found.phase.title, questions } : null;
 }

@@ -5,24 +5,32 @@ import {
   ArrowDownIcon,
   ArrowRightIcon,
   ArrowUpIcon,
+  ArticleIcon,
   CaretLeftIcon,
   CaretRightIcon,
   ChalkboardTeacherIcon,
   CheckIcon,
   NotePencilIcon,
+  PresentationIcon,
   QuestionIcon,
   SparkleIcon,
+  SpeakerHighIcon,
   TrophyIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import type { WidgetEvent } from "@/components/arrow-island";
 import { FigureFrame } from "@/components/figure-frame";
-import { Markdown } from "@/components/markdown";
 import { LessonHero } from "@/components/player/lesson-hero";
+import { LessonProse, type SlidePlan } from "@/components/player/lesson-prose";
+import { Checkpoint } from "@/components/player/checkpoint";
+import { sharedAnswersMessage } from "@/lib/course/shared-answers";
 import { ExerciseCard, type ExerciseRun } from "@/components/player/exercise-card";
 import { Island } from "@/components/player/island";
+import { Narrator, type NarratorControl } from "@/components/player/narrator";
 import { fetchLesson, type LessonView as Lesson } from "@/app/actions/course";
-import type { WidgetMount } from "@/components/session-shell";
+import type { PassagePoint, WidgetMount } from "@/components/session-shell";
+import { normalizePassage, passageLead } from "@/lib/course/passage";
+import { placedWidgets } from "@/lib/markdown/lesson-markdown";
 import type { Shape } from "@/lib/ui/course-theme";
 
 export interface LessonViewProps {
@@ -34,6 +42,10 @@ export interface LessonViewProps {
   completed: boolean;
   /** The tutor is teaching this lesson right now. */
   teaching: boolean;
+  /** The tutor has said something in this session (not just been opened). */
+  tutorStarted: boolean;
+  /** A passage to bring into view once its lesson is on screen. */
+  point: PassagePoint | null;
   shape: Shape;
   titleOf: (lessonId: number) => string | undefined;
   widget: WidgetMount | null;
@@ -48,10 +60,33 @@ export interface LessonViewProps {
   onNote: (lessonId: number, text: string) => void;
 }
 
+/**
+ * The element on screen that holds a quoted passage: the top-level block, or
+ * the list item or table row inside it, so a quote from one bullet lights that
+ * bullet and not the whole list. Falls back to the quote's first words when
+ * the whole of it spans two blocks.
+ */
+function passageElement(root: HTMLElement | null, quote: string): HTMLElement | null {
+  const prose = root?.querySelector(":scope > .prose");
+  if (!prose) return null;
+  const blocks = Array.from(prose.children) as HTMLElement[];
+  const has = (el: Element, q: string) => normalizePassage(el.textContent ?? "").includes(q);
+  for (const q of [normalizePassage(quote), passageLead(quote)]) {
+    if (!q) continue;
+    const block = blocks.find((b) => has(b, q));
+    if (!block) continue;
+    const part = Array.from(block.querySelectorAll<HTMLElement>("li, tr")).find((el) => has(el, q));
+    return part ?? block;
+  }
+  return null;
+}
+
 interface Selection {
   text: string;
   x: number;
   y: number;
+  /** The lesson block the selection starts in, when the narration can start there. */
+  from: number | null;
 }
 
 /**
@@ -74,10 +109,37 @@ export function LessonView(props: LessonViewProps) {
   const [noting, setNoting] = useState(false);
   const [draft, setDraft] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
+  const narrator = useRef<NarratorControl>(null);
   const [flash, setFlash] = useState<string | null>(null);
+
+  // Slide mode: one section of the lesson at a time. The choice is the
+  // learner's and outlives the lesson; read after mount so the server render
+  // and the first client render agree.
+  const [slides, setSlides] = useState(false);
+  const [slide, setSlide] = useState(0);
+  const [plan, setPlan] = useState<SlidePlan | null>(null);
+  useEffect(() => {
+    setSlides(window.localStorage.getItem(MODE_KEY) === "slides");
+  }, []);
+  const toggleSlides = () => {
+    setSlides((on) => {
+      window.localStorage.setItem(MODE_KEY, on ? "page" : "slides");
+      return !on;
+    });
+    setSlide(0);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
+
+  // A course widget's answer stays with the learner until they choose to
+  // share it: built into every lesson, an automatic turn per answer would be
+  // the tutor interrupting, and a bill nobody asked for.
+  // Every answer is kept, so sharing a multi-round check sends what was
+  // missed, not only the final score.
+  const [held, setHeld] = useState<Record<string, { answers: unknown[]; result?: unknown }>>({});
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const proseRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
 
   // The tutor's widget: where it is relative to the reader, and whether it
@@ -179,8 +241,36 @@ export function LessonView(props: LessonViewProps) {
     setNoting(false);
     setDraft("");
     setSelection(null);
+    setSlide(0);
+    setPlan(null);
+    setHeld({});
     scrollRef.current?.scrollTo({ top: 0 });
   }, [lessonId]);
+
+  // The tutor pointed at a passage, or the learner followed one of its cards.
+  // Waits for that lesson's body to be on screen, then scrolls to it once.
+  const pointed = useRef(0);
+  const point = props.point;
+  useEffect(() => {
+    if (!point || point.key === pointed.current || loading || lesson?.id !== point.lessonId) return;
+    const frame = requestAnimationFrame(() => {
+      pointed.current = point.key;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const target = point.quote ? passageElement(proseRef.current, point.quote) : null;
+      if (!target) {
+        if (slides) setSlide(0);
+        scrollRef.current?.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+        return;
+      }
+      if (slides) turnTo(target);
+      target.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+      target.removeAttribute("data-pointed");
+      void target.offsetWidth; // restart the highlight when pointed at twice
+      target.setAttribute("data-pointed", "");
+      window.setTimeout(() => target.removeAttribute("data-pointed"), 2600);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [point, loading, lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reading progress, written straight to the bar: a re-render per scroll
   // event would be the most expensive way to move one line.
@@ -223,6 +313,7 @@ export function LessonView(props: LessonViewProps) {
         text: text.slice(0, 600),
         x: Math.min(Math.max(rect.left + rect.width / 2 - host.left, 120), host.width - 120),
         y: rect.top - host.top + scroller.scrollTop,
+        from: narrator.current?.blockOf(range.startContainer) ?? null,
       });
     };
     const onUp = () => window.setTimeout(read, 0);
@@ -256,6 +347,11 @@ export function LessonView(props: LessonViewProps) {
     props.onAskTutor(`Explain this from lesson ${lessonId}, in other words than the lesson uses: "${selection.text}"`);
     clearSelection();
   };
+  const listen = () => {
+    if (selection?.from == null) return;
+    narrator.current?.playFrom(selection.from);
+    clearSelection();
+  };
   const keep = () => {
     if (!selection) return;
     props.onNote(lessonId, `“${selection.text}”`);
@@ -265,11 +361,114 @@ export function LessonView(props: LessonViewProps) {
 
   const prevId = lesson?.prevId ?? null;
   const nextId = lesson?.nextId ?? null;
-  const teachPrompt = lesson
-    ? props.completed
-      ? `Give me a harder question on lesson ${lesson.id}: ${lesson.title}`
-      : `Teach me lesson ${lesson.id}: ${lesson.title}`
-    : "";
+
+  const lastSlide = (plan?.count ?? 1) - 1;
+  const onFirst = !slides || slide === 0;
+  const onLast = !slides || slide >= lastSlide;
+  const go = (to: number) => {
+    const next = Math.min(Math.max(to, 0), lastSlide);
+    if (next === slide) return;
+    setSlide(next);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
+  /** Turn to the slide that holds this element of the prose. */
+  function turnTo(el: Element) {
+    const prose = proseRef.current?.querySelector(":scope > .prose");
+    if (!prose || !plan) return;
+    let top: Element | null = el;
+    while (top && top.parentElement !== prose) top = top.parentElement;
+    const i = top ? Array.from(prose.children).indexOf(top) : -1;
+    if (i >= 0 && plan.slideOf[i] !== undefined) setSlide(plan.slideOf[i]!);
+  }
+
+  // Arrow keys turn slides, unless the learner is typing or inside a widget.
+  useEffect(() => {
+    if (!slides) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable], .play-editor, .play-island, .monaco-editor")) return;
+      e.preventDefault();
+      go(slide + (e.key === "ArrowRight" ? 1 : -1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const placed = lesson ? new Set(placedWidgets(lesson.content)) : new Set<string>();
+  const courseWidget = (w: Lesson["widgets"][number]) => (
+    <Island
+      key={w.id}
+      kind="course"
+      title={w.title}
+      label="Part of this lesson"
+      source={w.source}
+      context={w.context}
+      onEvent={(e) => {
+        if (e.type === "answer") {
+          setHeld((h) => ({ ...h, [w.id]: { ...h[w.id], answers: [...(h[w.id]?.answers ?? []), e.data] } }));
+        } else if (e.type === "complete") {
+          setHeld((h) => ({ ...h, [w.id]: { answers: h[w.id]?.answers ?? [], result: e.data } }));
+        } else if (e.type === "error") {
+          // The course shipped this check; the tutor cannot repair it, so a
+          // report would only be a billed turn the learner never asked for.
+          // The card shows the failure, and the learner can still ask.
+          console.warn(`course widget ${w.id} failed: ${e.data}`);
+        } else {
+          props.onWidgetEvent(e, w.title, w.id);
+        }
+      }}
+      foot={
+        held[w.id] ? (
+          <span className="play-island-share">
+            <span>
+              {held[w.id]!.result !== undefined
+                ? "Done. Want to talk it over?"
+                : `${held[w.id]!.answers.length} answered so far. Share them whenever you like.`}
+            </span>
+            <button
+              type="button"
+              className="ui-btn ghost sm"
+              onClick={() => {
+                const { answers, result } = held[w.id]!;
+                // Sent as what the learner would have typed: a list they can
+                // read in the dock, not the widget's raw payload.
+                props.onAskTutor(sharedAnswersMessage(w.title, answers, result));
+                setHeld(({ [w.id]: _, ...rest }) => rest);
+              }}
+            >
+              <ChalkboardTeacherIcon size={14} weight="fill" /> Talk it over with your tutor
+            </button>
+          </span>
+        ) : (
+          "Try it. Your answer stays here unless you share it."
+        )
+      }
+    />
+  );
+  // One button, three jobs. It used to always say "Teach me lesson N", which
+  // the tutor read as "start over" when it was already partway through this
+  // lesson, and politely refused.
+  const teach = !lesson
+    ? null
+    : props.completed
+      ? {
+          label: "Test me on this",
+          title: "A harder question on this lesson",
+          prompt: `Give me a harder question on lesson ${lesson.id}: ${lesson.title}`,
+        }
+      : props.teaching && props.tutorStarted
+        ? {
+            label: "Keep going",
+            title: "Pick up where the tutor left off in this lesson",
+            prompt: `Keep going with lesson ${lesson.id} from where we left off.`,
+          }
+        : {
+            label: "Teach me this",
+            title: "The tutor walks you through this lesson, one idea at a time",
+            prompt: `Teach me lesson ${lesson.id}: ${lesson.title}`,
+          };
 
   return (
     <div className="play-scroll play-lesson-scroll" ref={scrollRef}>
@@ -302,8 +501,8 @@ export function LessonView(props: LessonViewProps) {
             onEvent={(e) => onWidgetEvent(e, props.widget!.title, props.widget!.id)}
             foot={
               props.widget.key === 0
-                ? "Restored from earlier in this session. Its own state resets on reload; the tutor's memory of it does not."
-                : "Answer or explore here. It reaches the tutor the same way typing does."
+                ? "Restored from earlier. Its state resets on reload, but the tutor still remembers it."
+                : "Answer or explore here. The tutor sees it like a typed reply."
             }
           />
         )}
@@ -312,7 +511,7 @@ export function LessonView(props: LessonViewProps) {
           <p className="play-alert" role="alert">
             <WarningCircleIcon size={16} weight="fill" />
             <span>
-              <strong>Could not load this lesson.</strong> {error}
+              <strong>Couldn't load this lesson.</strong> {error}
             </span>
           </p>
         )}
@@ -321,6 +520,7 @@ export function LessonView(props: LessonViewProps) {
 
         {lesson && (
           <div className="play-lesson-body" key={lesson.id} data-loading={loading || undefined}>
+            {onFirst && (
             <LessonHero
               shape={props.shape}
               phaseTitle={lesson.phaseTitle}
@@ -345,33 +545,44 @@ export function LessonView(props: LessonViewProps) {
                 ) : undefined
               }
             />
+            )}
 
             {/* Built in advance by the builder: the lesson's idea as something
                 to watch. Ahead of the prose, because the object is the mental
                 model the prose then names. */}
-            {lesson.figures.map((f) => (
-              <FigureFrame key={f.id} figure={f} />
-            ))}
+            {/* The bar goes first, straight under the header: below a figure
+                it sat out of sight, and turning slides on looked like nothing
+                happened. */}
+            {slides && plan && plan.count > 1 && (
+              <SlideBar plan={plan} slide={slide} onGo={go} place="top" />
+            )}
 
-            <div className="play-prose">
-              <Markdown>{lesson.content}</Markdown>
-            </div>
+            {onFirst && lesson.figures.map((f) => <FigureFrame key={f.id} figure={f} />)}
 
             {/* Widgets the COURSE ships: part of the lesson, identical for
-                every learner, so no "built for you" framing. */}
-            {lesson.widgets.map((w) => (
-              <Island
-                key={w.id}
-                kind="course"
-                title={w.title}
-                label="Part of this lesson"
-                source={w.source}
-                context={w.context}
-                onEvent={(e) => props.onWidgetEvent(e, w.title, w.id)}
-              />
-            ))}
+                every learner, so no "built for you" framing. The lesson
+                places them with `:::widget <id>`; any it does not place
+                follow the prose. */}
+            <LessonProse
+              content={lesson.content}
+              proseRef={proseRef}
+              slides={slides}
+              slide={slide}
+              onPlan={setPlan}
+              onSwipe={(dir) => go(slide + dir)}
+              renderWidget={(id) => {
+                const w = lesson.widgets.find((x) => x.id === id);
+                return w ? courseWidget(w) : null;
+              }}
+            />
 
-            {lesson.exercise && (
+            {slides && plan && plan.count > 1 && (
+              <SlideBar plan={plan} slide={slide} onGo={go} place="bottom" nextLesson={onLast && nextId !== null ? () => props.onNavigate(nextId) : undefined} />
+            )}
+
+            {onLast && lesson.widgets.filter((w) => !placed.has(w.id)).map(courseWidget)}
+
+            {onLast && lesson.exercise && (
               <ExerciseCard
                 // One editor per exercise: moving lessons builds a new one
                 // rather than re-pointing the old one at different code.
@@ -386,6 +597,10 @@ export function LessonView(props: LessonViewProps) {
               />
             )}
 
+            {onLast && lesson.checkpoint && (
+              <Checkpoint key={`ck-${lesson.id}`} checkpoint={lesson.checkpoint} onAskTutor={props.onAskTutor} />
+            )}
+
             {noting && (
               <div className="play-note-card ui-rise">
                 <label className="ui-label" htmlFor="lesson-note">
@@ -398,7 +613,7 @@ export function LessonView(props: LessonViewProps) {
                   autoFocus
                   value={draft}
                   maxLength={2000}
-                  placeholder="What you want to remember from this."
+                  placeholder="What do you want to remember?"
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && draft.trim()) {
@@ -430,7 +645,7 @@ export function LessonView(props: LessonViewProps) {
               </div>
             )}
 
-            {nextId !== null ? (
+            {!onLast ? null : nextId !== null ? (
               <button type="button" className="play-upnext" onClick={() => props.onNavigate(nextId)}>
                 <span className="play-upnext-text">
                   <span className="ui-kicker">Up next · Lesson {nextId}</span>
@@ -447,7 +662,7 @@ export function LessonView(props: LessonViewProps) {
                 </span>
                 <span className="play-upnext-text">
                   <span className="ui-kicker">The last lesson</span>
-                  <strong>You have reached the end of {props.courseName}</strong>
+                  <strong>That's the end of {props.courseName}</strong>
                 </span>
                 <button
                   type="button"
@@ -464,7 +679,7 @@ export function LessonView(props: LessonViewProps) {
         {!lesson && !loading && !error && (
           <div className="ui-empty">
             <p className="ui-empty-title">{props.courseName}</p>
-            <p className="ui-empty-body">Pick a lesson from the curriculum, or ask the tutor to start.</p>
+            <p className="ui-empty-body">Pick a lesson, or ask the tutor to start.</p>
           </div>
         )}
       </article>
@@ -484,8 +699,17 @@ export function LessonView(props: LessonViewProps) {
           <span aria-hidden="true" />
           <button type="button" onClick={keep}>
             <NotePencilIcon size={14} weight="bold" />
-            Keep as note
+            Save as note
           </button>
+          {selection.from !== null && (
+            <>
+              <span aria-hidden="true" />
+              <button type="button" onClick={listen}>
+                <SpeakerHighIcon size={14} weight="fill" />
+                Listen from here
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -516,14 +740,48 @@ export function LessonView(props: LessonViewProps) {
             <CaretRightIcon size={16} weight="bold" />
           </button>
           <span className="play-dock-rule" aria-hidden="true" />
+          {lesson.narration && (
+            <Narrator
+              // A new lesson is a new recording: nothing carries over.
+              key={lesson.id}
+              narration={lesson.narration}
+              content={lesson.content}
+              title={lesson.title}
+              courseName={props.courseName}
+              proseRef={proseRef}
+              scrollRef={scrollRef}
+              control={narrator}
+              onBlock={(i) => {
+                if (slides && plan?.slideOf[i] !== undefined && plan.slideOf[i] !== slide) setSlide(plan.slideOf[i]!);
+              }}
+            />
+          )}
+          <button
+            type="button"
+            className="ui-btn ghost sm"
+            onClick={toggleSlides}
+            aria-pressed={slides}
+            aria-label={slides ? "Read as one page" : "Read as slides"}
+            title={slides ? "Read as one page" : "Read as slides, one section at a time"}
+          >
+            {slides ? <ArticleIcon size={16} /> : <PresentationIcon size={16} />}
+            <span className="play-dock-label">{slides ? "Page" : "Slides"}</span>
+          </button>
           <button type="button" className="ui-btn ghost sm" onClick={() => setNoting(true)} disabled={noting}>
             <NotePencilIcon size={15} />
             <span className="play-dock-label">Note</span>
           </button>
-          <button type="button" className="ui-btn primary sm" onClick={() => props.onAskTutor(teachPrompt)}>
-            <SparkleIcon size={14} weight="fill" />
-            {props.completed ? "Test me on this" : "Teach me this"}
-          </button>
+          {teach && (
+            <button
+              type="button"
+              className="ui-btn primary sm"
+              title={teach.title}
+              onClick={() => props.onAskTutor(teach.prompt)}
+            >
+              <SparkleIcon size={14} weight="fill" />
+              {teach.label}
+            </button>
+          )}
         </div>
       )}
 
@@ -534,6 +792,64 @@ export function LessonView(props: LessonViewProps) {
         </p>
       )}
     </div>
+  );
+}
+
+const MODE_KEY = "agent-tutor:lesson-mode";
+
+/**
+ * Where the reader is among the slides, and the way on. The bottom bar's
+ * forward button becomes "Next lesson" on the last slide.
+ */
+function SlideBar(props: {
+  plan: SlidePlan;
+  slide: number;
+  onGo: (slide: number) => void;
+  place: "top" | "bottom";
+  nextLesson?: () => void;
+}) {
+  const { plan, slide, onGo } = props;
+  const last = plan.count - 1;
+  if (props.place === "top") {
+    return (
+      <nav className="play-slidebar top" aria-label="Slides">
+        <span className="play-slide-title">{plan.titles[slide] || "Start"}</span>
+        <span className="play-slide-dots">
+          {plan.titles.map((t, i) => (
+            <button
+              key={i}
+              type="button"
+              className={i === slide ? "on" : i < slide ? "seen" : undefined}
+              aria-label={`Slide ${i + 1}: ${t || "Start"}`}
+              aria-current={i === slide ? "step" : undefined}
+              onClick={() => onGo(i)}
+            />
+          ))}
+        </span>
+        <span className="play-slide-count">
+          {slide + 1} / {plan.count}
+        </span>
+      </nav>
+    );
+  }
+  return (
+    <nav className="play-slidebar bottom" aria-label="Slide controls">
+      <button type="button" className="ui-btn ghost sm" disabled={slide === 0} onClick={() => onGo(slide - 1)}>
+        <CaretLeftIcon size={14} weight="bold" /> Back
+      </button>
+      {slide < last ? (
+        <button type="button" className="ui-btn primary sm" onClick={() => onGo(slide + 1)}>
+          {plan.titles[slide + 1] ? <span className="play-slide-next">{plan.titles[slide + 1]}</span> : "Next"}
+          <CaretRightIcon size={14} weight="bold" />
+        </button>
+      ) : props.nextLesson ? (
+        <button type="button" className="ui-btn primary sm" onClick={props.nextLesson}>
+          Next lesson <CaretRightIcon size={14} weight="bold" />
+        </button>
+      ) : (
+        <span />
+      )}
+    </nav>
   );
 }
 

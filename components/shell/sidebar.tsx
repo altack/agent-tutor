@@ -9,7 +9,6 @@ import {
   GearSixIcon,
   HouseIcon,
   ListIcon,
-  PencilRulerIcon,
   PlusCircleIcon,
   QuestionIcon,
   SignInIcon,
@@ -29,7 +28,6 @@ const NAV = [
   { href: "/dashboard", label: "Home", icon: HouseIcon, match: ["/dashboard"] },
   { href: "/courses", label: "Explore", icon: CompassIcon, match: ["/courses"] },
   { href: "/create", label: "Create", icon: PlusCircleIcon, match: ["/create", "/build", "/goal"] },
-  { href: "/studio", label: "Studio", icon: PencilRulerIcon, match: ["/studio"] },
   { href: "/settings", label: "Settings", icon: GearSixIcon, match: ["/settings"] },
 ];
 
@@ -85,10 +83,10 @@ export function Sidebar({ user, notices }: { user: SidebarUser | null; notices: 
           </Link>
         ) : (
           <div className="side-guest">
-            <p className="side-guest-title">Learn from your own material</p>
-            <p className="side-guest-body">Bring the docs, get a course and a tutor that teaches it.</p>
+            <p className="side-guest-title">Learn from your own docs</p>
+            <p className="side-guest-body">Drop in your docs. Get a course and a tutor.</p>
             <Link href="/login?mode=signup" className="ui-btn primary sm block">
-              Create an account
+              Sign up free
             </Link>
           </div>
         )}
@@ -112,7 +110,7 @@ export function Sidebar({ user, notices }: { user: SidebarUser | null; notices: 
             <form action={signOut}>
               <button type="submit" className="side-link">
                 <SignOutIcon size={18} />
-                <span>Log out</span>
+                <span>Sign out</span>
               </button>
             </form>
           ) : (
@@ -173,7 +171,7 @@ function Updates({ notices }: { notices: Notice[] }) {
             notices.map((n) => (
               <Link
                 key={n.id}
-                href={n.kind === "ready" && n.published ? `/courses/${n.courseSlug}` : n.kind === "building" ? `/build/${n.courseId}` : `/studio/${n.courseId}`}
+                href={n.kind === "ready" ? `/courses/${n.courseSlug}` : `/build/${n.courseId}`}
                 className="ui-menu-item side-update"
                 onClick={close}
               >

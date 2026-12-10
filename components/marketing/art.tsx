@@ -45,7 +45,7 @@ function Lines({ x, y, widths, gap = 12, h = 6, className = "f-m3" }: { x: numbe
  */
 export function HeroScene({ className = "" }: { className?: string }) {
   return (
-    <svg className={`art ${className}`} viewBox="0 0 600 520" role="img" aria-label="Your documents become a course, taught by a tutor">
+    <svg className={`art ${className}`} viewBox="0 0 600 520" role="img" aria-label="Your docs become a course, taught by a tutor">
       <defs>
         <clipPath id="hero-card-clip">
           <rect x="318" y="112" width="232" height="184" rx="26" />

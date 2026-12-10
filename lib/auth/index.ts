@@ -83,7 +83,10 @@ export async function createAuthSession(
   });
 
   // Opportunistic sweep. Cheap, and it keeps the table from becoming a log.
-  void db.delete(authSessions).where(lt(authSessions.expiresAt, new Date()));
+  // .catch() runs it: a Drizzle query left un-awaited is never sent.
+  db.delete(authSessions)
+    .where(lt(authSessions.expiresAt, new Date()))
+    .catch(() => undefined);
 }
 
 export async function destroyAuthSession(): Promise<void> {

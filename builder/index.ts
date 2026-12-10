@@ -9,7 +9,9 @@
  *
  * Usage:
  *   node dist/builder.js work                  drain build_jobs, forever
- *   node dist/builder.js run <jobId>           run one job and exit
+ *   node dist/builder.js run <jobId> [--sources <dir>]
+ *                                              run one job and exit; --sources reads
+ *                                              the course's sources from another root
  *   node dist/builder.js publish <file.json>   write a prepared definition
  *   node dist/builder.js list [courseId]       show published snapshots
  *   node dist/builder.js reap                  drop snapshot trees with no course
@@ -17,6 +19,8 @@
  *                                              draw one diagram into a new version
  *   node dist/builder.js review <courseId> [lessonIds] [--sources <dir>]
  *                                              adversarially review a published course
+ *   node dist/builder.js narrate <courseId> [lessonIds] [--plain] [--force]
+ *                                              record lesson voice-overs into a new version
  */
 
 // Declared BEFORE anything imports the snapshot manager. `writeSnapshot` reads
@@ -40,7 +44,7 @@ async function main(): Promise<void> {
       await work();
       break;
     case "run":
-      await runOne(args[0]);
+      await runOne(args);
       break;
     case "publish":
       await publish(args[0]);
@@ -53,6 +57,9 @@ async function main(): Promise<void> {
       break;
     case "review":
       await review(args);
+      break;
+    case "narrate":
+      await narrate(args);
       break;
     case "reap": {
       const removed = await reapOrphanSnapshots();
@@ -79,6 +86,10 @@ async function main(): Promise<void> {
           "  review <courseId> [lessonIds] [--sources <dir>]",
           "                           adversarially review a published course (or lessons 1,4,7);",
           "                           publishes a new version if anything was fixed",
+          "  narrate <courseId> [lessonIds] [--plain] [--force]",
+          "                           record voice-overs for lessons without a current one (or 1,4,7)",
+          "                           and publish them as a new version; --plain reads the prose as",
+          "                           written, with no model call; --force records them again",
         ].join("\n"),
       );
       process.exitCode = command ? 1 : 0;
@@ -111,8 +122,8 @@ async function claimNext(): Promise<string | null> {
  * Remove snapshot trees no course row points at.
  *
  * The builder is the only process allowed to unlink here, so this is where
- * course deletion finishes. Two things produce an orphan: a course deleted from
- * Studio (the rows go, the tree cannot), and a publish that crashed between
+ * course deletion finishes. Two things produce an orphan: a course whose rows
+ * were deleted (by SQL; the tree cannot go with them), and a publish that crashed between
  * writing the directory and recording it — the case `publish.ts` already calls
  * "recoverable" and never actually recovered.
  *
@@ -179,8 +190,11 @@ async function work(): Promise<void> {
   }
 }
 
-async function runOne(jobId: string | undefined): Promise<void> {
-  if (!jobId) throw new Error("usage: run <jobId>");
+async function runOne(argv: string[]): Promise<void> {
+  const at = argv.indexOf("--sources");
+  const root = at >= 0 ? argv[at + 1] : undefined;
+  const [jobId] = at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1) : argv;
+  if (!jobId || (at >= 0 && !root)) throw new Error("usage: run <jobId> [--sources <dir>]");
   const { db } = await import("../lib/db");
   const { buildJobs } = await import("../lib/db/schema");
   const { eq } = await import("drizzle-orm");
@@ -188,16 +202,16 @@ async function runOne(jobId: string | undefined): Promise<void> {
     .update(buildJobs)
     .set({ status: "running", startedAt: new Date() })
     .where(eq(buildJobs.id, jobId));
-  await execute(jobId);
+  await execute(jobId, root);
 }
 
-async function execute(jobId: string): Promise<void> {
+async function execute(jobId: string, sourceRoot?: string): Promise<void> {
   const { db } = await import("../lib/db");
   const { buildJobs, courses, courseSources } = await import("../lib/db/schema");
   const { eq } = await import("drizzle-orm");
   const { buildCourse, readSources } = await import("../lib/course/builder");
   const { publishSnapshot } = await import("../lib/course/publish");
-  const { currentVersion } = await import("../lib/course/snapshot");
+  const { currentVersion, loadSnapshot } = await import("../lib/course/snapshot");
   const { openReview, closeReview } = await import("../lib/course/review-store");
   const { REVIEW_MODEL } = await import("../lib/course/course-review");
 
@@ -207,10 +221,12 @@ async function execute(jobId: string): Promise<void> {
     lines.push(line);
     // Stream progress into the row so the creator's page can show it while the
     // build is still running.
-    void db
-      .update(buildJobs)
+    // A Drizzle query runs only when awaited or then'd: `void` alone built
+    // it and threw it away, so the row stayed empty until the build ended.
+    db.update(buildJobs)
       .set({ log: lines.join("\n") })
-      .where(eq(buildJobs.id, jobId));
+      .where(eq(buildJobs.id, jobId))
+      .catch(() => undefined);
   };
 
   const started = Date.now();
@@ -231,7 +247,7 @@ async function execute(jobId: string): Promise<void> {
     const entries = await db.query.courseSources.findMany({
       where: eq(courseSources.courseId, job.courseId),
     });
-    const sources = await readSources(job.courseId, entries);
+    const sources = await readSources(job.courseId, entries, sourceRoot);
     log(`read ${sources.length} of ${entries.length} registered source(s)`);
 
     if (process.env.BUILDER_REVIEW !== "0") {
@@ -243,12 +259,20 @@ async function execute(jobId: string): Promise<void> {
       });
     }
 
+    // A rebuild keeps the runtime the course was set up with: its grader
+    // image and the packages that image bakes.
+    const current = await currentVersion(job.courseId);
+    const runtime = current
+      ? await loadSnapshot(job.courseId, current).then((s) => s.runtime, () => undefined)
+      : undefined;
+
     const built = await buildCourse({
       sources,
       instructions: job.instructions,
       fallbackSlug: course.slug,
       log,
       review,
+      runtime,
     });
 
     const version = nextVersion(await currentVersion(job.courseId));
@@ -449,13 +473,16 @@ async function review(argv: string[]): Promise<void> {
     let version = from;
     if (changed.length) {
       version = nextPatch(from);
-      await publishSnapshot({
+      const published = await publishSnapshot({
         courseId,
         creatorId: course.creatorId,
         version,
         snapshot: { ...snapshot, createdAt: new Date().toISOString() },
       });
       log(`published v${version} with ${changed.length} revised lesson(s)${changed.some((l) => l.figures?.length) ? "; their figures were drawn from the earlier text" : ""}`);
+      if (published.narrationDropped.length) {
+        log(`narration dropped for revised lesson(s) ${published.narrationDropped.join(", ")}: run builder narrate ${courseId} ${published.narrationDropped.join(",")}`);
+      }
     }
     await closeReview(trail, { ...outcome, version });
     console.log(`builder: review ${trail.reviewId} ${outcome.status} (${trail.count} entries)`);
@@ -463,6 +490,72 @@ async function review(argv: string[]): Promise<void> {
     await closeReview(trail, { status: "failed", summary: null, version: null, reason: err instanceof Error ? err.message : String(err) }).catch(() => {});
     throw err;
   }
+}
+
+// --- Narration --------------------------------------------------------------
+
+/**
+ * Record voice-overs for a published course and publish it again as a new
+ * patch version, everything else carried over. By default only lessons
+ * without a narration that matches their current text; name lessons to pick
+ * them, and `--force` to record ones that already have it again.
+ *
+ * Scripts come from the model unless `--plain`, which reads each lesson's own
+ * prose and costs nothing: fine to try the voice, thin on code-heavy lessons.
+ */
+async function narrate(argv: string[]): Promise<void> {
+  const plain = argv.includes("--plain");
+  const force = argv.includes("--force");
+  const [courseId, only] = argv.filter((a) => !a.startsWith("--"));
+  if (!courseId) throw new Error("usage: narrate <courseId> [lessonIds, e.g. 1,4,7] [--plain] [--force]");
+  const picked = only ? new Set(only.split(",").map(Number)) : null;
+
+  const { db } = await import("../lib/db");
+  const { courses } = await import("../lib/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const { loadDefinition, narrationCurrent } = await import("../lib/course/snapshot");
+  const { narrateLessons, narrationAvailable } = await import("../lib/course/narration");
+  const { publishSnapshot } = await import("../lib/course/publish");
+
+  const unavailable = await narrationAvailable();
+  if (unavailable) throw new Error(`narration cannot run here: ${unavailable}`);
+  const course = await db.query.courses.findFirst({ where: eq(courses.id, courseId) });
+  if (!course) throw new Error(`course ${courseId} not found`);
+  const { version: from, snapshot } = await loadDefinition(courseId);
+  const all = snapshot.phases.flatMap((p) => p.lessons);
+  const lessons = all.filter((l) => (picked ? picked.has(l.id) : true) && (force || !narrationCurrent(l)));
+  if (lessons.length === 0) {
+    console.log(`builder: every ${picked ? "named " : ""}lesson of ${courseId} v${from} already has a current narration (--force to record again)`);
+    return;
+  }
+
+  const log = (line: string) => console.log(`  ${line}`);
+  log(`${course.name} v${from}: narrating ${lessons.length} lesson(s)`);
+  const started = Date.now();
+  const narrated = await narrateLessons({
+    courseName: snapshot.metadata.name,
+    audience: snapshot.metadata.targetAudience ?? "",
+    lessons,
+    instructions: null,
+    plain,
+    log,
+  });
+  if (narrated === 0) {
+    process.exitCode = 1;
+    console.log("builder: no narration recorded; nothing published");
+    return;
+  }
+  const version = nextPatch(from);
+  const result = await publishSnapshot({
+    courseId,
+    creatorId: course.creatorId,
+    version,
+    snapshot: { ...snapshot, createdAt: new Date().toISOString() },
+  });
+  console.log(
+    `builder: published ${courseId} v${result.version} with ${narrated} narrated lesson(s) ` +
+      `in ${Math.round((Date.now() - started) / 60_000)} min`,
+  );
 }
 
 /** A change that adds to a version without rebuilding it. */

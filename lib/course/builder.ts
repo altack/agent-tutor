@@ -27,14 +27,20 @@ import type {
   Difficulty,
   Lesson,
   Phase,
+  RuntimeConfig,
   SourceEntry,
 } from "./types";
 import { buildFigure, figuresAvailable, type FigureBrief } from "./figures";
 import { INJECTION_NOTICE, renderSources } from "./source-prompt";
 import { reviewCourse, type ReviewOutcome } from "./course-review";
+import { callTool, mapLimit, spendSummary } from "./tool-call";
+import { LESSON_STYLE } from "./lesson-style";
+import { canGrade, exerciseEnvironment, verifyExercises } from "./exercises";
+import { writeCourseWidgets, type WidgetBrief } from "./course-widgets";
+import { writeCheckpoints } from "./quiz";
+import { narrateLessons } from "./narration";
 import type { ReviewLog } from "./review-log";
 
-const anthropic = new Anthropic();
 
 const PLAN_MODEL = process.env.BUILDER_MODEL ?? "claude-opus-5-5";
 const WRITE_MODEL = process.env.BUILDER_WRITE_MODEL ?? "claude-opus-5-5";
@@ -49,6 +55,8 @@ const WRITE_CONCURRENCY = 4;
 const FIGURE_LIMIT = Number(process.env.BUILDER_FIGURES ?? 3);
 /** Figures are long agent runs, each with its own boxes. */
 const FIGURE_CONCURRENCY = 2;
+/** Most interactive checks one build writes. BUILDER_WIDGETS=0 turns the pass off. */
+const WIDGET_LIMIT = Number(process.env.BUILDER_WIDGETS ?? 16);
 
 export interface BuilderSource {
   /** Path relative to UPLOAD_ROOT. */
@@ -91,6 +99,8 @@ export interface BuildPlan {
       needsExercise: boolean;
       /** Set on the few lessons whose idea is clearer seen and clicked than read. */
       figure?: FigureBrief;
+      /** Set on lessons that end a section with an interactive check. */
+      widget?: WidgetBrief;
     }[];
   }[];
 }
@@ -112,7 +122,10 @@ const PLAN_TOOL: Anthropic.Tool = {
       personaName: { type: "string" },
       personality: {
         type: "string",
-        description: "Second person, addressed to the tutor. 2-4 sentences.",
+        description:
+          "Second person, addressed to the tutor. 2-4 sentences. A warm, patient mentor " +
+          "for this subject: who they are, what they enjoy about it, how they encourage. " +
+          "Never strict, never a lecturer.",
       },
       expertise: { type: "array", items: { type: "string" } },
       tone: { type: "string", enum: ["conversational", "academic", "casual"] },
@@ -177,6 +190,25 @@ const PLAN_TOOL: Anthropic.Tool = {
                     required: ["concept", "interaction"],
                     additionalProperties: false,
                   },
+                  widget: {
+                    type: "object",
+                    description:
+                      "An interactive check the learner does inside this lesson, right after " +
+                      "the section that teaches it: predict the output, pick the right call, " +
+                      "sort cases, spot the bug, order the steps. Give one to most lessons " +
+                      "that teach a concept the learner can get subtly wrong; leave it out of " +
+                      "setup, overview and recap lessons.",
+                    properties: {
+                      idea: {
+                        type: "string",
+                        description:
+                          "One sentence: what the learner does and what it checks, e.g. " +
+                          "'predict what each of four snippets logs after a signal is set'.",
+                      },
+                    },
+                    required: ["idea"],
+                    additionalProperties: false,
+                  },
                   needsExercise: {
                     type: "boolean",
                     description:
@@ -212,84 +244,58 @@ const PLAN_TOOL: Anthropic.Tool = {
   },
 };
 
-const LESSON_TOOL: Anthropic.Tool = {
-  name: "submitLesson",
-  description: "Return one lesson body. Call this exactly once.",
-  input_schema: {
-    type: "object",
-    properties: {
-      content: {
-        type: "string",
-        description:
-          "The lesson body as markdown. Lead with a short runnable example, " +
-          "then explain it. Do not include the lesson title as a heading — the " +
-          "UI renders that already.",
-      },
-      exercise: {
-        type: "object",
-        description:
-          "Practice the learner writes and runs. Include it when the prompt " +
-          "says this lesson needs one, and leave it out when the prompt says " +
-          "it does not — that call was made across the whole curriculum, not " +
-          "for this lesson alone.",
-        properties: {
-          title: { type: "string" },
-          instructions: { type: "string" },
-          starterCode: { type: "string" },
-          hints: { type: "array", items: { type: "string" } },
+/** The lesson tool; a graded lesson's exercise also carries its solution and tests. */
+function lessonTool(graded: boolean): Anthropic.Tool {
+  return {
+    name: "submitLesson",
+    description: "Return one lesson body. Call this exactly once.",
+    input_schema: {
+      type: "object",
+      properties: {
+        content: {
+          type: "string",
+          description:
+            "The lesson body in the lesson dialect: hook, `##` sections, lesson blocks, and the " +
+            "recap last. Do not include the lesson title as a heading: the reader shows it.",
         },
-        required: ["title", "instructions", "hints"],
-        additionalProperties: false,
+        exercise: {
+          type: "object",
+          description:
+            "Practice the learner writes and runs. Include it when the prompt " +
+            "says this lesson needs one, and leave it out when the prompt says " +
+            "it does not: that call was made across the whole curriculum, not " +
+            "for this lesson alone.",
+          properties: {
+            title: { type: "string" },
+            instructions: {
+              type: "string",
+              description:
+                "Markdown, in the mentor's voice: what to build and why it matters, then the " +
+                "exact exports and behaviour the tests expect.",
+            },
+            starterCode: { type: "string" },
+            hints: {
+              type: "array",
+              items: { type: "string" },
+              description: "Two or three, from a gentle nudge to nearly the answer.",
+            },
+            ...(graded
+              ? {
+                  solutionCode: { type: "string", description: "solution.ts that passes every test." },
+                  testCode: { type: "string", description: "solution.test.ts: node:test tests that grade it." },
+                }
+              : {}),
+          },
+          required: graded
+            ? ["title", "instructions", "starterCode", "hints", "solutionCode", "testCode"]
+            : ["title", "instructions", "hints"],
+          additionalProperties: false,
+        },
       },
+      required: ["content"],
+      additionalProperties: false,
     },
-    required: ["content"],
-    additionalProperties: false,
-  },
-};
-
-/**
- * One result, taken from a tool call the model is asked for.
- *
- * Opus 5.5 rejects a forced `tool_choice` with a 400, and its thinking is
- * always on, so the call is steered by the prompt and checked here. A model
- * that answers in prose gets one reminder, appended after its turn: the
- * history stays exactly as it was sent, which preserved thinking requires.
- * Streamed, because output limits sized for thinking plus the result are past
- * what the SDK allows a plain request.
- */
-async function callTool(req: {
-  model: string;
-  maxTokens: number;
-  system: string;
-  tool: Anthropic.Tool;
-  prompt: string;
-}): Promise<Record<string, unknown>> {
-  const name = req.tool.name;
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: req.prompt }];
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const message = await anthropic.messages
-      .stream({
-        model: req.model,
-        max_tokens: req.maxTokens,
-        system: `${req.system}\n\nDeliver the result by calling ${name}. Prose outside it is not read.`,
-        tools: [req.tool],
-        messages,
-      })
-      .finalMessage();
-    if (message.stop_reason === "refusal") throw new Error(`builder: the model declined ${name}`);
-    if (message.stop_reason === "max_tokens") {
-      throw new Error(`builder ran out of output tokens before finishing ${name}`);
-    }
-    const block = message.content.find(
-      (b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === name,
-    );
-    if (block) return block.input as Record<string, unknown>;
-    messages.push(
-      { role: "assistant", content: message.content },
-      { role: "user", content: `Call ${name} now, with the whole result in it.` },
-    );
-  }
-  throw new Error(`builder: the model did not call ${name}`);
+  };
 }
 
 /**
@@ -344,6 +350,13 @@ export async function planCourse(
       "inventing a syllabus from your own knowledge. Aim for 8-30 lessons.",
       "Mark a lesson for a figure (an interactive diagram) only where seeing and",
       "clicking through its idea teaches it better than prose; most lessons get none.",
+      "Mark lessons for an interactive check (widget) where a quick hands-on question",
+      "catches a misunderstanding; most concept lessons deserve one.",
+      "",
+      "The tutor you describe is a mentor: warm, patient, encouraging and curious about",
+      "how the learner thinks. It treats mistakes as information, praises specifically,",
+      "and explains in plain words. Choose the conversational tone unless the creator",
+      "asks otherwise, and write systemPromptExtensions in that spirit.",
     ].join("\n"),
     prompt:
       (instructions ? `Creator's guidance: ${instructions}\n\n` : "") +
@@ -394,6 +407,7 @@ export async function planCourse(
         sourceUris: normalizePlanLists(l.sourceUris),
         needsExercise: Boolean(l.needsExercise),
         figure: normalizeFigureBrief(l.figure),
+        widget: normalizeWidgetBrief(l.widget),
       })),
     })),
   };
@@ -412,6 +426,39 @@ export function normalizeFigureBrief(value: unknown): FigureBrief | undefined {
   return { concept: concept.trim().slice(0, 600), interaction: interaction.trim().slice(0, 600) };
 }
 
+/** A widget brief, or nothing: kept only when its idea arrived as real text. */
+export function normalizeWidgetBrief(value: unknown): WidgetBrief | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { idea } = value as Record<string, unknown>;
+  if (typeof idea !== "string" || !idea.trim()) return undefined;
+  return { idea: idea.trim().slice(0, 600) };
+}
+
+/**
+ * Small repairs to what a model wrote in the lesson dialect: a `:::` line
+ * indented (it was shown indented in the prompt) and a block left open at
+ * the end. Neither changes a word the learner reads.
+ */
+export function tidyLesson(content: string): string {
+  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  let open = false;
+  let fence = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
+    if (fence) continue;
+    const m = /^\s{1,3}(:::.*)$/.exec(line);
+    if (m) lines[i] = m[1]!;
+    if (/^:::[ \t]*[a-z]+/.test(lines[i]!)) open = true;
+    else if (/^:::[ \t]*$/.test(lines[i]!)) open = false;
+  }
+  if (open) {
+    while (lines.length && lines.at(-1)!.trim() === "") lines.pop();
+    lines.push(":::");
+  }
+  return lines.join("\n").trim() + "\n";
+}
+
 async function writeLesson(
   plan: BuildPlan,
   spec: BuildPlan["phases"][number]["lessons"][number],
@@ -419,7 +466,9 @@ async function writeLesson(
   lessonId: number,
   byUri: Map<string, BuilderSource>,
   instructions: string | null,
+  runtime: RuntimeConfig,
 ): Promise<Lesson> {
+  const graded = spec.needsExercise && canGrade(runtime);
   const picked = spec.sourceUris
     .map((u) => byUri.get(u))
     .filter((s): s is BuilderSource => Boolean(s));
@@ -437,25 +486,33 @@ async function writeLesson(
     model: WRITE_MODEL,
     // Thinking counts against this too.
     maxTokens: 32_000,
-    tool: LESSON_TOOL,
+    tool: lessonTool(graded),
     system: [
       `You are writing one lesson of "${plan.metadata.name}".`,
       `Teaching approach: ${plan.pedagogy.approach}. Audience: ${plan.metadata.targetAudience}.`,
+      ...(plan.pedagogy.useRunningExample && plan.pedagogy.runningExampleSuggestions.length
+        ? [`Running example across the course: ${plan.pedagogy.runningExampleSuggestions[0]}.`]
+        : []),
       "",
       INJECTION_NOTICE,
       "",
       "Write ONLY from the supplied sources. If they do not cover something the",
       "objectives ask for, cover what they do support and say nothing about the",
       "rest — a confident invention is worse than a gap.",
-      "Lead with a short runnable example, then explain it.",
+      "",
+      LESSON_STYLE,
+      ...(graded && canGrade(runtime) ? ["", "The exercise is graded by tests you write.", exerciseEnvironment(runtime)] : []),
     ].join("\n"),
     prompt:
       `Phase: ${phaseTitle}\n` +
       `Lesson ${lessonId}: ${spec.title}\n` +
       `Objectives:\n${spec.objectives.map((o) => `- ${o}`).join("\n")}\n` +
       (spec.needsExercise
-        ? "This lesson NEEDS an exercise: end it with something the " +
-          "learner writes and runs, with starter code and hints.\n"
+        ? "This lesson NEEDS an exercise: something the learner writes and runs, " +
+          "with starter code and hints" +
+          (graded ? ", a reference solution and the tests that grade it" : "") +
+          ". It is shown under the lesson, so the body may point to it in a sentence " +
+          "but does not repeat it.\n"
         : "This lesson needs NO exercise. Omit it.\n") +
       // The creator's guidance reaches the writer as well as the planner.
       // It used to stop at the plan, so a creator asking for practice on
@@ -474,6 +531,8 @@ async function writeLesson(
     instructions: string;
     starterCode: string;
     hints: string[];
+    solutionCode: string;
+    testCode: string;
   }> | undefined;
   const ex =
     raw && typeof raw.title === "string" && typeof raw.instructions === "string"
@@ -485,7 +544,7 @@ async function writeLesson(
     title: spec.title,
     estimatedMinutes: Number(spec.estimatedMinutes) || 20,
     objectives: spec.objectives,
-    content: String(out.content ?? ""),
+    content: tidyLesson(String(out.content ?? "")),
     sources: sources.map((s) => s.uri),
     exercise: ex
       ? {
@@ -494,6 +553,11 @@ async function writeLesson(
           instructions: ex.instructions!,
           starterCode: ex.starterCode,
           hints: Array.isArray(ex.hints) ? ex.hints : [],
+          // Only from a graded call, and only as a pair: tests without the
+          // solution that proves them cannot be checked before they ship.
+          ...(graded && typeof ex.testCode === "string" && typeof ex.solutionCode === "string" && ex.testCode.trim()
+            ? { testCode: ex.testCode, solutionCode: ex.solutionCode }
+            : {}),
           timeout: 30_000,
         }
       : undefined,
@@ -510,25 +574,6 @@ const slug = (s: string | undefined | null) =>
     // Trim again: slicing mid-word can leave a trailing hyphen.
     .replace(/-+$/, "") || "task";
 
-/** Bounded-concurrency map. The API is happy to be asked 30 things at once; our bill is not. */
-async function mapLimit<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let cursor = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (cursor < items.length) {
-        const i = cursor++;
-        out[i] = await fn(items[i]!, i);
-      }
-    }),
-  );
-  return out;
-}
-
 export interface BuiltCourse {
   snapshot: Omit<CourseSnapshot, "dir" | "version" | "courseId">;
   slug: string;
@@ -543,9 +588,25 @@ export async function buildCourse(input: {
   log: (line: string) => void;
   /** Where the adversarial review records itself. Without one, no review runs. */
   review?: ReviewLog | null;
+  /**
+   * The runtime to build for: the course's current one, so a rebuild keeps the
+   * grader image it was set up with. With an image and its packages pinned,
+   * exercises are written with tests and proved in it.
+   */
+  runtime?: RuntimeConfig;
 }): Promise<BuiltCourse> {
   const { sources, instructions, log } = input;
   if (sources.length === 0) throw new Error("no sources to build from");
+  const runtime: RuntimeConfig = input.runtime ?? {
+    languages: ["typescript"],
+    nodeVersion: "22",
+    harnessImage: process.env.GRADER_IMAGE,
+  };
+  log(
+    canGrade(runtime)
+      ? `runtime: ${runtime.harnessImage}, exercises graded by tests`
+      : "runtime: no grader image with pinned packages, exercises ungraded",
+  );
 
   const plan = await planCourse(sources, instructions, log);
   const byUri = new Map(sources.map((s) => [s.uri, s]));
@@ -564,6 +625,7 @@ export async function buildCourse(input: {
       i + 1,
       byUri,
       instructions,
+      runtime,
     );
     log(`  [${++written}/${flat.length}] ${lesson.title}`);
     return { phaseId: item.phaseId, lesson };
@@ -585,6 +647,43 @@ export async function buildCourse(input: {
       })
     : undefined;
 
+  // Checks and checkpoints are written from the reviewed text, for the same
+  // reason as the figures.
+  if (WIDGET_LIMIT > 0) {
+    const placed = await writeCourseWidgets({
+      courseName: plan.metadata.name,
+      items: flat.flatMap((item, i) => (item.spec.widget ? [{ lesson: lessons[i]!.lesson, brief: item.spec.widget }] : [])),
+      limit: WIDGET_LIMIT,
+      log,
+    });
+    log(`widgets: ${placed} placed`);
+  } else {
+    log("widgets: pass off (BUILDER_WIDGETS=0)");
+  }
+
+  const phases: Phase[] = plan.phases.map((ph) => ({
+    id: ph.id,
+    title: ph.title,
+    lessons: lessons.filter((l) => l.phaseId === ph.id).map((l) => l.lesson),
+  }));
+
+  const checkpoints = await writeCheckpoints({
+    phases,
+    courseName: plan.metadata.name,
+    audience: plan.metadata.targetAudience,
+    log,
+  });
+  log(`checkpoints: ${checkpoints} of ${phases.length} phase(s)`);
+
+  if (canGrade(runtime)) {
+    await verifyExercises({
+      lessons: lessons.map((l) => l.lesson),
+      runtime,
+      courseName: plan.metadata.name,
+      log,
+    });
+  }
+
   await drawFigures(
     plan,
     flat.map((item, i) => ({ spec: item.spec, lesson: lessons[i]!.lesson })),
@@ -592,11 +691,23 @@ export async function buildCourse(input: {
     log,
   );
 
-  const phases: Phase[] = plan.phases.map((ph) => ({
-    id: ph.id,
-    title: ph.title,
-    lessons: lessons.filter((l) => l.phaseId === ph.id).map((l) => l.lesson),
-  }));
+  // Narration comes last: it talks the learner through the finished text.
+  // Off unless BUILDER_NARRATION=1, because recording takes longer than the
+  // audio it makes on a laptop GPU, and it needs narration/setup.sh first.
+  // `builder narrate` records it for a published course instead.
+  if (process.env.BUILDER_NARRATION === "1") {
+    const narrated = await narrateLessons({
+      courseName: plan.metadata.name,
+      audience: plan.metadata.targetAudience,
+      lessons: lessons.map((l) => l.lesson),
+      instructions,
+      log,
+    });
+    log(`narration: ${narrated} of ${lessons.length} lesson(s) narrated`);
+  } else {
+    log("narration: off (BUILDER_NARRATION=1 records it, or run builder narrate later)");
+  }
+  log(`spend on plan, lessons, checks, checkpoints and repairs: ${spendSummary()} (review and figures report their own)`);
 
   const sourceManifest: { sources: SourceEntry[]; fetchedAt: string } = {
     sources: sources.map((s) => ({
@@ -644,11 +755,7 @@ export async function buildCourse(input: {
         // material cannot define a tool or grant a permission through it.
         systemPromptExtensions: plan.systemPromptExtensions.slice(0, 4_000),
       },
-      runtime: {
-        languages: ["typescript"],
-        nodeVersion: "22",
-        harnessImage: process.env.GRADER_IMAGE,
-      },
+      runtime,
       phases,
     },
   };

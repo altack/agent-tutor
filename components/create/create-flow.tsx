@@ -24,15 +24,15 @@ import { CourseGlyph } from "@/components/ui/glyph";
 import { themeOf } from "@/components/course/course-card";
 
 const LEVELS = [
-  { id: "new", title: "New to this", sub: "Define the vocabulary as you go", badge: "Beginner" },
+  { id: "new", title: "New to this", sub: "Every new word explained", badge: "Beginner" },
   { id: "some", title: "Some experience", sub: "Fill the gaps, skip the basics", badge: "Intermediate" },
-  { id: "experienced", title: "Experienced", sub: "Just this material, no framing", badge: "Advanced" },
+  { id: "experienced", title: "Experienced", sub: "Skip the intro", badge: "Advanced" },
 ] as const;
 
 const PACES = [
   { id: "weekend", title: "A weekend", sub: "Short and dense", label: "A weekend" },
-  { id: "weeks", title: "A few weeks", sub: "Steady; most courses land here", label: "A few weeks" },
-  { id: "ongoing", title: "As long as it takes", sub: "Depth over length", label: "Open-ended" },
+  { id: "weeks", title: "A few weeks", sub: "A steady pace", label: "A few weeks" },
+  { id: "ongoing", title: "As long as it takes", sub: "As deep as it needs", label: "Open-ended" },
 ] as const;
 
 const IDEAS = [
@@ -45,7 +45,7 @@ const IDEAS = [
 const ACCEPT =
   ".md,.markdown,.txt,.rst,.adoc,.org,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.kt,.cs,.sql,.sh,.yml,.yaml,.json,.toml,.html,.css";
 
-const STEPS = ["Goal", "Material", "Shape"] as const;
+const STEPS = ["Goal", "Sources", "Shape"] as const;
 
 type Source = "paste" | "link" | "files";
 type Level = (typeof LEVELS)[number]["id"];
@@ -153,7 +153,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
             <ArrowLeftIcon size={15} /> Home
           </Link>
           <h1 className="pg-title">New course</h1>
-          <p className="pg-sub">Three answers, then a few minutes while it is written.</p>
+          <p className="pg-sub">Answer three questions, then give it a few minutes.</p>
         </header>
 
         <ol className="make-steps" aria-label="Steps">
@@ -186,7 +186,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               What do you want to learn?
             </h2>
             <p className="make-lede">
-              Say it the way you would to a friend who knows the subject. The more specific, the better the course.
+              Say it like you&apos;d tell a friend. The more specific, the better the course.
             </p>
 
             <div className="make-goal">
@@ -229,8 +229,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
             {matches.length > 0 && (
               <div className="make-matches ui-rise">
                 <p className="make-matches-title">
-                  <strong>Already in the catalogue.</strong> Start one of these, or keep going to build one for exactly
-                  this.
+                  <strong>Already here.</strong> Start one of these, or keep going to build your own.
                 </p>
                 <ul>
                   {matches.map((c) => {
@@ -289,16 +288,16 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               What should it teach from?
             </h2>
             <p className="make-lede">
-              Lessons are written only from material you give it. That rule is what keeps a course from confidently
-              teaching something untrue. Bring docs, notes, a spec or a page you trust; mix as many as you like.
+              The course learns only from what you add here. That&apos;s what stops it from making things up. Mix as
+              many sources as you like.
             </p>
 
-            <div className="make-sources" role="group" aria-label="Kind of material">
+            <div className="make-sources" role="group" aria-label="Kind of source">
               {(
                 [
                   ["paste", "Paste text", "Notes, docs, a transcript", TextAlignLeftIcon],
-                  ["link", "A web page", "We keep the readable text", LinkSimpleIcon],
-                  ["files", "Files", "Text and source, 2 MB each", FileTextIcon],
+                  ["link", "A web page", "We keep just the text", LinkSimpleIcon],
+                  ["files", "Files", "Text or code, 2 MB each", FileTextIcon],
                 ] as const
               ).map(([id, label, sub, Icon]) => (
                 <button
@@ -337,7 +336,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               </div>
               <div className="ui-field">
                 <label className="ui-label" htmlFor="make-text">
-                  The material
+                  The text
                 </label>
                 <textarea
                   id="make-text"
@@ -346,7 +345,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                   rows={9}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder="Paste markdown, notes, documentation, a transcript."
+                  placeholder="Paste notes, docs, markdown or a transcript."
                 />
                 <span className="ui-hint">
                   {text.trim().length === 0
@@ -373,7 +372,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                   placeholder="https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
                 />
                 <span className="ui-hint">
-                  Public pages only. A page that needs JavaScript to show its text will come back empty.
+                  Public pages only. Pages that need JavaScript to show text come back empty.
                 </span>
               </div>
             </div>
@@ -383,8 +382,8 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                 <span className="make-drop-icon">
                   <UploadSimpleIcon size={22} weight="bold" />
                 </span>
-                <strong>Drop files anywhere here</strong>
-                <span>Markdown, text and source files up to 2 MB each. For a PDF, paste its text instead.</span>
+                <strong>Drop files here</strong>
+                <span>Markdown, text or code, up to 2 MB each. For a PDF, paste the text instead.</span>
                 <button type="button" className="ui-btn outline sm" onClick={() => fileInput.current?.click()}>
                   Choose files
                 </button>
@@ -492,7 +491,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                 maxLength={400}
                 placeholder="I can build a small, working thing with it on my own, end to end."
               />
-              <span className="ui-hint">A concrete finish line changes what gets taught more than anything else here.</span>
+              <span className="ui-hint">A clear finish line shapes the course more than anything else here.</span>
             </div>
 
             {state.error && (
@@ -504,7 +503,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                     <>
                       {" "}
                       <button type="button" className="make-link" onClick={() => go(1)}>
-                        Back to the material
+                        Back to sources
                       </button>
                     </>
                   )}
@@ -552,13 +551,13 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               <span>
                 <CheckIcon size={10} weight="bold" />
               </span>
-              A goal in a sentence
+              A goal
             </li>
             <li data-done={materialOk || undefined}>
               <span>
                 <CheckIcon size={10} weight="bold" />
               </span>
-              Material to teach from
+              Sources to teach from
             </li>
             <li data-done={step === 2 || undefined}>
               <span>
@@ -569,18 +568,18 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
           </ul>
 
           <div className="make-next">
-            <p className="make-next-title">Then, while you wait</p>
+            <p className="make-next-title">What happens next</p>
             <ol>
-              <li>Your material is read and split into sources</li>
-              <li>A curriculum is planned around your goal</li>
-              <li>Lessons, exercises and figures are written</li>
-              <li>Every lesson is reviewed against the sources</li>
+              <li>Your sources get read</li>
+              <li>Lessons get planned around your goal</li>
+              <li>Lessons, exercises and diagrams get written</li>
+              <li>A second AI checks each lesson against your sources</li>
             </ol>
           </div>
 
           <p className="make-note">
             <ShieldCheckIcon size={15} weight="fill" />
-            Finished courses join the catalogue so others can learn from them. Unpublish yours any time from Studio.
+            Finished courses go live in Explore so others can learn too. Unpublish any time from the course page.
           </p>
         </div>
       </aside>

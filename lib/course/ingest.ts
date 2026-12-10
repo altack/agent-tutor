@@ -80,7 +80,7 @@ async function assertPublicHost(hostname: string): Promise<void> {
   // hostname-shaped string skip the check.
   if (isIP(hostname)) {
     if (isBlockedAddress(hostname)) {
-      throw new IngestError(`refusing to fetch a private address (${hostname})`);
+      throw new IngestError(`can't fetch private addresses (${hostname})`);
     }
     return;
   }
@@ -219,7 +219,7 @@ export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
   try {
     url = new URL(rawUrl.trim());
   } catch {
-    throw new IngestError("that is not a valid URL");
+    throw new IngestError("that's not a valid URL");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new IngestError("only http and https URLs can be fetched");
@@ -295,7 +295,7 @@ export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
   } catch (err) {
     if (err instanceof IngestError) throw err;
     if (err instanceof Error && err.name === "AbortError") {
-      throw new IngestError(`fetch timed out after ${INGEST_LIMITS.timeoutMs / 1000}s`);
+      throw new IngestError(`fetch took longer than ${INGEST_LIMITS.timeoutMs / 1000}s`);
     }
     throw new IngestError(`could not fetch: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
@@ -326,7 +326,7 @@ export function isSupportedUpload(filename: string): boolean {
 export async function ingestFile(file: File): Promise<IngestedSource> {
   const name = file.name || "upload";
   if (name.toLowerCase().endsWith(".pdf")) {
-    throw new IngestError("PDF is not supported yet — paste the text instead");
+    throw new IngestError("PDFs aren't supported yet. Paste the text instead.");
   }
   if (!isSupportedUpload(name)) {
     throw new IngestError(`unsupported file type: ${name.split(".").pop() ?? "unknown"}`);

@@ -30,11 +30,11 @@ export async function signUp(
     password: form.get("password"),
     name: form.get("name"),
   });
-  if (!parsed.success) return { error: "Enter a valid email and an 8+ character password." };
+  if (!parsed.success) return { error: "Enter a valid email and a password of at least 8 characters." };
 
   const { email, password, name } = parsed.data;
   const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
-  if (existing) return { error: "That email is already registered." };
+  if (existing) return { error: "That email already has an account. Sign in instead." };
 
   const [user] = await db
     .insert(users)
@@ -45,7 +45,7 @@ export async function signUp(
     })
     .returning();
 
-  if (!user) return { error: "Could not create the account." };
+  if (!user) return { error: "We couldn't create your account. Try again." };
 
   const ua = (await headers()).get("user-agent");
   await createAuthSession(user.id, ua);
@@ -69,7 +69,7 @@ export async function signIn(
   // Same message for "no such user" and "wrong password" — the difference is
   // an account-enumeration oracle.
   if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
-    return { error: "Email or password is incorrect." };
+    return { error: "Wrong email or password." };
   }
 
   const ua = (await headers()).get("user-agent");

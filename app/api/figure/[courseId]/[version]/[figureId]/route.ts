@@ -20,16 +20,15 @@
  *
  * Access mirrors `fetchLesson`: an enrolled learner may read the version their
  * session is pinned to or the published one; the course's creator may read any
- * version, for Studio previews.
+ * version of their own course.
  */
+import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
 import { requireUser, UnauthorizedError } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { enrollments, sessions } from "@/lib/db/schema";
-import { ownedCourse, publishedVersion } from "@/lib/course/owner";
+import { mayReadVersion } from "@/lib/course/access";
 import { loadSnapshot, readFigure, SnapshotError } from "@/lib/course/snapshot";
 import { embed, FIGURE_CSP } from "@/lib/course/figure-page";
+import { rebaseFigure } from "@/lib/course/figure-base";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -54,7 +53,7 @@ export async function GET(
     throw err;
   }
 
-  if (!(await mayRead(userId, courseId, version))) {
+  if (!(await mayReadVersion(userId, courseId, version))) {
     return new Response("not found", { status: 404 });
   }
 
@@ -67,37 +66,25 @@ export async function GET(
     throw err;
   }
 
-  return new Response(embed(html), {
+  // Revalidated, not kept for a day: the version is immutable but the base
+  // sheet served with it is not (rebaseFigure), and a fix to it has to reach a
+  // browser that already holds the figure. An unchanged page costs a 304.
+  const page = embed(rebaseFigure(html));
+  const etag = `"${createHash("sha1").update(page).digest("base64url")}"`;
+  if (req.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, no-cache" } });
+  }
+
+  return new Response(page, {
     headers: {
+      ETag: etag,
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": FIGURE_CSP,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Cross-Origin-Resource-Policy": "same-origin",
-      // Versions are immutable, but access is per user: private only.
-      "Cache-Control": "private, max-age=86400",
+      // Per user, so private; revalidated each time (see the ETag above).
+      "Cache-Control": "private, no-cache",
     },
   });
-}
-
-async function mayRead(userId: string, courseId: string, version: string): Promise<boolean> {
-  if (await ownedCourse(courseId, userId).catch(() => null)) return true;
-
-  const enrolled = await db.query.enrollments.findFirst({
-    where: and(
-      eq(enrollments.learnerId, userId),
-      eq(enrollments.courseId, courseId),
-      eq(enrollments.status, "active"),
-    ),
-  });
-  if (!enrolled) return false;
-
-  const active = await db.query.sessions.findFirst({
-    where: and(
-      eq(sessions.learnerId, userId),
-      eq(sessions.courseId, courseId),
-      eq(sessions.status, "active"),
-    ),
-  });
-  return version === active?.snapshotVersion || version === (await publishedVersion(courseId));
 }

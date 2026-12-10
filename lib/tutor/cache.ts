@@ -50,6 +50,8 @@ export interface VolatileState {
    * there, or submitted that lesson's exercise. Absent when the two agree.
    */
   viewing?: { lesson: number; title: string };
+  /** The recipes in the history are an older version (see recipesStale). */
+  recipesStale?: boolean;
 }
 
 /** The layer-4 text. Identical in both the system-message and fallback paths. */
@@ -62,6 +64,13 @@ export function stateText(s: VolatileState): string {
       ? [
           `They are reading Lesson ${s.viewing.lesson} (${JSON.stringify(s.viewing.title)}) ` +
             "right now; a widget you emit appears over that lesson.",
+        ]
+      : []),
+    ...(s.recipesStale
+      ? [
+          "The widget recipes and styling changed since you read them: call " +
+            "readReference({what:\"widget_recipes\"}) before your next widget, and do " +
+            "not reuse the CSS of widgets written earlier in this session.",
         ]
       : []),
   ].join(" ");

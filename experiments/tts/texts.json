@@ -1,0 +1,52 @@
+{
+  "about": "Lesson narration test text. Four passages a learner would actually hear, each in four languages, each 15-20 seconds read aloud. Two are neutral (a lesson opening, a technical explanation with code names), two carry feeling (praise, a gentle correction), so tone and emotion can be judged on the same words in every model.",
+  "reference": {
+    "about": "A short line for OmniVoice's narrator variant: read once in a designed (synthetic) voice, then used as the voice prompt so every passage keeps the same narrator.",
+    "en": "Hi, I'm your narrator for this course. Let's take it one step at a time.",
+    "es": "Hola, soy la narradora de este curso. Vamos a ir paso a paso.",
+    "fr": "Bonjour, je suis la narratrice de ce cours. On va avancer pas à pas.",
+    "de": "Hallo, ich bin die Sprecherin dieses Kurses. Wir gehen Schritt für Schritt vor."
+  },
+  "passages": [
+    {
+      "id": "intro",
+      "mood": "calm, explanatory",
+      "text": {
+        "en": "In this lesson we look at signals, the smallest building block of state in Angular. A signal holds a value, and tells everyone who reads it when that value changes. By the end, you will know when a computed value runs again, and, just as important, when it does not.",
+        "es": "En esta lección vemos las señales, la pieza más pequeña del estado en Angular. Una señal guarda un valor y avisa a quien la lee cuando ese valor cambia. Al terminar, sabrás cuándo un valor calculado se vuelve a ejecutar y, igual de importante, cuándo no.",
+        "fr": "Dans cette leçon, on découvre les signaux, la plus petite brique de l'état dans Angular. Un signal contient une valeur et prévient tous ceux qui le lisent quand cette valeur change. À la fin, tu sauras quand une valeur calculée est réévaluée et, tout aussi important, quand elle ne l'est pas.",
+        "de": "In dieser Lektion geht es um Signals, den kleinsten Baustein für Zustand in Angular. Ein Signal speichert einen Wert und sagt allen, die es lesen, Bescheid, sobald sich dieser Wert ändert. Am Ende weißt du, wann ein berechneter Wert neu ausgeführt wird und, genauso wichtig, wann nicht."
+      }
+    },
+    {
+      "id": "code",
+      "mood": "technical, with code names",
+      "text": {
+        "en": "Here is the pattern. We create a signal called count, starting at zero. Then a computed called doubled reads count and multiplies it by two. Under the hood, computed() compares values with Object.is, so a new array always counts as a change.",
+        "es": "Este es el patrón. Creamos una señal llamada count, que empieza en cero. Después, un computed llamado doubled lee count y lo multiplica por dos. Por dentro, computed() compara los valores con Object.is, así que un array nuevo siempre cuenta como un cambio.",
+        "fr": "Voici le principe. On crée un signal appelé count, qui commence à zéro. Ensuite, un computed appelé doubled lit count et le multiplie par deux. En interne, computed() compare les valeurs avec Object.is, donc un nouveau tableau compte toujours comme un changement.",
+        "de": "So sieht das Muster aus. Wir erstellen ein Signal namens count, das bei null beginnt. Dann liest ein computed namens doubled den Wert von count und verdoppelt ihn. Intern vergleicht computed() die Werte mit Object.is, deshalb zählt ein neues Array immer als Änderung."
+      }
+    },
+    {
+      "id": "praise",
+      "mood": "warm, pleased",
+      "text": {
+        "en": "Yes, that's exactly it! You noticed the array was still the same object, so as far as the signal could tell, nothing had changed. Almost everyone trips over that the first time, and you saw straight through it. Nicely done.",
+        "es": "¡Sí, eso es exactamente! Te diste cuenta de que el array seguía siendo el mismo objeto, así que, para la señal, no había cambiado nada. Casi todo el mundo tropieza con eso la primera vez, y tú lo viste enseguida. Muy bien hecho.",
+        "fr": "Oui, c'est exactement ça ! Tu as remarqué que le tableau était toujours le même objet, donc pour le signal, rien n'avait changé. Presque tout le monde bute là-dessus la première fois, et toi, tu l'as vu tout de suite. Bravo !",
+        "de": "Ja, genau das ist es! Du hast gemerkt, dass das Array immer noch dasselbe Objekt war, also hat sich für das Signal nichts geändert. Darüber stolpert fast jeder beim ersten Mal, und du hast es sofort durchschaut. Sehr gut gemacht."
+      }
+    },
+    {
+      "id": "nudge",
+      "mood": "gentle, reassuring",
+      "text": {
+        "en": "Not quite, but you're close, and it's a really common mix-up. Pushing into the array changes what's inside it, not the array itself. Take another look at the last line. What would happen if you created a brand new array instead?",
+        "es": "No del todo, pero estás cerca, y es una confusión muy habitual. Añadir elementos al array cambia lo que hay dentro, no el array en sí. Vuelve a mirar la última línea. ¿Qué pasaría si crearas un array completamente nuevo?",
+        "fr": "Pas tout à fait, mais tu n'es pas loin, et c'est une confusion très courante. Ajouter un élément au tableau change ce qu'il contient, pas le tableau lui-même. Regarde encore la dernière ligne. Que se passerait-il si tu créais un tout nouveau tableau ?",
+        "de": "Nicht ganz, aber du bist nah dran, und das ist eine sehr häufige Verwechslung. Wenn du etwas in das Array einfügst, änderst du seinen Inhalt, nicht das Array selbst. Schau dir die letzte Zeile noch einmal an. Was würde passieren, wenn du stattdessen ein ganz neues Array erzeugst?"
+      }
+    }
+  ]
+}

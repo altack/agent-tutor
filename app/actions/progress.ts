@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
-import { applyProgress, getOrCreateProgress } from "@/lib/progress";
+import { applyProgress, getOrCreateProgress, removeNote } from "@/lib/progress";
 import { track } from "@/lib/analytics";
 
 /**
@@ -84,4 +84,18 @@ export async function addNote(input: unknown): Promise<string[]> {
 
   revalidatePath(`/learn/${courseId}`);
   return row.notes;
+}
+
+const DeleteNote = z.object({
+  courseId: z.uuid(),
+  note: z.string().min(1).max(4_000),
+});
+
+/** Deletes one of the learner's notes, matched by its stored text. */
+export async function deleteNote(input: unknown): Promise<string[]> {
+  const learner = await requireUser();
+  const { courseId, note } = DeleteNote.parse(input);
+  const notes = await removeNote(learner.id, courseId, note);
+  revalidatePath(`/learn/${courseId}`);
+  return notes;
 }

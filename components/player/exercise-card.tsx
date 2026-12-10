@@ -147,14 +147,14 @@ export function ExerciseCard({
           onClick={() => onSubmit(exerciseId, code)}
         >
           {running ? <span className="play-spinner light" aria-hidden="true" /> : <PlayIcon size={14} weight="fill" />}
-          {running ? "Running the tests" : "Run the tests"}
+          {running ? "Running tests" : "Run tests"}
         </button>
         <button
           type="button"
           className="ui-btn ghost"
           disabled={running || code === exercise.starterCode}
           onClick={() => setCode(exercise.starterCode)}
-          title="Back to the code this exercise started from"
+          title="Start over from the original code"
         >
           <ArrowClockwiseIcon size={14} />
           Reset
@@ -193,7 +193,7 @@ export function ExerciseCard({
         <p className="play-alert warn" role="status">
           <WarningCircleIcon size={16} weight="fill" />
           <span>
-            <strong>No test results came back.</strong> The tutor answered without running the grader; its reply says why.
+            <strong>No test results came back.</strong> The tutor replied without running the tests. Its reply says why.
           </span>
         </p>
       )}
@@ -215,9 +215,9 @@ type Outcome = NonNullable<ExerciseRun["result"]>["outcome"];
 const OUTCOME_COPY: Record<Outcome, string> = {
   passed: "All tests passed",
   failed: "Some tests failed",
-  timeout: "The run timed out",
-  oom: "The run ran out of memory",
-  crash: "The run crashed before the tests finished",
+  timeout: "Timed out",
+  oom: "Ran out of memory",
+  crash: "Crashed before the tests finished",
 };
 
 function Results({
@@ -256,7 +256,7 @@ function Results({
       ) : (
         // The grader falls back to exit-code semantics when the harness emits no
         // per-test line. A real grade, just a coarse one.
-        <p className="play-results-note">This exercise&rsquo;s harness reported a single pass/fail rather than per-test results.</p>
+        <p className="play-results-note">This exercise reports one pass or fail, not per-test results.</p>
       )}
 
       {output ? (
@@ -270,7 +270,7 @@ function Results({
       ) : (
         // npm's --silent swallows its own reason for failing along with its noise,
         // so a missing entrypoint fails mutely. Say so instead of a blank space.
-        <p className="play-results-note">The harness produced no output.</p>
+        <p className="play-results-note">No output.</p>
       )}
     </div>
   );

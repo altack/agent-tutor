@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { desc, eq } from "drizzle-orm";
-import { ArrowLeftIcon, SlidersHorizontalIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowLeftIcon, ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
 import { buildJobs, courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -14,8 +14,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Building" };
 
 /**
- * Generation status, shared by the create flow and Studio: one honest account
- * of what the builder is doing rather than two views that can drift apart.
+ * Generation status for a course you started in Create: one honest account of
+ * what the builder is doing.
  */
 export default async function BuildPage({ params }: { params: Promise<{ courseId: string }> }) {
   const { courseId } = await params;
@@ -38,9 +38,11 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
         <Link href="/dashboard" className="make-back">
           <ArrowLeftIcon size={15} /> Home
         </Link>
-        <Link href={`/studio/${course.id}`} className="ui-btn ghost sm">
-          <SlidersHorizontalIcon size={15} /> Open in Studio
-        </Link>
+        {course.currentVersion ? (
+          <Link href={`/courses/${course.slug}`} className="ui-btn ghost sm">
+            <ArrowSquareOutIcon size={15} /> Course page
+          </Link>
+        ) : null}
       </div>
 
       {job ? (
@@ -62,23 +64,20 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
         // Built outside the build queue (seeded or imported), so there is no
         // log to show. Say what exists rather than claim nothing does.
         <div className="ui-empty">
-          <p className="ui-empty-title">v{course.currentVersion} is live, with no build log</p>
+          <p className="ui-empty-title">v{course.currentVersion} is live, but has no build log</p>
           <p className="ui-empty-body">
-            This version was put in place directly rather than built here, so there is nothing to replay. The next build
-            you start from Studio will show up on this page.
+            This version was added directly, not built here, so there&apos;s nothing to replay.
           </p>
-          <Link href={`/studio/${course.id}/sources#build`} className="ui-btn primary">
-            Open in Studio
+          <Link href={`/courses/${course.slug}`} className="ui-btn primary">
+            Open the course
           </Link>
         </div>
       ) : (
         <div className="ui-empty">
-          <p className="ui-empty-title">No build has been requested</p>
-          <p className="ui-empty-body">
-            This course exists but nothing has been built from it yet. Add source material in Studio, then start a build.
-          </p>
-          <Link href={`/studio/${course.id}/sources`} className="ui-btn primary">
-            Open in Studio
+          <p className="ui-empty-title">Nothing built yet</p>
+          <p className="ui-empty-body">Start in Create: say what you want to learn and add your sources.</p>
+          <Link href="/create" className="ui-btn primary">
+            Go to Create
           </Link>
         </div>
       )}

@@ -1,6 +1,6 @@
 # Handoff
 
-State as of **2026-12-08**. Read `README.md` first for what the thing *is*; this
+State as of **2026-12-10**. Read `README.md` first for what the thing *is*; this
 file is about picking the work back up.
 
 ## Bring the stack up
@@ -19,7 +19,7 @@ starts the builder worker. Then:
 
 - app — http://localhost:3000, sign in `learner@agenttutor.local` / `agenttutor-dev`
 - Postgres — **port 5433**, user-owned cluster at `~/pgdata` (not the apt one on 5432)
-- builder worker — `pnpm builder:work`, without it Studio builds queue forever
+- builder worker — `pnpm builder:work`, without it builds queue forever
 
 **Postgres now starts itself.** It runs as a systemd *user* service,
 `~/.config/systemd/user/agent-tutor-postgres.service`, which brings the 5433
@@ -74,7 +74,224 @@ invocations, so helper scripts must live under `~`.
 
 ## Where the work stopped
 
-**Latest, 8 Dec: Opus 5.5 for everything.** Every model default is now
+**Latest, 10 Dec (later): rich lessons, a mentor's voice, and the seed course
+rebuilt by the builder.** Uncommitted, on top of everything below. The user
+asked for enjoyable lessons and a tutor that feels like a mentor, and approved
+rebuilding the SignalStore course from scratch as proof.
+
+- **Lesson dialect** (README "What a lesson is made of"): callouts, cards,
+  steps, tabs, recap and `:::widget <id>`, parsed by one Marked instance
+  (`lib/markdown/lesson-markdown.ts`) that the reader, narration blocks and
+  slides all share. `tests/lesson-markdown.test.ts` pins one element per block.
+- **Reading pane:** slide mode (dock button, arrows, swipe, dots, narration
+  turns slides), course widgets placed inline through portals
+  (`components/player/lesson-prose.tsx`), their answers held on the page
+  until "Talk it over with your tutor", and the phase checkpoint
+  (`components/player/checkpoint.tsx`) under a phase's last lesson.
+- **Voice:** `lib/course/lesson-style.ts` (writer, checkpoints), a "How you
+  sound" section in `PLATFORM_SYSTEM_PROMPT`, a mentor persona asked of the
+  planner, and the reviewer told the blocks are layout. Changing the platform
+  prompt costs every stored session one cache rewrite.
+- **Builder passes** after the review: checks (`lib/course/course-widgets.ts`,
+  validated by `lib/widgets/validate.ts`), checkpoints (`lib/course/quiz.ts`),
+  graded exercises proved in the grader image (`lib/course/exercises.ts`).
+  The runtime is carried over from the course's current snapshot. `callTool`
+  caches its system prompt and the build log ends with its spend.
+- **Fixed on the way:** the build log never streamed to `build_jobs.log`, and
+  the expired auth-session sweep never ran: both were `void db.update(...)`,
+  and a Drizzle query left un-awaited is never sent.
+- **Trial build** (2 seed sources, one phase, no review): $0.70, both
+  exercises proved first try. `/dev/lesson` renders a trial
+  (`data/dev-lesson.json`) or any course (`?course=<id>`).
+- **Seed course rebuilt** with `builder run 1cedc9f0… --sources
+  /mnt/c/Git/learn-signal-store` → **v1.2.0** (numbers in README "What a
+  lesson is made of"): 24 lessons, 16 checks, 8 checkpoints, 9 graded
+  exercises all proved, 3 figures, about $10.95 in 19 minutes. The hand-made
+  1.1.x versions stay on disk for sessions pinned to them.
+- **The dev learner's old session** (`cb7e56ae…`, v1.1.6) is marked
+  `completed`, history kept, so the next `/learn` visit opens a new session on
+  v1.2.0 (its prewarm writes the cache once, about $0.3). Set it back to
+  `active` to return to the old course.
+- **Checked live in `/learn` on v1.2.0**, and what that turned up (all
+  fixed, 300 tests):
+  - All 16 built-in checks mount (about 0.5 s each at `/dev/lesson`, and on
+    a hidden slide in `/learn`). One in lesson 3 missed the 4 s boot
+    deadline while the tutor's own widget was compiling, and the failure
+    went to the tutor as a billed turn the learner never asked for. Built-in
+    checks now get 12 s and one quiet retry (`components/player/island.tsx`),
+    and their failures stay on the card (`lesson-view.tsx`).
+  - "Talk it over" sent the raw answer JSON, and the tutor replied with
+    another quiz widget. It now sends a readable list as the learner's own
+    message (`lib/course/shared-answers.ts`), and the prompt's "What the
+    learner's page already has" says: talk it over in the chat, what was
+    right first, then the first miss and one question. Verified: the tutor
+    did exactly that.
+  - The checkpoint's misses showed raw backticks; they render now, and "Go
+    over these with my tutor" sends the full questions and the option texts
+    instead of letters.
+  - A two-paragraph opening was a near-empty first slide; a short opening
+    now joins the first section's slide (`planSlides`, `tests/slides.test.ts`).
+  - Tutor turns spent on this: $0.39 (three turns).
+  - Figure buttons and segmented controls were unreadable in dark: the
+    figure palette (`lib/course/figure-base.ts`) lacked 25 tokens the widget
+    sheet reads (fills, the strong button, verdicts, hues), which fell back
+    to light values. Added for both themes, with a test that every token is
+    defined; the route swaps a stored page's base sheet for today's
+    (`rebaseFigure`), revalidates with an ETag, and figure URLs carry
+    `?b=<sheet hash>`, so old cached figures are replaced too.
+  - The Slides toggle looked dead on lessons with a figure: the slide bar
+    sat below the figure, out of sight. It now sits right under the header,
+    and the toggle is labelled ("Slides" / "Page").
+  - Notes could not be deleted: nothing removed from `progress.notes`.
+    Each note now has a delete button with an in-place "Delete this note?"
+    (`deleteNote` in `app/actions/progress.ts`, `removeNote` in
+    `lib/progress`). It deletes by the stored text, not by position, because
+    the tutor appends to the same list.
+  - While the narration plays, it was hard to tell where it was: a faint
+    wash on one paragraph, and the page stops following for 6 s after the
+    reader scrolls. Now a chip over the player says "Now reading · <section>"
+    and turns solid with an arrow when the passage is off screen (click to
+    go back and follow again); the block being read gets an accent bar in the
+    margin and its section heading turns accent (`narrator.tsx`).
+  - Clicking a paragraph while the narration was on jumped the voice there
+    and started it if paused. Removed at the user's request: clicks on the
+    text leave the voice alone; the playhead moves it.
+  - Code comments that point at their line (`// 👈 …`, `// <- …`) are drawn
+    as a highlighted note (`tk-note` in `lib/code/highlight.ts`), and the
+    lesson writer may use one or two per snippet again (`lesson-style.ts`);
+    the "no emoji" rule now covers prose only. Takes effect in new builds.
+  - Listen from a section: a list button beside Listen (and beside the time
+    while playing) opens the lesson's sections with where each starts in the
+    recording; picking one plays from there (`lib/course/narration-sections.ts`).
+    The selection menu gains "Listen from here", which plays from the first
+    narrated part at or after the selected block (a paragraph read together
+    with the code under it starts at that code's part). Both start from a real
+    click; a scripted click is refused by the browser's autoplay rule.
+  - Found while testing: reloading the page with a tutor widget restored made
+    it miss its 4 s boot deadline (the dev server was recompiling), and the
+    failure was reported to the tutor automatically: a billed turn ($0.18) the
+    learner never asked for, which replaced the widget. Now every widget gets
+    one quiet retry with 12 s before a failure counts (`island.tsx`), and a
+    restored widget's failure is never reported on its own (`session-shell.tsx`).
+- **Narration:** lessons 1, 7 and 12 recorded with `builder narrate`
+  (3m39s, 3m48s, 3m32s of audio; 29 minutes on the local GPU) and
+  published as **v1.2.1**.
+- **Sessions pin their version**, so narration published later (a patch
+  version) does not reach a session already open. The dev session was moved
+  to the narrated version in the database by hand; real learners would need
+  a new session.
+
+**Latest, 10 Dec: the tutor points at the lesson, widgets that look finished,
+and a state-aware Teach button.** Uncommitted, on top of everything below.
+
+- **showPassage** (README "The tutor can point at the lesson"):
+  - It scrolls the lesson on screen to a quoted passage and highlights it.
+  - For another lesson it only adds a "Go to lesson N" card to the message, so
+    the learner confirms by pressing it.
+  - Quotes are checked against the lesson body.
+  - Verified live on the seed session (`cb7e56ae…`): the pane scrolled to
+    "effect() - Side Effects" and highlighted it, the "Go to lesson 2" card
+    moved only when pressed, and both cards work again from the history.
+- **drop_block:** adding the tool changes `tools`, so stored sessions would
+  otherwise risk a 400 on their next turn. Tutor turns now send
+  `prefix_mismatch_behavior: "drop_block"` with the
+  `thinking-binding-controls-2026-08-01` beta header, and log each drop. Expect
+  one round of drops per existing session after this deploys, then none.
+  Verified live: "dropped 16 thinking block(s) (prefix_binding_mismatch)" and
+  the turn completed. A tools change also costs that session one full cache
+  write (~44k tokens, about $0.22 at Opus 5.5 rates).
+- **Widgets:** the user found the tutor's widgets "ugly" (a triage quiz drawn
+  in monochrome `currentColor` with no visible selection). The cause was the
+  recipes, which used unstyled private class names, so the tutor copied that.
+  - New base sheet: filled controls like the app's, answer options, feedback,
+    HUD, buckets, bars, timeline, switch, tabs, six hues, code tokens, SVG
+    ripples, no code ligatures.
+  - Six recipes built only from it.
+  - A test that recipes name only styled classes.
+  - `/dev/widgets` to look at them.
+  - All six were clicked through in the browser, in dark and light: answers,
+    interact and complete events, Play, slider, rounds, diagram path.
+  - Second pass after the user still found them ugly ("a lot of text,
+    condensed", "code is not formatted"): a `.prompt` card for the thing
+    asked about, `.choices.inline` as an even grid of tiles with a hue key and
+    a `<small>` hint, a calmer `.feedback` strip that holds the Next button,
+    and a "text budget" rule in the style guide.
+- **Code colour everywhere** (`lib/code/highlight.ts`, dependency-free):
+  lesson and chat code blocks through `components/markdown.tsx`, and widgets
+  through a second bridge function, `highlight(code, lang)` in
+  'host-bridge:tutor', which returns lines of `[kind, text]` for `tk-*` spans.
+  The quiz recipe now shows the code it asks about.
+- **Old sessions keep old recipes.** Live, the tutor reused its own 8 Dec
+  widget CSS: it reads the recipes once and never again. Now `renderRecipes()`
+  opens with "Widget recipes vN." (`RECIPES_VERSION`, now 3), and when the
+  history holds only an older version the state message tells it to re-read
+  them (`recipesStale`). Seen working live twice: it re-read v2, then v3, and
+  its v3 widget used `.prompt`, tiles with hints, the feedback strip and
+  `highlight()` with no CSS of its own.
+  Bump the version whenever recipes or the style guide change.
+- **Widget-failure loop, fixed.** A failed widget is reported to the tutor as
+  a turn; it rebuilt, that failed, it was reported again. Three billed turns
+  (about $0.59) before the page was left. Now one automatic failure report
+  per learner action (`failureReportsRef` in `session-shell.tsx`). The
+  failures themselves came from a page left open across hot reloads of
+  `arrow-island.tsx`: every widget timed out at 4 s, the course's own figure
+  too. A reload fixed it. Dev only, but reload before judging a widget.
+- **Teach me this:** it said "Teach me this" even mid-lesson, and the tutor
+  answered "we're already in Lesson 1". It now reads:
+  - "Teach me this" before the tutor has spoken
+  - "Keep going" once it is teaching that lesson
+  - "Test me on this" when the lesson is done
+- Checks: typecheck clean, 271 tests pass.
+- Live spend on 10 Dec, seed session: about $1.74 in all, $0.59 of it the
+  failure loop above. Turns more than 5 minutes apart miss the prompt cache
+  and rewrite the whole prefix (~63k tokens, about $0.32 before output).
+
+**Latest, 8 Dec (later): lesson narration, and a copy rewrite.** Uncommitted.
+
+- **Narration is wired end to end** (README "Narration"): a Claude-written
+  script, recorded by Chatterbox Multilingual V3 into the snapshot, played from
+  the dock with the spoken block highlighted. English only for now; the user
+  picked Chatterbox by ear in `experiments/tts/` and wants to start there.
+- **Pace:** the user found the voice too fast even at 1x. It reads at about
+  230 words a minute, and Chatterbox's settings barely move that. The renderer
+  now lengthens pauses and stretches the audio to 0.9 (`PACE` in
+  `lib/course/narration.ts`; README "Narration" has the variants tried). The
+  user picked this by ear at localhost:8790/pace/.
+- **Verified live:** `builder narrate … 1,10 --plain --force` published seed
+  v1.1.5 at the new pace (lesson 1: 88 s of audio in 91 s; lesson 10: 113 s in
+  143 s). In the browser on v1.1.4, these all work:
+  - Listen, play and pause, and the `L` key
+  - Seek, with the route answering byte ranges with a 206
+  - Speed, remembered across lessons
+  - Stop, which clears the mark
+  - The highlight, with click-to-seek
+  - Switching lessons, which stops the audio; un-narrated lessons show no control
+- **Not done:** no lesson has a Claude-written script yet, only the plain
+  reading. The billed run is waiting on the user's go-ahead.
+- **Copy rewrite:** the user-facing text was rewritten across about 45 files,
+  shorter and plainer. The landing hero is now "Drop in your docs. Get a course
+  that teaches them." Prompts and the learner's own words sent to the tutor
+  (starter buttons, "I'm stuck") were left alone.
+- **Studio removed (8 Dec, the user's call: "create feels more natural").**
+  The menu entry and the `/studio` routes are gone (404), along with
+  `components/studio`, `lib/studio`, `app/api/studio`, `app/actions/studio.ts`
+  and `studio.css`. They're in git at `10e69e0` if anything is wanted back.
+  - **Kept:** `latestBuild` and `setPublished` live in `app/actions/owner.ts`.
+    The owner publishes or unpublishes from the course page (`PublishToggle`).
+    Every link that pointed at Studio now goes to Create, the build page or the
+    course page.
+  - **Lost:** deleting a course, editing sources or the curriculum, rebuilding
+    an existing course, the review view, analytics and preview.
+  - Verified in the browser as the learner (menu, the 404, no owner controls)
+    and as the creator (unpublish, then publish, round trip).
+  - Mentions of Studio further down this file are history.
+- **Claude-written scripts:** lessons 1 and 10 published as v1.1.6 at the new
+  pace (lesson 1: 438 words, 2m20s; lesson 10: 176 words, 58s). The user wants
+  every narration written by Claude, never `--plain`.
+- **Dev data:** session `cb7e56ae` re-pinned to v1.1.6 in SQL. The
+  read-along was rechecked there after the stretch.
+
+**8 Dec: Opus 5.5 for everything.** Every model default is now
 `claude-opus-5-5`: planner, writer, review author and reviewer, figures, and
 the tutor (via `COURSE_MODEL` in built snapshots, the seed course, the session
 fallback, and the `sessions.model` default in migration `0003`). Opus 5.5 broke
@@ -127,10 +344,9 @@ the design; this is the state.
   hash is kept on `course_reviews.head_hash`, so a truncated trail is detected
   too. Migration `0002` adds a trigger that refuses any UPDATE on the events
   table.
-- **Seen by humans only.** The Studio Review page shows each review: status,
-  chain check, counts, per-lesson threads, revision diffs, discarded findings
-  and a history list. `/api/studio/<course>/reviews/<id>` exports the whole
-  trail as JSON with the verification result. Both are owner-only.
+- **Seen by humans only.** Studio's Review page showed each review (status,
+  chain check, threads, diffs) and `/api/studio/...` exported it as JSON. Both
+  went with Studio on 8 Dec; nothing shows reviews now.
 - **One-off reviews:** `pnpm builder review <courseId> [1,4,7] [--sources
   <dir>]` reviews an existing course. It publishes the next patch version only
   if a lesson changed.
@@ -443,7 +659,7 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
    executable content" stance, on terms: a figure is model-written script, so
    it runs only in a sandboxed, network-less iframe at an opaque origin, never
    in the app's document (see README "Figures"). The figure pass is the first of
-   these, now drawing plain clickable diagrams. Open questions: let the creator review or reject a figure in Studio
+   these, now drawing plain clickable diagrams. Open questions: let the creator review or reject a figure
    before publish (today it ships with the build), give the workshop a
    Chromium image so the agent can run the skill's own `capture.mjs` and
    `lines.mjs` checks instead of the librsvg preview, and decide whether the

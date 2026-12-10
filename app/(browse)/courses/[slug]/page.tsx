@@ -13,7 +13,6 @@ import {
   EyeSlashIcon,
   FileTextIcon,
   LockSimpleIcon,
-  PencilRulerIcon,
   PuzzlePieceIcon,
   SealCheckIcon,
 } from "@phosphor-icons/react/dist/ssr";
@@ -28,6 +27,7 @@ import { CourseArt } from "@/components/ui/course-art";
 import { CourseGlyph } from "@/components/ui/glyph";
 import { Avatar, LEVEL, Ring } from "@/components/ui/bits";
 import { CopyLink } from "@/components/course/copy-link";
+import { PublishToggle } from "@/components/course/publish-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -52,17 +52,17 @@ const TAUGHT = [
   {
     icon: ChatsCircleIcon,
     title: "One idea at a time",
-    body: "The tutor teaches a concept, checks it landed, and slows down where you push back.",
+    body: "It teaches one concept, checks you got it, and slows down when you push back.",
   },
   {
     icon: PuzzlePieceIcon,
-    title: "Built for what you missed",
-    body: "When an explanation is not working, it draws a small interactive piece for that exact gap.",
+    title: "Help where you're stuck",
+    body: "If an explanation isn't working, it builds a small widget for that exact gap.",
   },
   {
     icon: LockSimpleIcon,
-    title: "Nothing invented",
-    body: "Every lesson was written only from the sources below. Ask about anything else and it will say so.",
+    title: "Nothing made up",
+    body: "Every lesson comes only from the sources below. Ask about anything else and it'll tell you.",
   },
 ];
 
@@ -115,10 +115,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           <ArrowLeftIcon size={14} /> Explore
         </Link>
         <div className="cp-top-actions">
-          {isOwner ? (
-            <Link href={`/studio/${course.id}`} className="ui-btn ghost sm">
-              <PencilRulerIcon size={14} /> Edit in Studio
-            </Link>
+          {isOwner && course.published ? (
+            <PublishToggle courseId={course.id} published canPublish={Boolean(course.currentVersion)} />
           ) : null}
           {course.published ? <CopyLink path={`/courses/${course.slug}`} /> : null}
         </div>
@@ -128,9 +126,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <p className="cp-draft" role="status">
           <EyeSlashIcon size={16} />
           <span>
-            <strong>Draft.</strong> Only you can see this page.{" "}
-            <Link href={`/studio/${course.id}/publish`}>Publishing settings</Link>
+            <strong>Draft.</strong> Only you can see this page.
           </span>
+          <PublishToggle courseId={course.id} published={false} canPublish={Boolean(course.currentVersion)} />
         </p>
       ) : null}
 
@@ -168,7 +166,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           ) : (
             <p className="cp-cta-price">
               <b>{price(course.price)}</b>
-              <small>{price(course.price) === "Free" ? "Progress saved per course" : "One time"}</small>
+              <small>{price(course.price) === "Free" ? "Your progress is saved" : "One time"}</small>
             </p>
           )}
 
@@ -178,21 +176,21 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
             </Link>
           ) : enrolled ? (
             <Link href={`/learn/${course.id}`} className="ui-btn primary lg block">
-              {finished ? "Review the course" : done.size ? "Continue" : "Start the first lesson"}{" "}
+              {finished ? "Review course" : done.size ? "Continue" : "Start lesson 1"}{" "}
               <ArrowRightIcon size={16} weight="bold" />
             </Link>
           ) : course.currentVersion && course.published ? (
             <form action={enroll.bind(null, course.id)}>
               <button type="submit" className="ui-btn primary lg block">
-                Start this course <ArrowRightIcon size={16} weight="bold" />
+                Start course <ArrowRightIcon size={16} weight="bold" />
               </button>
             </form>
           ) : (
             <p className="cp-cta-note">
               <LockSimpleIcon size={15} />
               {course.currentVersion
-                ? "Publish it to start a session."
-                : "Not built yet, so there is nothing to teach."}
+                ? "Publish it to start learning."
+                : "Not built yet. Nothing to teach."}
             </p>
           )}
 
@@ -230,10 +228,10 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <section className="cp-main" aria-labelledby="cp-h-cover">
           <div className="cp-sec-head">
             <h2 id="cp-h-cover" className="pg-sec-title">
-              What you will cover
+              What you&apos;ll learn
             </h2>
             {course.currentVersion ? (
-              <span className="cp-sec-note">Your session stays on v{course.currentVersion} even if it is rebuilt.</span>
+              <span className="cp-sec-note">You stay on v{course.currentVersion}, even if it&apos;s rebuilt.</span>
             ) : null}
           </div>
 
@@ -290,12 +288,12 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           ) : (
             <div className="ui-empty">
               <p className="ui-empty-title">
-                {course.currentVersion ? "The curriculum could not be read" : "No curriculum yet"}
+                {course.currentVersion ? "Couldn't load the lessons" : "No lessons yet"}
               </p>
               <p className="ui-empty-body">
                 {course.currentVersion
-                  ? `The snapshot for v${course.currentVersion} is missing on this server.`
-                  : "It appears here once the course has been built."}
+                  ? `The files for v${course.currentVersion} are missing on this server.`
+                  : "They show up here once the course is built."}
               </p>
             </div>
           )}
@@ -306,7 +304,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
             <section className="cp-card">
               {audience ? (
                 <>
-                  <h3 className="cp-card-title">Who it is for</h3>
+                  <h3 className="cp-card-title">Who it&apos;s for</h3>
                   <p className="cp-card-body">{audience}</p>
                 </>
               ) : null}
@@ -327,7 +325,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           ) : null}
 
           <section className="cp-card">
-            <h3 className="cp-card-title">How it is taught</h3>
+            <h3 className="cp-card-title">How it&apos;s taught</h3>
             <ul className="cp-taught">
               {TAUGHT.map(({ icon: Icon, title, body }) => (
                 <li key={title}>

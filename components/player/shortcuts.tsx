@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { KeyboardIcon } from "@phosphor-icons/react/dist/ssr";
 
 const KEYS: [string, string][] = [
-  ["[", "Fold or open the curriculum"],
-  ["]", "Fold or open the tutor"],
-  ["\\", "Focus: the lesson alone"],
+  ["[", "Show or hide lessons"],
+  ["]", "Show or hide the tutor"],
+  ["\\", "Focus mode: just the lesson"],
   ["/", "Ask the tutor"],
   ["N", "Next lesson"],
   ["P", "Previous lesson"],
+  ["L", "Listen to the lesson, or pause"],
 ];
 
 /** The keyboard, written down. Shortcuts nobody can find are not shortcuts. */

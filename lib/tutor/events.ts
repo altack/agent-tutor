@@ -100,6 +100,12 @@ export type TutorEvent =
     }
   | { type: "progress"; currentLesson: number; currentPhase: number }
   /**
+   * The tutor pointed at a passage in the lesson on the learner's screen: the
+   * pane scrolls to it and highlights it. Another lesson never produces this;
+   * that one is a card in the chat the learner chooses to follow.
+   */
+  | { type: "point"; lessonId: number; quote: string | null }
+  /**
    * A graded submission, carried in full rather than reduced to a boolean.
    *
    * The learner is looking at the editor, not at the chat, so the pane needs

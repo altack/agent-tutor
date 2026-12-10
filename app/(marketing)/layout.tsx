@@ -25,7 +25,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
             <ThemeToggle />
             {user ? (
               <Link href="/dashboard" className="ui-btn primary">
-                Open the app <ArrowRightIcon size={15} weight="bold" />
+                Open app <ArrowRightIcon size={15} weight="bold" />
               </Link>
             ) : (
               <>
@@ -51,7 +51,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
             <Link href="/how-it-works">How it works</Link>
             <Link href={user ? "/create" : "/login?mode=signup"}>Build a course</Link>
           </nav>
-          <p>Lessons are written only from the material each course was built on.</p>
+          <p>Every lesson comes from its sources. Nothing else.</p>
         </footer>
       </div>
     </div>

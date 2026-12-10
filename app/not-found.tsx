@@ -13,8 +13,8 @@ export default function NotFound() {
         <CourseArt shape="clover" className="nf-art a" />
         <CourseArt shape="burst" className="nf-art b" />
         <p className="nf-code">404</p>
-        <h1>Nothing lives at this address</h1>
-        <p>The link may be old, or the course may have been unpublished or renamed.</p>
+        <h1>Nothing here</h1>
+        <p>The link may be old, or the course was renamed or taken down.</p>
         <div className="nf-actions">
           <Link href="/courses" className="ui-btn primary">
             <CompassIcon size={16} /> Explore courses

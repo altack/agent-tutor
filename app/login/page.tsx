@@ -36,8 +36,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <aside className="auth-side tone-lav" aria-hidden="true">
           <HeroScene />
           <blockquote>
-            <p>Courses written from what you know to be true.</p>
-            <span>Where your sources are silent, the course says so instead of guessing.</span>
+            <p>Courses built from sources you trust.</p>
+            <span>If your sources don&apos;t cover it, the course says so. No guessing.</span>
           </blockquote>
         </aside>
       </div>

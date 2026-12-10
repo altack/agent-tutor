@@ -19,6 +19,7 @@ import {
 } from "@/lib/course/snapshot";
 import type { CourseSnapshot } from "@/lib/course/types";
 import { buildWidgetContext } from "@/lib/course/widget-context";
+import { PASSAGE_MAX_CHARS, containsPassage } from "@/lib/course/passage";
 import { recordSubmission } from "@/lib/exercises";
 import { applyProgress } from "@/lib/progress";
 import { graderSandbox, sandboxEnabled } from "@/lib/sandbox";
@@ -59,7 +60,7 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "ASK the learner something and take their answer here rather than in the " +
       "chat: a multiple-choice check, 'predict what this prints before you run " +
       "it', order these steps, fill the blank, which of these three would you " +
-      "reach for. This is the natural way to challenge them after a concept — " +
+      "reach for. This is the natural way to check what landed after a concept — " +
       "they answer next to the thing being asked about, and you get a " +
       "structured answer instead of a paragraph to interpret. Use `slot` to " +
       "put the widget in the exercise panel when the question is about the " +
@@ -69,13 +70,15 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "take an answer. When the point of a concept is what HAPPENS, or when " +
       "you want to know whether it landed, build it.\n\n" +
       "Call readReference({what:'widget_recipes'}) for worked, tested source " +
-      "for the four shapes that cover most of this: a multiple-choice check, a " +
-      "two-state comparison, a stepper through an execution, and a live demo " +
-      "with a driveable input. Start from one rather than from memory. It also " +
-      "lists the themed classes every widget gets for free — cards, callouts, " +
-      "chips, segmented controls, SVG diagram nodes and edges, and motion — so " +
-      "a widget looks finished without CSS of its own. Never use literal " +
-      "colours: the page has a light and a dark theme.\n\n" +
+      "for six shapes: a multiple-choice check, a before/after comparison, a " +
+      "stepper with Play, a live demo with a driveable input, rounds of " +
+      "sorting cases into kinds, and an SVG diagram driven hop by hop. Start " +
+      "from one rather than from memory. It also lists the themed classes " +
+      "every widget gets for free (answer options with correct and wrong " +
+      "states, feedback, progress, buckets, bars, timelines, six category " +
+      "hues, SVG nodes and edges, motion), so a widget looks finished in both " +
+      "themes without CSS of its own. Compose them; do not restyle the " +
+      "controls, and never use literal colours.\n\n" +
       "RUNTIME SURFACE. The source runs in a QuickJS VM against a REDUCED " +
       "reimplementation of Arrow, not the published @arrow-js/core package. " +
       "Idiomatic Arrow that the standalone library documents will fail here, " +
@@ -127,6 +130,11 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
       "- Session context is an ASYNC PULL: import { getContext } from " +
       "'host-bridge:tutor' and await it. Each call returns the current " +
       "values.\n" +
+      "- Code the learner reads is coloured, never plain: import { highlight } " +
+      "from 'host-bridge:tutor'; await highlight(code, 'ts') returns lines of " +
+      "[kind, text] tokens to draw as <span class=\"tk-${kind}\">, one " +
+      "<span class=\"line\"> per line inside <pre><code>. Keep the code's real " +
+      "line breaks and indentation.\n" +
       "- Provide exactly one 'main.ts' whose DEFAULT EXPORT is an html " +
       "template. 'main.css' is optional.\n" +
       "- Never mutate reactive state inside a reactive read. That re-triggers " +
@@ -228,6 +236,38 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
         },
       },
       required: ["code"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "showPassage",
+    description:
+      "Point the learner at part of a lesson. In the lesson on their screen it " +
+      "scrolls the pane to the passage and highlights it, so 'look at this " +
+      "part' lands on the right lines. For any other lesson it never moves " +
+      "them: your message gets a 'Go to lesson N' card and they choose whether " +
+      "to go. Use it when you refer back to something specific (a code block, " +
+      "the line that defines a term) or when another lesson covers what they " +
+      "are asking. It does not change progress; updateProgress does.",
+    input_schema: {
+      type: "object",
+      properties: {
+        lessonId: { type: "integer" },
+        quote: {
+          type: "string",
+          description:
+            "3 to 15 words copied exactly from the lesson body, from one " +
+            "paragraph, heading, list item or code line. Omit it to point at " +
+            "the top of the lesson.",
+        },
+        reason: {
+          type: "string",
+          description:
+            "For another lesson: one short sentence, in the learner's terms, " +
+            "shown on the card. Ignored for the lesson on screen.",
+        },
+      },
+      required: ["lessonId"],
       additionalProperties: false,
     },
   },
@@ -344,6 +384,33 @@ const handlers: Record<string, Handler> = {
       completed: row.completedLessons.length,
       runningExample: row.runningExample,
     });
+  },
+
+  async showPassage(ctx, input) {
+    const lessonId = Number(input.lessonId);
+    const found = findLesson(ctx.snapshot, lessonId);
+    if (!found) throw new Error(`there is no lesson ${input.lessonId} in this course`);
+    const quote = stringOrUndefined(input.quote)?.trim().slice(0, PASSAGE_MAX_CHARS) || null;
+    if (quote) {
+      const lesson = await readLesson(ctx.snapshot, lessonId);
+      if (!containsPassage(`${lesson.title} ${lesson.content}`, quote)) {
+        throw new Error(
+          `that text is not in lesson ${lessonId}. Quote 3 to 15 words exactly as the lesson ` +
+            "has them, from one paragraph, heading, list item or code line (readLesson shows the body).",
+        );
+      }
+    }
+    if (lessonId === ctx.viewingLesson) {
+      ctx.emit({ type: "point", lessonId, quote });
+      return quote
+        ? "Scrolled their lesson pane to that passage and highlighted it. They are looking at it now."
+        : "Scrolled their lesson pane to the top of the lesson.";
+    }
+    return (
+      `Lesson ${lessonId} is not on their screen (lesson ${ctx.viewingLesson} is), so nothing moved. ` +
+      `Your message now carries a "Go to lesson ${lessonId}" card and they decide. The next state ` +
+      "message says which lesson they have open; do not assume they went."
+    );
   },
 
   async emitWidget(ctx, input, toolUseId) {

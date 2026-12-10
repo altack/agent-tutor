@@ -319,7 +319,7 @@ describe("a course's review", () => {
   });
 });
 
-describe("the record as Studio shows it", () => {
+describe("the record as its owner reads it", () => {
   it("threads each finding's argument and diffs each revision", async () => {
     const { reviewView, lineDiff } = await import("@/lib/course/review-view");
     const { log, events } = memoryLog();

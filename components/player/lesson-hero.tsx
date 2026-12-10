@@ -5,7 +5,6 @@ import { CourseArt } from "@/components/ui/course-art";
 
 /**
  * The top of a lesson: where it sits, what it is called, what it promises.
- * Shared by the player and Studio's preview, so the preview cannot drift.
  */
 export function LessonHero({
   shape,

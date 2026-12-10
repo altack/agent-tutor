@@ -11,6 +11,10 @@ data/snapshots/*
 data/uploads/*
 # Built grader images (OCI layouts), from `pnpm grader:image`
 data/images/*
+# A trial build for /dev/lesson to render.
+data/dev-lesson.json
+# Python bytecode from the narration and TTS scripts
+__pycache__/
 
 .env
 .env.local

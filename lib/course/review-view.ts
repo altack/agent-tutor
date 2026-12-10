@@ -2,8 +2,8 @@
  * A review's trail, read back as something a person can follow: lessons, and
  * under each the findings with their whole argument (finding, answer, ruling,
  * whatever the host decided), the revisions as diffs, and what the host threw
- * out. Derived only from the events, so what Studio shows is what the chain
- * verifies.
+ * out. Derived only from the events, so what it shows is what the chain
+ * verifies. Studio rendered it; nothing does since Studio was removed.
  */
 import type { ChainedEvent } from "./review-log";
 

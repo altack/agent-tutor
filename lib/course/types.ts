@@ -106,8 +106,48 @@ export interface Lesson {
    * than prose does. Older versions hold isometric Anatomy figures instead.
    */
   figures?: Figure[];
+  /**
+   * A recorded voice-over: the course's teacher talking the learner through
+   * this lesson while they read it. Recorded by the builder, never live.
+   */
+  narration?: Narration;
   /** Source files this lesson was distilled from — provenance for `refresh`. */
   sources?: string[];
+}
+
+/**
+ * A lesson's voice-over. The script is written for the ear (what a teacher
+ * would say about the lesson on screen, code explained in words), and each
+ * segment of it belongs to one block of the lesson body, so the reader can
+ * mark the block being talked about.
+ */
+export interface Narration {
+  /** The audio, under `narration/` in the version directory: `{lessonId}.mp3`. */
+  file: string;
+  durationS: number;
+  /** Which model and voice read it, e.g. `chatterbox-multilingual-v3/builtin`. */
+  voice: string;
+  /**
+   * sha256 of the lesson body the script was written from. A body that no
+   * longer matches has outgrown its narration, and `writeSnapshot` drops it
+   * rather than ship audio that reads a different lesson.
+   */
+  contentHash: string;
+  segments: NarrationSegment[];
+  /**
+   * The MP3 itself. Present only on the way into `writeSnapshot`, which writes
+   * it to its own file, as with a figure's pages.
+   */
+  audio?: Uint8Array;
+}
+
+export interface NarrationSegment {
+  /** The block of the lesson body it talks about: see `lessonBlocks`. */
+  block: number;
+  /** Seconds into the audio. */
+  start: number;
+  end: number;
+  text: string;
 }
 
 /**
@@ -133,7 +173,7 @@ export interface Figure {
 }
 
 /** Manifest-level lesson entry: everything but the body. */
-export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets" | "figures"> & {
+export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets" | "figures" | "narration"> & {
   hasExercise: boolean;
   widgetIds: string[];
   /** Absent in snapshots written before figures existed. */

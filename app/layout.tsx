@@ -8,7 +8,6 @@ import "./styles/player.css";
 import "./styles/create.css";
 import "./styles/explore.css";
 import "./styles/marketing.css";
-import "./styles/studio.css";
 import { THEME_BOOTSTRAP } from "@/components/ui/theme-toggle";
 
 export const metadata: Metadata = {
@@ -17,7 +16,7 @@ export const metadata: Metadata = {
     template: "%s · AgentTutor",
   },
   description:
-    "Describe what you want to learn and get a course built from real source material, then taught one concept at a time by a tutor that adapts to what you do.",
+    "Turn your docs into a course, with a live AI tutor beside every lesson.",
 };
 
 export const viewport: Viewport = {

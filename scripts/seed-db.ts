@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   });
 
   if (published.length === 0) {
-    console.log("no published courses yet — build one in Studio, then re-run this");
+    console.log("no published courses yet — build one in Create, then re-run this");
     return;
   }
 

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Explore",
   description:
-    "Every course here was built from real source material and is taught by a tutor that adapts to what you do.",
+    "Courses built from real sources, each with a live AI tutor.",
 };
 
 export default async function ExplorePage({
@@ -54,7 +54,7 @@ export default async function ExplorePage({
       <header className="pg-head ui-rise">
         <div>
           <h1 className="pg-title">Explore</h1>
-          <p className="pg-sub">Courses built from real material, each taught by a tutor that adapts to you.</p>
+          <p className="pg-sub">Courses built from real sources, each with a live tutor.</p>
         </div>
         <div className="pg-actions">
           <Link href={user ? "/create" : "/login?mode=signup"} className="ui-btn primary">
@@ -78,11 +78,11 @@ export default async function ExplorePage({
             <section className="ex-empty tone-peach">
               <CourseArt shape="burst" className="ex-empty-art" />
               <div>
-                <h2>{filtered ? "Nothing matches that yet" : "Nothing published yet"}</h2>
+                <h2>{filtered ? "No course on that yet" : "No courses yet"}</h2>
                 <p>
                   {filtered
-                    ? "Try a broader word or clear the filters. Or have a course built for exactly this, from material you bring."
-                    : "No courses have been published here. Build the first one from material you already have."}
+                    ? "Try a broader word or clear the filters. Or build this course from your own docs."
+                    : "Be the first. Build one from docs you already have."}
                 </p>
                 <Link href={createHref} className="ui-btn primary">
                   <SparkleIcon size={15} weight="fill" />
@@ -119,8 +119,8 @@ export default async function ExplorePage({
                 </span>
                 <span className="ex-build-body">
                   {goal
-                    ? `Build a course on “${goal.length > 32 ? `${goal.slice(0, 32)}…` : goal}” from your own material.`
-                    : "Describe it, bring the material, and get a course built for it."}
+                    ? `Build a course on “${goal.length > 32 ? `${goal.slice(0, 32)}…` : goal}” from your own docs.`
+                    : "Name it, add your docs, get a course."}
                 </span>
                 <span className="ex-build-go">
                   Start <ArrowRightIcon size={14} />

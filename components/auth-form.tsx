@@ -19,8 +19,8 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
         <h1>{isSignup ? "Create your account" : "Welcome back"}</h1>
         <p>
           {isSignup
-            ? "One account keeps your progress and the courses you build."
-            : "Sign in to pick up where you left off."}
+            ? "Save your progress and the courses you build."
+            : "Pick up where you left off."}
         </p>
       </div>
 
@@ -97,7 +97,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
       <button className="ui-btn primary lg block" type="submit" disabled={pending}>
         {pending ? (
           <>
-            <span className="make-spinner" aria-hidden="true" /> {isSignup ? "Creating your account" : "Signing in"}
+            <span className="make-spinner" aria-hidden="true" /> {isSignup ? "Creating account" : "Signing in"}
           </>
         ) : isSignup ? (
           "Create account"

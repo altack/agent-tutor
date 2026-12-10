@@ -2,8 +2,9 @@
  * Reviews in the database: open, append, close, read back with the chain
  * verified. The chain itself is in ./review-log.ts.
  *
- * Writes come from the builder only. Reads come from Studio, behind the
- * owner check: a review is for the people who made the course.
+ * Writes come from the builder only. Reads are for the course's owner only: a
+ * review is for the people who made the course. No page reads it since Studio
+ * was removed.
  */
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";

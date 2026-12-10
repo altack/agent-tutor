@@ -7,6 +7,7 @@ import {
   NoteIcon,
   SidebarSimpleIcon,
   ChalkboardTeacherIcon,
+  TrashIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import { CourseArt } from "@/components/ui/course-art";
 import { Progress, Ring } from "@/components/ui/bits";
@@ -34,6 +35,8 @@ export interface OutlineProps {
   viewing: number;
   runningExample: string | null;
   notes: string[];
+  /** Deletes the note at this index of `notes`. */
+  onDeleteNote?: (index: number) => void;
   shape: Shape;
   collapsed: boolean;
   onSelect: (lessonId: number) => void;
@@ -71,8 +74,8 @@ export function Outline(props: OutlineProps) {
           type="button"
           className="ui-icon-btn plain sm play-desktop"
           onClick={props.onToggle}
-          aria-label="Fold the curriculum"
-          title="Fold the curriculum  ["
+          aria-label="Hide lessons"
+          title="Hide lessons  ["
         >
           <SidebarSimpleIcon size={17} />
         </button>
@@ -154,7 +157,7 @@ export function Outline(props: OutlineProps) {
             })}
           </>
         ) : (
-          <NotesList notes={props.notes} phases={props.phases} onOpen={props.onSelect} />
+          <NotesList notes={props.notes} phases={props.phases} onOpen={props.onSelect} onDelete={props.onDeleteNote} />
         )}
       </div>
     </nav>
@@ -170,8 +173,8 @@ function MiniOutline(props: OutlineProps & { total: number; done: number }) {
         type="button"
         className="ui-icon-btn plain sm"
         onClick={props.onToggle}
-        aria-label="Open the curriculum"
-        title="Open the curriculum  ["
+        aria-label="Show lessons"
+        title="Show lessons  ["
       >
         <SidebarSimpleIcon size={17} />
       </button>
@@ -207,11 +210,16 @@ function NotesList({
   notes,
   phases,
   onOpen,
+  onDelete,
 }: {
   notes: string[];
   phases: OutlinePhase[];
   onOpen: (id: number) => void;
+  onDelete?: (index: number) => void;
 }) {
+  // Deleting asks once, in place: there is no undo.
+  const [asking, setAsking] = useState<number | null>(null);
+
   if (notes.length === 0) {
     return (
       <div className="play-notes-empty">
@@ -219,7 +227,7 @@ function NotesList({
           <NoteIcon size={18} weight="fill" />
         </span>
         <strong>No notes yet</strong>
-        <p>Select any sentence in a lesson and save it, or write one from the lesson&rsquo;s toolbar. It lands here, tied to that lesson.</p>
+        <p>Highlight a sentence in a lesson to save it, or write one from the lesson toolbar. Each note links back to its lesson.</p>
       </div>
     );
   }
@@ -243,7 +251,37 @@ function NotesList({
                   {titles.get(lessonId) ? ` · ${titles.get(lessonId)}` : ""}
                 </button>
               )}
+              {onDelete && asking !== i && (
+                <button
+                  type="button"
+                  className="play-note-del"
+                  aria-label="Delete this note"
+                  title="Delete this note"
+                  onClick={() => setAsking(i)}
+                >
+                  <TrashIcon size={14} />
+                </button>
+              )}
               <p>{body}</p>
+              {onDelete && asking === i && (
+                <div className="play-note-ask" role="group" aria-label="Delete this note?">
+                  <span>Delete this note?</span>
+                  <button
+                    type="button"
+                    className="ui-btn sm danger"
+                    autoFocus
+                    onClick={() => {
+                      setAsking(null);
+                      onDelete(i);
+                    }}
+                  >
+                    Delete
+                  </button>
+                  <button type="button" className="ui-btn ghost sm" onClick={() => setAsking(null)}>
+                    Keep
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}

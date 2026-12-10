@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
 import { usesLiteralColours, withTheme } from "@/lib/widgets/theme";
+import { highlightLines } from "@/lib/code/highlight";
 
 /**
  * The React / Arrow bridge (§10.3), corrected against the real
@@ -178,6 +179,11 @@ export function ArrowIsland({
             // context, so a widget that needs fresh values calls it again.
             "host-bridge:tutor": {
               getContext: () => structuredClone(contextRef.current),
+              // Code coloured like the lesson's: lines of [kind, text], drawn
+              // with the base sheet's tk-<kind> classes. Strings in, strings
+              // out; a widget cannot hand this anything else.
+              highlight: (code: unknown, lang: unknown) =>
+                highlightLines(String(code ?? "").slice(0, 20_000), typeof lang === "string" ? lang : undefined),
             },
           },
         );
@@ -231,9 +237,9 @@ export function ArrowIsland({
         <div className="widget-failed" role="status">
           <WarningCircleIcon size={17} weight="fill" />
           <div>
-            <b>This one failed to run.</b>
+            <b>This widget didn&apos;t run.</b>
             <p>{failure}</p>
-            <p>Ask the tutor for a different explanation. The lesson itself is unaffected.</p>
+            <p>Ask the tutor to explain it another way. The lesson is fine.</p>
           </div>
         </div>
       )}

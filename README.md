@@ -63,10 +63,11 @@ of it appears in a diff because `.next/` is gitignored. Both roots now refuse
 to resolve inside a build output, which turns that into an error at startup
 instead of a mystery.
 
-Deleting a single course is a button in Studio, under Publish. The rows cascade
-and the uploads go with them; the snapshot tree is removed by the builder on its
-next start, or by `pnpm builder reap`, because the app mounts that tree
-read-only and cannot unlink it.
+There is no delete button: it went with Studio (8 Dec). To delete a course,
+delete its `courses` row. The other rows cascade; the snapshot tree is removed by
+the builder on its next start, or by `pnpm builder reap`, because the app mounts
+that tree read-only and cannot unlink it; its uploads under `UPLOAD_ROOT` stay
+until removed by hand.
 
 Without Docker, point `DATABASE_URL` at any Postgres 17. Without `/dev/kvm`,
 leave `SANDBOX_ENABLED=false`: everything works except code execution, which
@@ -78,7 +79,7 @@ and kills the shim with SIGSYS before the VM enters. That toggle does not touch
 the KVM boundary; it drops one layer of host-side defence in depth, so it stays
 off by default and is opted into per environment, never in production.
 
-To build a course from the Studio, the builder process must be running — the
+To build a course from Create, the builder process must be running — the
 app cannot write snapshots itself:
 
 ```bash
@@ -100,8 +101,10 @@ pnpm typecheck
 
 ## Creating a course
 
-`/studio` → name it → add source material → **Build**. Sources come from pasted
-text, a fetched URL, or uploaded text files.
+`/create` → say what you want to learn → add your sources → **Build**. Sources
+come from pasted text, a fetched URL, or uploaded text files. The owner
+publishes or unpublishes a course from its own page; there is no separate
+creator workspace (Studio was removed on 8 Dec).
 
 **Fetching a creator-supplied URL is the platform's real SSRF surface**, and it
 is guarded rather than trusted: http/https only; every *resolved* address
@@ -123,6 +126,70 @@ Measured on a single 4 KB reference document: **12 lessons across 4 phases in
 Nothing is invented — the prompts state that sources are data to summarise, and
 a lesson whose mapped sources do not cover an objective is told to leave the gap
 rather than fill it from the model's own knowledge.
+
+### What a lesson is made of
+
+Lessons are written in a small markdown dialect the reading pane draws
+(`lib/markdown/lesson-markdown.ts`), one top-level element per block, so
+narration and slides count blocks the same way:
+
+- callouts: `> [!TIP]`, `> [!NOTE]`, `> [!IMPORTANT]` (drawn as "Key idea"),
+  `> [!WARNING]` ("Watch out"), `> [!CAUTION]`, with an optional title after
+  the marker;
+- `:::cards`, `:::steps`, `:::tabs` and `:::recap`, each closed by a `:::` line;
+- `:::widget <id>`, where one of the lesson's own widgets sits.
+
+The voice is a mentor's, written down once in `lib/course/lesson-style.ts` and
+quoted by the lesson writer, the checkpoint writer and (in its own words) the
+tutor's platform prompt: a hook first, three to six `##` sections (each one a
+slide), short paragraphs, mistakes named kindly, a recap last.
+
+After the adversarial review, three more passes run on the reviewed text:
+
+- **Checks.** Lessons the planner marked get an interactive widget written
+  against the tutor's own recipes, checked by `lib/widgets/validate.ts` (the
+  same rules the recipe tests hold), repaired once, else left out, and placed
+  at the end of the section that taught it. `BUILDER_WIDGETS` caps them (16;
+  `0` turns the pass off). They cost nothing to show, and their answers stay
+  on the page until the learner presses **Talk it over with your tutor**,
+  which sends them as a list in the learner's own voice
+  (`lib/course/shared-answers.ts`); the tutor answers in the chat, starting
+  with what was right. A check that fails to boot gets one quiet retry and
+  never costs a tutor turn: the tutor cannot repair course content.
+- **Checkpoints.** Four to six multiple-choice questions per phase
+  (`lib/course/quiz.ts`), shown under the phase's last lesson, one at a time,
+  with the why after each answer. Practice: nothing is recorded, and the
+  misses go to the tutor only if the learner asks.
+- **Graded exercises.** When the course's runtime pins a grader image and the
+  packages it bakes, exercises are written with `solution.ts` and
+  `solution.test.ts` and proved in that image exactly as
+  `pnpm check:exercises` does: the solution passes, the starter does not. One
+  repair with the grader's own output; an exercise that still fails is
+  dropped. A rebuild carries the runtime over from the course's current
+  snapshot (`builder run <jobId> --sources <dir>` reads sources from another
+  root, as the seed course's are).
+
+The build log ends with what the plan, lesson, check, checkpoint and repair
+calls cost; the review and figures report their own. A trial over two seed
+sources (one phase, two lessons, every pass, no review) cost **$0.70**, and
+both of its exercises proved on the first try.
+
+**The seed course was rebuilt this way on 10 Dec** (v1.2.0, job `1cedc9f0…`),
+from its 23 sources, replacing the hand-made 35-lesson version for new
+sessions. In 19 minutes: 8 phases and 24 lessons, each with four to six
+sections, callouts and cards and a recap; the review raised 29 findings and
+the author fixed all 29; 16 checks placed (two of them repaired once, for
+`computed()` and `fetch`); a six-question checkpoint per phase; 9 graded
+exercises, 8 proved first time and 1 repaired (it imported type-only exports
+as values, which Node's type stripping keeps), none dropped; 3 figures. Cost
+about **$10.95**: $5.37 plan, lessons, checks, checkpoints and repair, $4.60
+review, $0.98 figures. `pnpm check:exercises` proves all 9 again
+independently. The planner named the tutor Mira, "a friendly Angular
+developer" who treats a wrong guess as a useful clue.
+
+`/dev/lesson` (development only) renders lessons without a session: a sample
+with every block, a trial build saved to `data/dev-lesson.json`, or a published
+course with `?course=<id>[&v=<version>]`.
 
 ### Figures
 
@@ -170,6 +237,80 @@ To add or redraw a lesson's diagram without rebuilding the course:
 replaces the lesson's figures (`--keep` adds instead) and publishes a new patch
 version; sessions keep the version they opened with.
 
+### Narration
+
+A lesson can carry a **recorded voice-over**: a teacher talking the learner
+through the page, in English, with the block being spoken highlighted as it
+goes. It is recorded at build time like everything else a learner reads, never
+synthesised live, so playing it costs nothing and sounds the same every time.
+
+**The voice** is Chatterbox Multilingual V3 (Resemble AI, MIT), picked by
+listening against Kokoro, OmniVoice, Dia and CosyVoice3; the benchmark and its
+report are in `experiments/tts/`. It is the model's own built-in voice, not a
+clone of anyone. Every file carries Resemble's inaudible Perth watermark.
+
+**The script** is written by Claude (`lib/course/narration.ts`): the spoken
+lesson, not the page read aloud. Code is talked about, never spelled out. Each
+segment names the lesson block it covers (`lessonBlocks`, marked's top-level
+tokens) and a tone (calm, warm, bright) that sets the voice's expressiveness.
+The budget is about 0.6 words per word of prose plus 35 per code block, 120 to
+700. `--plain` skips the model call and reads the page as written: free, for
+testing the recording pipeline, not what a learner should hear. A lesson whose
+script fails gets no narration rather than a plain reading.
+
+**The recording** runs `narration/render.py` in its own Python environment,
+one MP3 per lesson plus the start and end of every segment. It lands in the
+snapshot as `narration/<lessonId>.mp3`, with the lesson's JSON holding the
+segment timings and a hash of the lesson body. A lesson whose body changed
+since it was narrated loses its narration on the next publish rather than
+playing the wrong words.
+
+**The pace is set after recording.** The built-in voice reads at about 230
+words a minute, quick for a lesson, and the model's own settings barely move
+it (228 to 236 across `cfg_weight` and `exaggeration`). So the renderer
+lengthens the pauses the voice already leaves (sentence breaks by 0.3 s, commas
+by 0.1 s) and stretches each piece to 0.9 of its speed without changing pitch
+(WSOLA, in numpy). That gives about 200 words a minute, chosen by ear from seven
+variants. The knobs are `PACE` in `lib/course/narration.ts`. Rendering each
+sentence on its own with silence between was tried and dropped: recording took
+four times as long. So was giving the model a slowed sample of its own voice to
+copy, which recorded three times slower in the one test run.
+
+**In the player**, a narrated lesson shows **Listen** in the dock. Playing it
+gives play/pause, a scrubber, speed (1, 1.25, 1.5, 0.75; remembered) and stop.
+The current block is marked, the pane follows it unless the reader has touched
+the page in the last six seconds, and clicking a block jumps the voice there.
+`L` plays or pauses. The audio comes from `app/api/narration/...`, behind the
+same access rule as the lesson, with byte ranges so seeking does not download
+the whole file.
+
+**Slides.** The dock's slides button shows a lesson one `##` section at a time
+(remembered per browser as `agent-tutor:lesson-mode`): a bar on top with the
+section's title and dots, Back and Next (named after the next section) at the
+bottom, arrow keys and a swipe to turn. Narration turns the slide when the
+voice reaches a block on the next one. The hero and figures sit on the first
+slide; the exercise, the checkpoint and "up next" on the last.
+
+Setup, once per builder machine:
+
+```bash
+bash narration/setup.sh          # Python 3.11 venv, pinned Chatterbox; prints NARRATION_PYTHON
+```
+
+Then record a published course without rebuilding it:
+`pnpm builder narrate <courseId> [lessonIds] [--plain] [--force]`. It picks
+lessons without a current narration (`--force` redoes them) and publishes a new
+patch version. `BUILDER_NARRATION=1` records inside every build instead.
+
+**Costs, measured** on a 4 GB laptop RTX A2000: the voice loads in 14 s and
+uses about 3.4 GB of GPU memory; recording takes **1 to 2 times the audio's
+length** (88 s of audio in 91 s, 113 s in 143 s; slower runs before the pace
+change took 124 s for 76 s). On CPU it is about 6 times.
+A 35-lesson course is roughly an hour of GPU time. The files are about 64 kbps,
+600 to 800 KB per lesson. Run nothing else on a small GPU at the same time:
+on Windows an overcommitted GPU spills into shared memory and stalls without
+an error.
+
 ### The adversarial review
 
 Every build now has a second agent attack the course before it is published.
@@ -202,13 +343,14 @@ made on its own, and token usage per role. Events are hash-chained
 (`lib/course/review-log.ts`): each hash covers the previous one, so a changed,
 removed or reordered entry breaks the chain from that point, and the review row
 keeps the closing hash so a trail cut short shows too. A trigger refuses
-updates to the table. Studio's Review page shows the newest review to the
-course's owner, verifies the chain on every load, and offers the whole trail as
-JSON (`/api/studio/<course>/reviews/<review>`). Learners never see it and the
-tutor never reads it; they get the lessons it settled on.
+updates to the table. Nothing in the app shows the review since Studio was
+removed (8 Dec); the record stays in the database with its chain, and
+`lib/course/review-view.ts` still turns it into the owner's view for whatever
+shows it next. Learners never see it and the tutor never reads it; they get the
+lessons it settled on.
 
 The review does not block publishing yet: a course with unresolved findings
-still publishes, flagged "needs attention" in Studio. To review a course that
+still publishes, with the review row marked `needs_attention`. To review a course that
 was built before reviews existed, or to look again:
 `pnpm builder review <courseId> [1,4,7] [--sources <dir>]`. It publishes a new
 patch version only if the author fixed something. `BUILDER_REVIEW=0` turns the
@@ -312,18 +454,17 @@ app/
   (marketing)/          landing, /courses marketplace + detail, /how-it-works
   (app)/                /dashboard learner home, /goal, /build/[id], /learn/[id],
                         /settings
-  (creator)/studio/     Studio: home, /new, and per-course guide, sources,
-                        curriculum, review, preview, publish, analytics
   api/session/[id]/turn the one streaming endpoint
+  dev/widgets/          the widget recipes, mounted (404 in production)
   actions/              Server Actions — everything that is not the stream
   globals.css           design tokens: colour, type, spacing, shape, motion
-  styles/               chrome, learner, player, studio layers
+  styles/               chrome, learner, player layers
 components/
   arrow-island.tsx      the React / Arrow bridge
   code-editor.tsx       Monaco, self-hosted (see lib/client/monaco.ts)
   exercise-panel.tsx    write, run, read the per-test results
   session-shell.tsx     the one client island: rail + reader + tutor dock
-  chrome/  learner/  studio/  ui/
+  chrome/  learner/  ui/
 lib/
   tutor/                the agent loop, prompt layering, tools, cache telemetry
   sandbox/              three ports (grader, builder, figure workshop), one
@@ -331,7 +472,6 @@ lib/
   course/               snapshot manager, publish, builder, figure agent, review,
                         build-log parser, types
   brand/cover.ts        deterministic cover artwork
-  studio/               pre-publish review checks, revision queue
   discovery/            marketplace search and browse queries
   db/                   Drizzle schema + migrations
   exercises/            submission reads and writes
@@ -357,8 +497,7 @@ scripts/seed-exercises/ its exercise tests and reference solutions
 
 Two registers over one set of tokens. Learner surfaces are editorial: lesson
 bodies set in a serif at a real reading measure, generous whitespace, artwork
-that carries the subject. Studio is the same system run denser, because making
-is not reading.
+that carries the subject.
 
 Three things are worth knowing before changing any of it:
 
@@ -369,12 +508,11 @@ you how `linkedSignal` survives a source change and it builds a three-way
 comparison you can drive — that is a lesson no snapshot could have shipped,
 because it did not exist until you asked.
 
-A course *can* also carry widgets in its snapshot, and the seed course carries
-one. That is a specimen: it documents what a valid widget looks like against
-this runtime. It is not a content strategy, and the builder deliberately does
-not author any — a widget identical for every learner is a diagram, and
-markdown already does diagrams more cheaply and without a VM. Both kinds mount
-through `ArrowIsland` and pull the same context slice via
+A course also carries widgets of its own: since 10 Dec the builder writes a
+short check into most concept lessons (see "What a lesson is made of"). Those
+are practice, the same for every learner and free to show; the tutor's are
+about the learner in front of it. Both kinds mount through `ArrowIsland`
+against the same base sheet and pull the same context slice via
 `lib/course/widget-context.ts`, so the same widget cannot see different values
 depending on how it reached the page.
 
@@ -409,12 +547,61 @@ Three things follow from having the channel:
 exercise panel under the instructions, which is where a check on the exercise
 belongs — the learner answers beside the editor instead of in the chat.
 
-**The model does not write Arrow from memory.**
-`readReference({what:"widget_recipes"})` returns four worked shapes — a
-multiple-choice check, a two-state comparison, a stepper, a live demo — kept out
-of the cached prefix and pulled on demand. `tests/widget-recipes.test.ts` checks
-each one against what the VM actually exports, so a recipe reaching for
-`computed()` or `.key()` fails in CI rather than at mount in front of a learner.
+**The tutor can point at the lesson.** `showPassage({lessonId, quote?, reason?})`
+takes a quote of 3 to 15 words, which must appear in the lesson body. Markup
+and typography are ignored on both sides (`lib/course/passage.ts`), and a quote
+the lesson does not contain is refused, so the tutor cannot point at text it
+made up. For the lesson on screen, the pane scrolls to the block (or the list
+item) holding the quote and lights it for a moment. For any other lesson
+nothing moves: the message carries a "Go to lesson N" card, and pressing it is
+the learner's yes. The card stays in the chat, so "Show me" brings a passage
+back later. `tests/passage.test.ts` covers the matcher and all three outcomes.
+
+**The model does not write Arrow from memory, or style from scratch.**
+`readReference({what:"widget_recipes"})` returns six worked shapes, kept out of
+the cached prefix and pulled on demand:
+
+- a multiple-choice check
+- a before/after comparison
+- a stepper with Play
+- a live demo
+- rounds of sorting cases into kinds
+- an SVG diagram driven hop by hop
+
+The tutor copies what it is shown, so the recipes are its taste as much as its
+syntax. The first four used private class names with no CSS behind them, and
+widgets written from them came out as bare buttons with no visible selected
+state. Every recipe now composes the themed classes in `lib/widgets/theme.ts`
+and ships no CSS of its own. Those classes cover:
+
+- a prompt card, answer options (rows, or tiles with a hint) with correct and
+  wrong states, and a feedback strip that carries the next action
+- a quiz HUD, buckets, bars and timelines
+- six category hues, switches and tabs
+- code tokens, coloured by the host (below)
+- SVG nodes, edges and ripples, and motion
+
+The style guide also sets a text budget: one-sentence prompts, labels of one to
+three words, never a paragraph.
+
+**Code is coloured the same everywhere.** `lib/code/highlight.ts` is a small
+regex scanner, no dependency: TypeScript and its kin, Angular templates, CSS
+and shell. Lesson and chat code blocks go through it in `components/markdown.tsx`;
+widgets call it over the bridge, `await highlight(code, 'ts')` from
+'host-bridge:tutor', and draw the `[kind, text]` lines it returns as `tk-*`
+spans.
+
+**Sessions re-read changed recipes.** A session reads the recipes once and then
+copies its own earlier widgets from history, so a change never reached it.
+`renderRecipes()` opens with "Widget recipes vN." (`RECIPES_VERSION`); when the
+history holds only an older version, the turn's state message asks for a fresh
+read. Bump the version whenever the recipes or the style guide change.
+
+All of it is in both themes. `tests/widget-recipes.test.ts` checks each recipe
+against what the VM exports, so `computed()` or `.key()` fails in CI rather
+than at mount. It also checks that every class a recipe names is one the base
+sheet draws. `/dev/widgets` (development only) mounts all six in the real
+sandbox, with a theme toggle and the events each one sends.
 
 **There is no `loading.tsx` on `/learn`, and adding one breaks the page.** On
 Next 16.3.2 with Turbopack its streamed Suspense boundary leaves the resolved
@@ -455,6 +642,15 @@ session with `scripts/thinking-binding-probe.ts <sessionId>`. It replays the
 session with enforcement on: the current replay must be accepted, and the old
 one is the control that gets rejected.
 
+A release that adds or rewords a tool still edits every stored session's
+prefix, because `tools` comes first. So tutor turns send
+`thinking.block_binding.prefix_mismatch_behavior: "drop_block"` under the beta
+header `thinking-binding-controls-2026-08-01`: a stale block is discarded once
+and the turn goes on, where the default may answer with a 400. Each drop is
+logged as `[tutor] session <id>: dropped N thinking block(s) (<reason>)`. Within
+one release there should be none, so a drop outside a deploy means the history
+was edited.
+
 Verified live against the seeded course — the tutor's own reply cited the state
 message ("the system says no running example is chosen yet"), which is the
 channel doing its job. Measured stable prefix, re-measured on 2026-12-08 by
@@ -469,7 +665,9 @@ channel doing its job. Measured stable prefix, re-measured on 2026-12-08 by
 
 The growth is the widget work: `emitWidget`'s description now explains the
 ASK job and the answer channel, and layer 1 gained the length budget and widget
-guidance. The worked recipes stay out of it, behind `readReference`.
+guidance. The worked recipes stay out of it, behind `readReference`. Since
+then `showPassage` joined the tools and `emitWidget` names six recipes, so
+layer 0 is larger than the table says; it has not been re-measured.
 
 **Lesson bodies are deliberately not in the prefix.** Inlining all 35 would put
 ~45,000 tokens in layer 2, charged as a cache write on every new session. They
@@ -586,7 +784,7 @@ than assumed.
 | §10.3 "the agent emits Arrow" | the agent emits a **subset** of Arrow | The sandbox VM ships a reimplemented runtime, not `@arrow-js/core`. It exports only `component`, `html`, `nextTick`, `onCleanup`, `pick`, `reactive`, `svg`, `watch` — no `computed`, and `.key()` lives on component calls rather than on `html` templates. A model that knows Arrow writes valid Arrow this runtime cannot execute, so `emitWidget` states the surface explicitly. |
 | §15.2 CSP as defence in depth | CSP `connect-src 'self'` as a load-bearing control | `fetch` is EXPOSED inside the widget VM — `document.cookie`, `window.location` and `localStorage` are not. A model-authored widget has real network egress, and this header is what contains it. |
 | §12.1 no `session_messages`; `courseSnapshots.s3Key` | `session_messages` added; `snapshot_path` replaces `s3Key` | §9.1 rebuilds history from a table §12.1 never defined. §11.3 moved snapshots to the filesystem. |
-| Appendix A `(creator)/courses/` | `(creator)/studio/` | Route groups add no path segment, so it collided with `(marketing)/courses/` and the build failed. |
+| Appendix A `(creator)/courses/` | `(creator)/studio/`, then removed | Route groups add no path segment, so it collided with `(marketing)/courses/` and the build failed. Studio itself was removed on 8 Dec: courses are made in Create and published from their own page. |
 | §19 Arrow "ecosystem is small" (Medium) | lower | Arrow reached 1.0 in June 2026 and was explicitly recast as a UI framework for agent-authored code. |
 | §19 CubeSandbox "very young" (High) | replaced; the open risk moved, and is now measured | The unknown was harness speed, not sandbox choice. Measured: the harness is 90-98% of a warm submission. See below. |
 
@@ -616,12 +814,13 @@ Not in this repo: OAuth; Stripe, pricing and payouts; course refresh
   tutor writes better ones per learner through `emitWidget` now that a widget
   can take an answer. The types stay until something proves it needs them.
 
-- **Lesson content cannot be edited in place.** Snapshots are immutable and only
-  the builder writes them, so Studio's curriculum workspace collects changes as
-  instructions for the next build rather than editing what learners are reading.
-  Reordering is a proposal, marked as one, and applied by building a new
-  version. A true inline lesson editor needs a draft-content store the schema
-  does not have.
+- **A course cannot be changed after it is built.** Studio, which let an owner
+  edit sources, queue curriculum changes and rebuild, was removed on 8 Dec.
+  Changing a course now means starting again in Create. Snapshots are immutable
+  and only the builder writes them, so any future editor collects changes for
+  the next build rather than editing what learners are reading.
+- **No course deletion, review view or analytics in the app.** They lived in
+  Studio. Deleting is a SQL row delete (see "Starting over").
 - **Marketplace search is unranked.** `lib/discovery` matches case-insensitively
   over name, description and tags and orders by recency. That is all it claims
   to do; ranking belongs in the database once there is traffic to rank against.

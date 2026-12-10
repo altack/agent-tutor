@@ -50,8 +50,8 @@ export interface BuildProgress {
 }
 
 const TITLES: Record<StageId, string> = {
-  read: "Reading your material",
-  plan: "Planning the curriculum",
+  read: "Reading your sources",
+  plan: "Planning the lessons",
   write: "Writing the lessons",
   publish: "Freezing this version",
   ready: "Ready to teach",
@@ -199,9 +199,9 @@ export function headlineFor(p: BuildProgress, status: string): string {
   const active = p.stages.find((s) => s.state === "active");
   switch (active?.id) {
     case "read":
-      return "Reading what you brought";
+      return "Reading your sources";
     case "plan":
-      return p.planName ? `Shaping "${p.planName}"` : "Working out the shape of the course";
+      return p.planName ? `Shaping "${p.planName}"` : "Planning the course";
     case "write":
       return p.stages.find((s) => s.id === "write")?.count
         ? "Writing the lessons"

@@ -39,6 +39,10 @@ export interface TutorPanelProps {
   /** The widget on screen now. A card for any other one says it was replaced. */
   liveWidget: { id: string; slot: "reader" | "exercise" } | null;
   onShowWidget: (id: string) => void;
+  /** The lesson on screen: a passage card for it scrolls, any other asks first. */
+  viewingLesson: number;
+  titleOf: (lessonId: number) => string | undefined;
+  onShowPassage: (lessonId: number, quote: string | null) => void;
   commands: TutorCommand[];
   /** What the tutor can see right now, shown so it is not a mystery. */
   context: { lessonTitle: string; lessonId: number; done: number; total: number };
@@ -53,11 +57,12 @@ export interface TutorPanelProps {
 /** Tool names are the model's; the learner gets what the tutor is doing. */
 const TOOL_COPY: Record<string, string> = {
   readLesson: "Reading the lesson",
-  readReference: "Checking the course material",
+  readReference: "Checking the course",
   emitWidget: "Building something for you to try",
   evaluateExercise: "Running your tests",
   runCode: "Running code",
   updateProgress: "Updating your progress",
+  showPassage: "Finding the part to show you",
 };
 
 function toolCopy(name: string): string {
@@ -76,13 +81,15 @@ function renderContent(content: ChatMessage["content"]): string {
 type Part =
   | { kind: "text"; text: string }
   | { kind: "run"; id: string; code: string }
-  | { kind: "widget"; id: string; title: string };
+  | { kind: "widget"; id: string; title: string }
+  | { kind: "passage"; id: string; lessonId: number; quote: string | null; reason: string | null };
 
 /**
- * An assistant turn, in order. Text, plus the two tool calls the learner has
- * to see to follow it: a snippet the tutor ran ("here is the actual run:")
- * and a widget it built ("pick one in the pane"). Without them both sentences
- * point at nothing. Other tools stay invisible: the live chip covered them.
+ * An assistant turn, in order. Text, plus the tool calls the learner has to
+ * see to follow it: a snippet the tutor ran ("here is the actual run:"), a
+ * widget it built ("pick one in the pane") and a passage it pointed at ("look
+ * at this part"). Without them those sentences point at nothing. Other tools
+ * stay invisible: the live chip covered them.
  */
 function partsOf(content: ChatMessage["content"]): Part[] {
   if (typeof content === "string") return content ? [{ kind: "text", text: content }] : [];
@@ -96,6 +103,18 @@ function partsOf(content: ChatMessage["content"]): Part[] {
       parts.push({ kind: "run", id: b.id, code: String((b.input as { code?: unknown })?.code ?? "") });
     } else if (b.type === "tool_use" && b.name === "emitWidget") {
       parts.push({ kind: "widget", id: b.id, title: String((b.input as { title?: unknown })?.title ?? "Something to try") });
+    } else if (b.type === "tool_use" && b.name === "showPassage") {
+      const input = (b.input ?? {}) as { lessonId?: unknown; quote?: unknown; reason?: unknown };
+      const lessonId = Number(input.lessonId);
+      if (Number.isInteger(lessonId)) {
+        parts.push({
+          kind: "passage",
+          id: b.id,
+          lessonId,
+          quote: typeof input.quote === "string" && input.quote.trim() ? input.quote.trim() : null,
+          reason: typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : null,
+        });
+      }
     }
   }
   return parts;
@@ -123,6 +142,9 @@ function AssistantTurn({
   busy,
   liveWidget,
   onShowWidget,
+  viewingLesson,
+  titleOf,
+  onShowPassage,
   continued,
 }: {
   /** Follows another assistant message in the same answer: no second avatar. */
@@ -132,6 +154,9 @@ function AssistantTurn({
   busy: boolean;
   liveWidget: TutorPanelProps["liveWidget"];
   onShowWidget: (id: string) => void;
+  viewingLesson: number;
+  titleOf: TutorPanelProps["titleOf"];
+  onShowPassage: TutorPanelProps["onShowPassage"];
 }) {
   const [expanded, setExpanded] = useState(false);
   const chars = parts.reduce((n, p) => n + (p.kind === "text" ? p.text.length : 0), 0);
@@ -147,6 +172,16 @@ function AssistantTurn({
               <Markdown key={i}>{p.text}</Markdown>
             ) : p.kind === "run" ? (
               <RunCard key={p.id} code={p.code} run={runs[p.id]} pending={busy} />
+            ) : p.kind === "passage" ? (
+              <PassageCard
+                key={p.id}
+                lessonId={p.lessonId}
+                title={titleOf(p.lessonId)}
+                quote={p.quote}
+                reason={p.reason}
+                here={p.lessonId === viewingLesson}
+                onShow={() => onShowPassage(p.lessonId, p.quote)}
+              />
             ) : (
               <WidgetCard
                 key={p.id}
@@ -164,7 +199,7 @@ function AssistantTurn({
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
           >
-            {expanded ? "Show less" : "Show the whole answer"}
+            {expanded ? "Show less" : "Show full answer"}
           </button>
         )}
       </div>
@@ -194,7 +229,7 @@ function RunCard({ code, run, pending }: { code: string; run: RunView | undefine
                 <span className="play-spinner" aria-hidden="true" /> Running
               </>
             ) : (
-              "No output recorded"
+              "No output"
             )}
           </span>
         )}
@@ -206,6 +241,51 @@ function RunCard({ code, run, pending }: { code: string; run: RunView | undefine
         </summary>
         <pre>{code}</pre>
       </details>
+    </div>
+  );
+}
+
+/**
+ * A passage the tutor pointed at. In the lesson on screen the pane already
+ * scrolled there; the card brings it back. In another lesson nothing moved:
+ * the card is the question, and pressing it is the learner's yes.
+ */
+function PassageCard({
+  lessonId,
+  title,
+  quote,
+  reason,
+  here,
+  onShow,
+}: {
+  lessonId: number;
+  title: string | undefined;
+  quote: string | null;
+  reason: string | null;
+  here: boolean;
+  onShow: () => void;
+}) {
+  const where = here ? "In this lesson" : `Lesson ${lessonId}${title ? `: ${title}` : ""}`;
+  // The quote when there is one, else why the tutor pointed here.
+  const detail = quote ? `“${quote}”` : (reason ?? (here ? "The top of the lesson" : "The tutor suggests it"));
+  return (
+    <div className="play-wcard play-pcard" data-live="">
+      <span className="play-wcard-icon" aria-hidden="true">
+        <BookOpenTextIcon size={14} weight="fill" />
+      </span>
+      <span className="play-wcard-text">
+        <strong>{where}</strong>
+        <small>{detail}</small>
+        {reason && quote ? <small className="play-pcard-why">{reason}</small> : null}
+      </span>
+      <button
+        type="button"
+        className="ui-btn sm play-wcard-go"
+        onClick={onShow}
+        aria-label={here ? "Show this passage in the lesson" : `Go to lesson ${lessonId}`}
+      >
+        {here ? "Show me" : "Go there"} <ArrowRightIcon size={12} weight="bold" />
+      </button>
     </div>
   );
 }
@@ -307,8 +387,8 @@ export function TutorPanel(props: TutorPanelProps) {
           type="button"
           className="ui-icon-btn plain sm"
           onClick={props.onToggle}
-          aria-label="Open the tutor"
-          title="Open the tutor  ]"
+          aria-label="Show tutor"
+          title="Show tutor  ]"
         >
           <SidebarSimpleIcon size={17} style={{ transform: "scaleX(-1)" }} />
         </button>
@@ -316,7 +396,7 @@ export function TutorPanel(props: TutorPanelProps) {
           type="button"
           className="play-mini-tutor"
           onClick={props.onToggle}
-          aria-label={props.unread ? "Open the tutor: new answer" : "Open the tutor"}
+          aria-label={props.unread ? "Show tutor: new answer" : "Show tutor"}
           data-unread={props.unread || undefined}
         >
           <TutorAvatar live={props.busy} />
@@ -354,8 +434,8 @@ export function TutorPanel(props: TutorPanelProps) {
           type="button"
           className="ui-icon-btn plain sm play-desktop"
           onClick={props.onToggle}
-          aria-label="Fold the tutor"
-          title="Fold the tutor  ]"
+          aria-label="Hide tutor"
+          title="Hide tutor  ]"
         >
           <SidebarSimpleIcon size={17} style={{ transform: "scaleX(-1)" }} />
         </button>
@@ -379,8 +459,8 @@ export function TutorPanel(props: TutorPanelProps) {
             </span>
             <strong>Ask anything about this course</strong>
             <p>
-              It has the curriculum, the lesson you are on and how far you have got. Ask it something
-              specific and it will teach from there.
+              It knows the course, your lesson and your progress. Ask something specific and it teaches from
+              there.
             </p>
             <div className="play-starters">
               {STARTERS.map(({ icon: Icon, text }) => (
@@ -419,6 +499,9 @@ export function TutorPanel(props: TutorPanelProps) {
               busy={props.busy}
               liveWidget={props.liveWidget}
               onShowWidget={props.onShowWidget}
+              viewingLesson={props.viewingLesson}
+              titleOf={props.titleOf}
+              onShowPassage={props.onShowPassage}
             />
           );
         })}

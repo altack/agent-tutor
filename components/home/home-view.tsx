@@ -75,8 +75,8 @@ export function HomeView({
   const greeting = resume.length
     ? next.find((n) => n.state !== "finished")
       ? "Pick up where you left off."
-      : "Every course finished. Time for a new one?"
-    : "What would you like to learn first?";
+      : "You finished them all. Ready for a new one?"
+    : "What do you want to learn first?";
 
   return (
     <div className="split">
@@ -102,7 +102,7 @@ export function HomeView({
         {resume.length ? (
           <section className="pg-sec" aria-labelledby="h-continue">
             <div className="pg-sec-head">
-              <h2 className="pg-sec-title" id="h-continue">Continue learning</h2>
+              <h2 className="pg-sec-title" id="h-continue">Keep going</h2>
             </div>
             <div className="home-cards ui-stagger">
               {resume.map((c) => {
@@ -182,8 +182,8 @@ export function HomeView({
           <section className="pg-sec" aria-labelledby="h-drafts">
             <div className="pg-sec-head">
               <h2 className="pg-sec-title" id="h-drafts">In the works</h2>
-              <Link href="/studio" className="pg-sec-link">
-                Open Studio <ArrowRightIcon size={14} />
+              <Link href="/create" className="pg-sec-link">
+                New course <ArrowRightIcon size={14} />
               </Link>
             </div>
             <ul className="home-list">
@@ -191,7 +191,7 @@ export function HomeView({
                 const t = themeOf(d);
                 return (
                   <li key={d.id}>
-                    <Link href={d.currentVersion ? `/studio/${d.id}` : `/build/${d.id}`} className="home-row">
+                    <Link href={d.currentVersion ? `/courses/${d.slug}` : `/build/${d.id}`} className="home-row">
                       <span className={`home-row-icon tone-${t.tone}`}>
                         <CourseGlyph glyph={t.glyph} size="sm" />
                       </span>
@@ -218,9 +218,9 @@ export function HomeView({
         {recommended.length ? (
           <section className="pg-sec" aria-labelledby="h-rec">
             <div className="pg-sec-head">
-              <h2 className="pg-sec-title" id="h-rec">{resume.length ? "Recommended for you" : "Popular right now"}</h2>
+              <h2 className="pg-sec-title" id="h-rec">{resume.length ? "More to explore" : "New courses"}</h2>
               <Link href="/courses" className="pg-sec-link">
-                Explore all <ArrowRightIcon size={14} />
+                See all <ArrowRightIcon size={14} />
               </Link>
             </div>
             <div className="home-cards ui-stagger">
@@ -285,7 +285,7 @@ function Stats({ totals }: { totals: HomeTotals }) {
           <span>{time.u}</span>
         </p>
         <p className="home-stat-label">Time learned</p>
-        <p className="home-stat-note">Estimated, from finished lessons</p>
+        <p className="home-stat-note">Based on finished lessons</p>
       </div>
       <div className="home-stat">
         <SealCheckIcon size={22} weight="fill" />
@@ -293,13 +293,13 @@ function Stats({ totals }: { totals: HomeTotals }) {
           {totals.lessonsDone}
           <span>/{totals.lessonsTotal}</span>
         </p>
-        <p className="home-stat-label">Lessons completed</p>
+        <p className="home-stat-label">Lessons done</p>
         <p className="home-stat-note">{pct}% of your courses</p>
       </div>
       <div className="home-stat">
         <GraduationCapIcon size={22} weight="fill" />
         <p className="home-stat-value">{totals.coursesFinished}</p>
-        <p className="home-stat-label">Courses completed</p>
+        <p className="home-stat-label">Courses finished</p>
         <p className="home-stat-note">{totals.coursesActive} in progress</p>
       </div>
     </section>
@@ -313,10 +313,10 @@ function StartCard() {
       <CourseArt shape="burst" className="home-start-art b" />
       <div className="home-start-body">
         <span className="ui-badge tone-lav lg">
-          <SparkleIcon size={13} weight="fill" /> Built from your material
+          <SparkleIcon size={13} weight="fill" /> Made from your docs
         </span>
         <h2 id="h-start">What do you want to learn?</h2>
-        <p>Describe the goal and hand over what you have. You get a course written from it, and a tutor that teaches it one idea at a time.</p>
+        <p>Type a goal and add your sources. You get a course, plus a tutor who teaches it one idea at a time.</p>
         <form action="/create" className="home-start-form">
           <label className="sr-only" htmlFor="start-goal">Your goal</label>
           <input id="start-goal" name="goal" className="ui-input" placeholder="e.g. Understand how React renders" autoComplete="off" />
@@ -370,7 +370,7 @@ function Detail({
 
       {course.tags.length ? (
         <div className="cd-block">
-          <p className="cd-label">Take-away skills</p>
+          <p className="cd-label">Topics</p>
           <div className="cd-tags">
             {course.tags.slice(0, 5).map((tag) => (
               <span key={tag} className="ui-tag">{tag}</span>
@@ -380,7 +380,7 @@ function Detail({
       ) : null}
 
       <div className="cd-block">
-        <p className="cd-label">Created by</p>
+        <p className="cd-label">Made by</p>
         <span className="cd-creator">
           <Avatar name={course.creatorName} size={30} />
           {course.creatorName}
@@ -420,7 +420,7 @@ function Detail({
       <div className="cd-actions">
         {resume ? (
           <Link href={`/learn/${course.id}`} className="ui-btn primary">
-            {finished ? "Review course" : resume.done ? "Continue lesson" : "Start course"}
+            {finished ? "Review course" : resume.done ? "Continue" : "Start course"}
           </Link>
         ) : (
           <Link href={`/courses/${course.slug}`} className="ui-btn primary">

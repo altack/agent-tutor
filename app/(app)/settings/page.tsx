@@ -6,6 +6,7 @@ import {
   BookOpenTextIcon,
   CompassIcon,
   PencilRulerIcon,
+  PlusCircleIcon,
   SealCheckIcon,
   SignOutIcon,
 } from "@phosphor-icons/react/dist/ssr";
@@ -47,7 +48,7 @@ export default async function SettingsPage() {
       <header className="pg-head ui-rise">
         <div>
           <h1 className="pg-title">Settings</h1>
-          <p className="pg-sub">Your account, and how the app looks in this browser.</p>
+          <p className="pg-sub">Your account and how the app looks.</p>
         </div>
       </header>
 
@@ -74,7 +75,7 @@ export default async function SettingsPage() {
       <section className="st-card" aria-labelledby="st-h-look">
         <div className="st-card-head">
           <h2 id="st-h-look">Appearance</h2>
-          <p>Kept in this browser. The lesson player, figures and code editor follow it too.</p>
+          <p>Saved in this browser. Lessons, diagrams and the code editor match it.</p>
         </div>
         <ThemePicker />
       </section>
@@ -82,14 +83,14 @@ export default async function SettingsPage() {
       <section className="st-card" aria-labelledby="st-h-courses">
         <div className="st-card-head">
           <h2 id="st-h-courses">Your courses</h2>
-          <p>Courses you build join the catalogue when they finish. Unpublish any of them from Studio without losing the work.</p>
+          <p>Courses you build go live in Explore when they finish. Unpublish any of them from its page and keep the work.</p>
         </div>
         <div className="st-links">
-          <Link href="/studio" className="st-link tone-lav">
-            <PencilRulerIcon size={18} />
+          <Link href="/create" className="st-link tone-lav">
+            <PlusCircleIcon size={18} />
             <span>
-              <b>Open Studio</b>
-              <small>Sources, curriculum, reviews and publishing</small>
+              <b>Create</b>
+              <small>A new course from your sources</small>
             </span>
             <ArrowRightIcon size={15} />
           </Link>
@@ -97,7 +98,7 @@ export default async function SettingsPage() {
             <CompassIcon size={18} />
             <span>
               <b>Explore</b>
-              <small>Everything published here</small>
+              <small>Every published course</small>
             </span>
             <ArrowRightIcon size={15} />
           </Link>
@@ -107,7 +108,7 @@ export default async function SettingsPage() {
       <section className="st-card st-session" aria-labelledby="st-h-session">
         <div className="st-card-head">
           <h2 id="st-h-session">Session</h2>
-          <p>Signing out ends this browser&apos;s session. Your progress stays with your account.</p>
+          <p>Sign out of this browser. Your progress stays saved.</p>
         </div>
         <form action={signOut}>
           <button type="submit" className="ui-btn danger">

@@ -98,7 +98,7 @@ describe("headlineFor", () => {
 
   it("does not claim success while a build is still running", () => {
     const p = parseBuildLog("read 1 of 1 registered source(s)", "running");
-    expect(headlineFor(p, "running")).toBe("Reading what you brought");
+    expect(headlineFor(p, "running")).toBe("Reading your sources");
   });
 
   it("reports a stopped build plainly", () => {

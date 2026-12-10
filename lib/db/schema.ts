@@ -222,8 +222,8 @@ export const buildJobs = pgTable(
  * agent attacks every lesson, the author agent fixes or challenges with proof,
  * and the reviewer rules, until nothing is open.
  *
- * Read by humans only. Studio shows it to the course's owner; learners never
- * see it and the tutor never reads it.
+ * Read by humans only, the course's owner (no page shows it since Studio was
+ * removed); learners never see it and the tutor never reads it.
  */
 export const courseReviews = pgTable(
   "course_reviews",

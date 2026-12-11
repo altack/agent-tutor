@@ -13,6 +13,14 @@
  *   plan: "Row-Level Security" - 4 phase(s), 12 lesson(s)
  *   writing 12 lesson(s), 4 at a time
  *     [1/12] What RLS actually enforces
+ *   review: 12 lesson(s), 3 at a time, up to 2 exchange(s) each
+ *     review lesson 3: 2 finding(s); 2 fixed, 0 upheld, 0 unresolved; revised
+ *   review: passed; 20 finding(s), 19 fixed, 1 upheld, 0 unresolved, 0 unreviewed
+ *     widget for lesson 4: "Order the checks" after "Why it matters"
+ *   pictures: 2 shown in lessons
+ *   checkpoints: writing 4, 2 at a time
+ *   exercises: 3 proved, 1 repaired, 0 dropped
+ *   figures: 3 suggested, pass off (BUILDER_FIGURES=0)
  *   publishing v1.0.0
  *   done in 167s
  *   FAILED: <message>
@@ -22,10 +30,30 @@
  *   note: repository copied: owner/repo at main, commit 1a2b3c4d5e, 812 files
  *
  * Anything unrecognised is ignored rather than guessed at, and a stage only
- * advances on a line that actually appeared.
+ * advances on a line that actually appeared. The review and the finishing
+ * passes can be switched off; a stage the builder went past without a word
+ * about it is left out rather than shown as done.
  */
 
-export type StageId = "read" | "plan" | "write" | "publish" | "ready";
+/**
+ * Where a build's review stands now: each lesson counted from its latest
+ * review, so a finding a later review settled no longer shows as open.
+ */
+export interface ReviewStanding {
+  findings: number;
+  /** Fixed, or proved wrong by the author with quotes the host found. */
+  settled: number;
+  unresolved: number;
+}
+
+/** One line for a review's result. */
+export function describeReview(r: ReviewStanding): string {
+  if (r.findings === 0) return "No findings";
+  const n = `${r.findings} finding${r.findings === 1 ? "" : "s"}`;
+  return r.unresolved === 0 ? `${n}, all settled` : `${r.settled} of ${n} settled, ${r.unresolved} unresolved`;
+}
+
+export type StageId = "read" | "plan" | "write" | "review" | "finish" | "publish" | "ready";
 
 export type BuildStatus = "fetching" | "queued" | "running" | "succeeded" | "failed";
 
@@ -59,15 +87,30 @@ const TITLES: Record<StageId, string> = {
   read: "Reading your sources",
   plan: "Planning the lessons",
   write: "Writing the lessons",
+  review: "Reviewing the lessons",
+  finish: "Adding checks and figures",
   publish: "Freezing this version",
   ready: "Ready to teach",
 };
 
-const ORDER: StageId[] = ["read", "plan", "write", "publish", "ready"];
+const ORDER: StageId[] = ["read", "plan", "write", "review", "finish", "publish", "ready"];
+
+/** Stages a build may skip: shown only once the log mentions them. */
+const OPTIONAL: StageId[] = ["review", "finish"];
+
+/**
+ * Lines from the passes after the review: checks (widgets), pictures placed
+ * in lessons, checkpoint quizzes, proved exercises and figures. "pictures:"
+ * alone is not one of them, because pictures are also read before planning.
+ */
+const FINISHING =
+  /^(widgets?\b|pictures: \d+ shown in lessons|checkpoints?\b|exercises:|figures?\b)/i;
 
 export function parseBuildLog(
   log: string | null,
   status: BuildStatus,
+  /** For a finished build: its review as it stands now, which outranks the log's. */
+  opts: { review?: ReviewStanding | null } = {},
 ): BuildProgress {
   const lines = (log ?? "").split("\n");
 
@@ -80,10 +123,15 @@ export function parseBuildLog(
   let seconds: number | null = null;
   let writeTotal: number | null = null;
   let readDetail: string | null = null;
+  let reviewTotal: number | null = null;
+  let reviewed = 0;
+  let reviewDetail: string | null = null;
   const written: string[] = [];
+  const seen = new Set<StageId>();
 
   let reached: StageId | null = null;
   const reach = (id: StageId) => {
+    seen.add(id);
     if (reached === null || ORDER.indexOf(id) > ORDER.indexOf(reached)) reached = id;
   };
 
@@ -133,6 +181,29 @@ export function parseBuildLog(
       reach("write");
       continue;
     }
+    if ((m = line.match(/^review: (\d+) lesson/i))) {
+      reviewTotal = Number(m[1]);
+      reach("review");
+      continue;
+    }
+    if (/^review lesson \S+:/i.test(line)) {
+      reviewed++;
+      reach("review");
+      continue;
+    }
+    // The review's last line: it is over, and the builder moves on to the
+    // finishing passes, which say nothing until their first result.
+    if ((m = line.match(/^review: (?:passed|needs attention); (\d+) finding\(s\), (\d+) fixed, (\d+) upheld, (\d+) unresolved/i))) {
+      const [, found, fixed, upheld, unresolved] = m.map(Number);
+      reviewDetail = describeReview({ findings: found!, settled: fixed! + upheld!, unresolved: unresolved! });
+      seen.add("review");
+      reach("finish");
+      continue;
+    }
+    if (FINISHING.test(line)) {
+      reach("finish");
+      continue;
+    }
     if ((m = line.match(/^publishing v?(\S+)/i))) {
       version = m[1] ?? null;
       reach("publish");
@@ -150,12 +221,20 @@ export function parseBuildLog(
   }
 
   if (status === "succeeded") reach("ready");
+  if (status === "succeeded" && opts.review) {
+    reviewDetail = describeReview(opts.review);
+    seen.add("review");
+  }
   if (status === "failed" && !failure) failure = "The build failed.";
 
   const total = writeTotal ?? lessons;
   const highest: StageId | null = reached;
 
-  const stages: Stage[] = ORDER.map((id) => {
+  const past = (id: StageId) =>
+    status === "succeeded" || (highest !== null && ORDER.indexOf(highest) > ORDER.indexOf(id));
+  const shown = ORDER.filter((id) => !OPTIONAL.includes(id) || seen.has(id) || !past(id));
+
+  const stages: Stage[] = shown.map((id) => {
     let state: StageState = "pending";
     if (highest !== null) {
       const here = ORDER.indexOf(id);
@@ -178,6 +257,10 @@ export function parseBuildLog(
     }
     if (id === "write" && total) {
       stage.count = { done: written.length, total };
+    }
+    if (id === "review" && reviewDetail) stage.detail = reviewDetail;
+    else if (id === "review" && reviewTotal) {
+      stage.count = { done: reviewed, total: reviewTotal };
     }
     if (id === "publish" && version) stage.detail = `v${version}`;
     if (id === "ready" && seconds !== null) {
@@ -227,6 +310,10 @@ export function headlineFor(p: BuildProgress, status: string): string {
       return p.stages.find((s) => s.id === "write")?.count
         ? "Writing the lessons"
         : "Starting on the lessons";
+    case "review":
+      return "Reviewing the lessons";
+    case "finish":
+      return "Adding checks and figures";
     case "publish":
       return "Freezing this version";
     default:

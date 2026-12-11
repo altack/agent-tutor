@@ -9,6 +9,8 @@ import { requireUser } from "@/lib/auth";
 import { ownedCourse } from "@/lib/course/owner";
 import { BuildView } from "@/components/create/build-view";
 import { loadCourseAudio } from "@/lib/course/audio-status";
+import { isReviewPage } from "@/lib/course/review-pages";
+import { reviewStanding } from "@/lib/course/review-store";
 
 export const dynamic = "force-dynamic";
 
@@ -34,10 +36,13 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
   ]);
   // Once a version exists, its audio: queued by a build that asked for it, or
   // added from here on demand.
-  const audio =
-    job?.status === "succeeded" && course.currentVersion
-      ? await loadCourseAudio(course.id, course.currentVersion)
-      : null;
+  const [audio, review] =
+    job?.status === "succeeded"
+      ? await Promise.all([
+          course.currentVersion ? loadCourseAudio(course.id, course.currentVersion) : null,
+          reviewStanding(course.id, job.id),
+        ])
+      : [null, null];
 
   return (
     <div className="pg bld-page">
@@ -58,7 +63,9 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
           courseSlug={course.slug}
           courseName={course.name}
           courseTags={course.tags}
-          sourceTitles={sources.map((s) => s.title ?? "Untitled source")}
+          sourceTitles={sources.map(
+            (s) => (s.title ?? "Untitled source") + (isReviewPage(s.uri) ? " (official docs, read by the review)" : ""),
+          )}
           initialJob={{
             id: job.id,
             status: job.status,
@@ -69,6 +76,7 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
           }}
           currentVersion={course.currentVersion}
           audio={audio}
+          review={review}
         />
       ) : course.currentVersion ? (
         // Built outside the build queue (seeded or imported), so there is no

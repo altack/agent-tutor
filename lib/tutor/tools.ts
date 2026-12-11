@@ -52,7 +52,9 @@ const TOOL_DEFINITIONS: Anthropic.Tool[] = [
     description:
       "Write an interactive widget and render it into the lesson pane — your " +
       "source, authored now, for this learner. This is the platform's main " +
-      "teaching surface, and it does two distinct jobs.\n\n" +
+      "teaching surface, and it does two distinct jobs. It is not how you " +
+      "answer a question: a question, a definition or 'explain it another " +
+      "way' gets words in the chat.\n\n" +
       "SHOW something with MOVING PARTS: a value that updates, a derived value " +
       "that only recomputes sometimes, a diff between two states, an order of " +
       "operations, a toggle that changes behaviour. Prefer building one over " +

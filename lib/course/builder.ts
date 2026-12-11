@@ -32,13 +32,14 @@ import type {
 } from "./types";
 import { buildFigure, figuresAvailable, type FigureBrief } from "./figures";
 import { INJECTION_NOTICE, renderSources } from "./source-prompt";
-import { reviewCourse, type ReviewOutcome } from "./course-review";
+import { openWeb, reviewCourse, withReviewPages, type ReviewOutcome } from "./course-review";
 import { callTool, mapLimit, spendSummary } from "./tool-call";
 import { APPROACH, LESSON_STYLE } from "./lesson-style";
 import { canGrade, exerciseEnvironment, verifyExercises } from "./exercises";
 import { writeCourseWidgets, type WidgetBrief } from "./course-widgets";
 import { writeCheckpoints } from "./quiz";
 import type { ReviewLog } from "./review-log";
+import { isReviewPage } from "./review-pages";
 import { attachImages, figureInventory, readSourceImages, withCards } from "./image-cards";
 import { FIGURE_RULES } from "./lesson-figures";
 
@@ -68,6 +69,8 @@ export interface BuilderSource {
   text: string;
   /** Where the pictures its text names are kept. Absent: it has none to show. */
   imagesDir?: string;
+  /** Read from the web by the review's author; its uri is the page's address. */
+  addedBy?: "review";
 }
 
 export interface BuildPlan {
@@ -118,7 +121,11 @@ const PLAN_TOOL: Anthropic.Tool = {
     type: "object",
     properties: {
       name: { type: "string" },
-      description: { type: "string" },
+      description: {
+        type: "string",
+        description:
+          "One or two sentences, at most 40 words, telling a learner what the course will let them do. Shown on the course page and in Explore.",
+      },
       difficulty: { type: "string", enum: ["beginner", "intermediate", "advanced"] },
       estimatedHours: { type: "number" },
       targetAudience: { type: "string" },
@@ -616,6 +623,11 @@ export async function buildCourse(input: {
    * themselves and not only the fact sheet.
    */
   repo?: string;
+  /**
+   * Whether the creator lets the review's author read the web to fill a gap
+   * the reviewer found. Each page read becomes a source of its lesson.
+   */
+  web?: boolean;
 }): Promise<BuiltCourse> {
   const { sources, instructions, log } = input;
   if (sources.length === 0) throw new Error("no sources to build from");
@@ -681,6 +693,7 @@ export async function buildCourse(input: {
         log: input.review,
         buildLog: log,
         repo: input.repo,
+        web: input.web ? openWeb() : undefined,
       })
     : undefined;
 
@@ -745,6 +758,8 @@ export async function buildCourse(input: {
     })),
     fetchedAt: new Date().toISOString(),
   };
+  // Pages the review's author read, kept by their address.
+  withReviewPages(sourceManifest, review?.pages ?? []);
 
   return {
     slug: slug(plan.metadata.name) || input.fallbackSlug,
@@ -852,6 +867,9 @@ export async function readSources(
   for (const e of entries) {
     // A repository's uri is its address; it is read through its copy.
     if (e.type === "git") continue;
+    // A page an earlier review read: the review reads the web again if the
+    // creator allows it, rather than plan a course from it.
+    if (isReviewPage(e.uri)) continue;
     const file = path.resolve(root, e.uri);
     // The uri comes from the database, but the database is written from user
     // input. Assert containment rather than trusting the chain.

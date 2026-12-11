@@ -10,6 +10,7 @@ import {
   CheckIcon,
   FileTextIcon,
   GitBranchIcon,
+  GlobeIcon,
   HeadphonesIcon,
   LinkSimpleIcon,
   PlusIcon,
@@ -110,6 +111,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
   const [level, setLevel] = useState<Level>("some");
   const [pace, setPace] = useState<Pace>("weeks");
   const [narrate, setNarrate] = useState(false);
+  const [webLookup, setWebLookup] = useState(false);
   // Leaving step 1 checks the goal (Haiku): one that can't be built from
   // stops there with the reason; a usable one comes back with a title, and a
   // level and a pace when it says so. The creator's own choices always win.
@@ -367,6 +369,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
           <input type="hidden" name="level" value={level} />
           <input type="hidden" name="pace" value={pace} />
           <input type="hidden" name="narrate" value={narrate ? "on" : ""} />
+          <input type="hidden" name="webLookup" value={webLookup ? "on" : ""} />
 
           {/* -- 1. Goal ---------------------------------------------------- */}
           <section className="make-step" hidden={step !== 0} aria-labelledby="make-h-0">
@@ -953,6 +956,28 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               </span>
             </button>
 
+            <button
+              type="button"
+              role="switch"
+              aria-checked={webLookup}
+              className="make-audio"
+              onClick={() => setWebLookup((v) => !v)}
+            >
+              <span className="make-audio-icon" aria-hidden="true">
+                <GlobeIcon size={20} weight="fill" />
+              </span>
+              <span className="make-audio-text">
+                <strong>Fill gaps from official docs</strong>
+                <span>
+                  When the review finds something a lesson needs that your sources don&apos;t cover, it may read the
+                  official documentation online. Each page it uses is added to your sources.
+                </span>
+              </span>
+              <span className="make-switch" aria-hidden="true">
+                <span />
+              </span>
+            </button>
+
             <div className="ui-field">
               <label className="ui-label" htmlFor="make-outcome">
                 What does done look like? <span className="ui-faint">Optional</span>
@@ -1050,7 +1075,10 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               <li>{has.repo ? "Your sources get read, and the repository copied" : "Your sources get read"}</li>
               <li>Lessons get planned around your goal</li>
               <li>Lessons, exercises and diagrams get written</li>
-              <li>A second AI checks each lesson against your sources</li>
+              <li>
+                A second AI checks each lesson against your sources
+                {webLookup ? ", and official docs online for any gap" : ""}
+              </li>
               {narrate && <li>Each chapter gets a voice, in the background</li>}
             </ol>
           </div>

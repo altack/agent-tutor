@@ -74,7 +74,50 @@ invocations, so helper scripts must live under `~`.
 
 ## Where the work stopped
 
-**Latest, 11 Dec (afternoon and evening): repositories, teaching that research
+**Latest, 12 Dec (night): the review finishes what it finds, and may read
+official docs.** Prompted by the 31-lesson "Agentic Software Factory" build
+(course `50922612…`, v1.0.0, 31 min), whose page sat on "Writing the lessons"
+through the review and whose review left 2 findings unresolved.
+
+- **Build page steps** (`lib/course/build-log.ts`): "Reviewing the lessons"
+  (a count, then the verdict) and "Adding checks and figures" (widgets,
+  pictures, checkpoints, exercises, figures). A skipped step is left out.
+  After the build, the review line counts each lesson from its latest review
+  (`reviewStanding` in `lib/course/review-store.ts`), so a lesson reviewed
+  again with `builder review` stops showing as unresolved once settled.
+- **Why the 2 stayed open, fixed at the cause** (`lib/course/course-review.ts`):
+  lesson 6's objective promised Activity timeouts the sources never show, and
+  a revision could not change objectives (now it can; the reviewed text
+  includes them). Lesson 27's last-round fix wrote a contradiction the
+  reviewer caught in the final ruling, with no turn left to answer (a finding
+  the last ruling raised now gets one more turn, and only that one).
+- **Official docs for a gap** (opt-in in Create, `build_jobs.web_lookup`,
+  migration `0007`; `builder review --web`): the author may search (Anthropic
+  web search) and read pages through `ingestUrl` (public addresses, no
+  pictures) when a finding is about a gap. Each page becomes a source of its
+  lesson by its address, quotes checked against it, listed with a globe on the
+  course page; `isReviewPage` (`lib/course/review-pages.ts`) tells them apart
+  and rebuilds skip them.
+- **Course descriptions** were a paragraph: the source notice told the planner
+  to note injected instructions "in the course description", which put a
+  security note on the course page. The notice now says to leave such text out
+  of what learners read, and the planner's description is one or two
+  sentences.
+- **Re-review of lessons 6 and 27** with `--web`: 3 findings, all fixed
+  (lesson 6 narrowed its objective; it did not need the web), published
+  v1.0.1. The build page now reads "70 findings, all settled". v1.0.2 carries
+  the one-sentence description.
+- **The tutor answers before it teaches** (`lib/tutor/prompt.ts`): a question
+  ("explain this", "what does X mean", "why") gets two to four sentences in
+  the chat, not a widget; one check per new concept, not per turn; the
+  running example is offered once, when a lesson builds on it (the per-turn
+  state no longer says "ask them to choose"). Prompted by a session that
+  answered "explain this in other words" with a quiz and a ticket picker.
+- **A failed snapshot write removes its `.tmp-` folder**, and `currentVersion`
+  counts only version names: a leftover folder had become the "newest
+  version" and broke `loadDefinition` for the course.
+
+**11 Dec (afternoon and evening): repositories, teaching that research
 backs, a new logo, the container image.** All committed. The morning's work
 (pictures in sources, audio on demand, up to 20 pages, the goal check) is
 under "10 and 11 Dec" near the end of this file.

@@ -222,6 +222,8 @@ export const buildJobs = pgTable(
     kind: jobKindEnum("kind").notNull().default("build"),
     /** On a build: queue audio for every chapter once the course is published. */
     narrate: boolean("narrate").notNull().default(false),
+    /** The creator lets the review's author read the web to fill gaps in the sources. */
+    webLookup: boolean("web_lookup").notNull().default(false),
     /** On a narrate job: which lessons, and the chapter they sit in. */
     scope: jsonb("scope").$type<NarrationScope>(),
     /** On a narrate job: where each lesson is, written as it moves. */

@@ -84,6 +84,8 @@ const IS_BUILDER = process.env.AGENT_TUTOR_ROLE === "builder";
 
 /** courseId and version reach us from user input. Nothing else is accepted. */
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** A version directory's name, such as 1.0.2. */
+const VERSION_NAME = /^v?\d+(\.\d+){0,3}$/;
 
 function versionDir(courseId: string, version: string): string {
   if (!SAFE_ID.test(courseId)) throw new SnapshotError(`invalid courseId: ${courseId}`);
@@ -139,7 +141,8 @@ export async function currentVersion(courseId: string): Promise<string | null> {
         withFileTypes: true,
       })
     )
-      .filter((e) => e.isDirectory() && SAFE_ID.test(e.name))
+      // Only version names: a crashed publish's `.tmp-` folder is not one.
+      .filter((e) => e.isDirectory() && VERSION_NAME.test(e.name))
       .map((e) => e.name);
   } catch {
     return null;
@@ -422,122 +425,129 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
 
   const tmpDir = `${finalDir}.tmp-${process.pid}`;
   await fs.rm(tmpDir, { recursive: true, force: true });
-  await fs.mkdir(path.join(tmpDir, "lessons"), { recursive: true });
-  await fs.mkdir(path.join(tmpDir, "widgets"), { recursive: true });
-  await fs.mkdir(path.join(tmpDir, "exercises"), { recursive: true });
-  await fs.mkdir(path.join(tmpDir, "figures"), { recursive: true });
-  await fs.mkdir(path.join(tmpDir, "narration"), { recursive: true });
-  await fs.mkdir(path.join(tmpDir, "media"), { recursive: true });
+  try {
+    await fs.mkdir(path.join(tmpDir, "lessons"), { recursive: true });
+    await fs.mkdir(path.join(tmpDir, "widgets"), { recursive: true });
+    await fs.mkdir(path.join(tmpDir, "exercises"), { recursive: true });
+    await fs.mkdir(path.join(tmpDir, "figures"), { recursive: true });
+    await fs.mkdir(path.join(tmpDir, "narration"), { recursive: true });
+    await fs.mkdir(path.join(tmpDir, "media"), { recursive: true });
 
-  const checksums: Record<string, string> = {};
-  const writeRaw = async (rel: string, body: string) => {
-    await fs.writeFile(path.join(tmpDir, rel), body, "utf8");
-    checksums[rel] = createHash("sha256").update(body).digest("hex");
-  };
-  const write = (rel: string, value: unknown) => writeRaw(rel, JSON.stringify(value, null, 2));
-  const writeBytes = async (rel: string, body: Uint8Array) => {
-    await fs.writeFile(path.join(tmpDir, rel), body);
-    checksums[rel] = createHash("sha256").update(body).digest("hex");
-  };
-  const narrationDropped: number[] = [];
+    const checksums: Record<string, string> = {};
+    const writeRaw = async (rel: string, body: string) => {
+      await fs.writeFile(path.join(tmpDir, rel), body, "utf8");
+      checksums[rel] = createHash("sha256").update(body).digest("hex");
+    };
+    const write = (rel: string, value: unknown) => writeRaw(rel, JSON.stringify(value, null, 2));
+    const writeBytes = async (rel: string, body: Uint8Array) => {
+      await fs.writeFile(path.join(tmpDir, rel), body);
+      checksums[rel] = createHash("sha256").update(body).digest("hex");
+    };
+    const narrationDropped: number[] = [];
 
-  let lessonCount = 0;
-  for (const phase of snapshot.phases) {
-    for (const lesson of phase.lessons) {
-      // Figure pages go to their own files; the lesson keeps the reference.
-      const figures: Figure[] = [];
-      for (const figure of lesson.figures ?? []) {
-        // `-light` is the light page's suffix; an id ending in it would land
-        // on another figure's light page.
-        if (!SAFE_ID.test(figure.id) || figure.id.endsWith("-light")) {
-          throw new SnapshotError(`invalid figure id: ${figure.id}`);
+    let lessonCount = 0;
+    for (const phase of snapshot.phases) {
+      for (const lesson of phase.lessons) {
+        // Figure pages go to their own files; the lesson keeps the reference.
+        const figures: Figure[] = [];
+        for (const figure of lesson.figures ?? []) {
+          // `-light` is the light page's suffix; an id ending in it would land
+          // on another figure's light page.
+          if (!SAFE_ID.test(figure.id) || figure.id.endsWith("-light")) {
+            throw new SnapshotError(`invalid figure id: ${figure.id}`);
+          }
+          if (!figure.html) throw new SnapshotError(`figure ${figure.id} has no page`);
+          await writeRaw(`figures/${figure.id}.html`, figure.html);
+          if (figure.htmlLight) await writeRaw(`figures/${figure.id}-light.html`, figure.htmlLight);
+          figures.push({ id: figure.id, title: figure.title, caption: figure.caption });
         }
-        if (!figure.html) throw new SnapshotError(`figure ${figure.id} has no page`);
-        await writeRaw(`figures/${figure.id}.html`, figure.html);
-        if (figure.htmlLight) await writeRaw(`figures/${figure.id}-light.html`, figure.htmlLight);
-        figures.push({ id: figure.id, title: figure.title, caption: figure.caption });
-      }
-      // The audio goes to its own file too. A narration recorded from an
-      // earlier body (the review revised the lesson, say) reads a lesson that
-      // no longer exists, so it is left out rather than shipped.
-      let narration: Narration | undefined;
-      if (lesson.narration) {
-        if (!narrationCurrent(lesson)) {
-          narrationDropped.push(lesson.id);
-        } else {
-          const { audio, ...meta } = lesson.narration;
-          if (!audio?.byteLength) throw new SnapshotError(`narration for lesson ${lesson.id} has no audio`);
-          await writeBytes(`narration/${lesson.id}.mp3`, audio);
-          narration = { ...meta, file: `${lesson.id}.mp3` };
+        // The audio goes to its own file too. A narration recorded from an
+        // earlier body (the review revised the lesson, say) reads a lesson that
+        // no longer exists, so it is left out rather than shipped.
+        let narration: Narration | undefined;
+        if (lesson.narration) {
+          if (!narrationCurrent(lesson)) {
+            narrationDropped.push(lesson.id);
+          } else {
+            const { audio, ...meta } = lesson.narration;
+            if (!audio?.byteLength) throw new SnapshotError(`narration for lesson ${lesson.id} has no audio`);
+            await writeBytes(`narration/${lesson.id}.mp3`, audio);
+            narration = { ...meta, file: `${lesson.id}.mp3` };
+          }
         }
-      }
-      // Source pictures too: one file each, shared by every lesson that
-      // shows it, and the lesson keeps what the reader and the tutor need.
-      const images: SourceImage[] = [];
-      for (const img of lesson.images ?? []) {
-        if (!MEDIA_FILE.test(img.file)) throw new SnapshotError(`invalid media file: ${img.file}`);
-        const { bytes, ...meta } = img;
-        if (!checksums[`media/${img.file}`]) {
-          if (!bytes?.byteLength) throw new SnapshotError(`picture ${img.id} in lesson ${lesson.id} has no bytes`);
-          await writeBytes(`media/${img.file}`, bytes);
+        // Source pictures too: one file each, shared by every lesson that
+        // shows it, and the lesson keeps what the reader and the tutor need.
+        const images: SourceImage[] = [];
+        for (const img of lesson.images ?? []) {
+          if (!MEDIA_FILE.test(img.file)) throw new SnapshotError(`invalid media file: ${img.file}`);
+          const { bytes, ...meta } = img;
+          if (!checksums[`media/${img.file}`]) {
+            if (!bytes?.byteLength) throw new SnapshotError(`picture ${img.id} in lesson ${lesson.id} has no bytes`);
+            await writeBytes(`media/${img.file}`, bytes);
+          }
+          images.push(meta);
         }
-        images.push(meta);
-      }
-      const { narration: _incoming, images: _pictures, ...body } = lesson;
-      await write(`lessons/${lesson.id}.json`, {
-        ...body,
-        ...(lesson.figures ? { figures } : {}),
-        ...(images.length ? { images } : {}),
-        ...(narration ? { narration } : {}),
-      });
-      lessonCount++;
-      if (lesson.exercise) await write(`exercises/${lesson.exercise.id}.json`, lesson.exercise);
-      for (const widget of lesson.widgets ?? []) {
-        await write(`widgets/${widget.id}.json`, widget);
+        const { narration: _incoming, images: _pictures, ...body } = lesson;
+        await write(`lessons/${lesson.id}.json`, {
+          ...body,
+          ...(lesson.figures ? { figures } : {}),
+          ...(images.length ? { images } : {}),
+          ...(narration ? { narration } : {}),
+        });
+        lessonCount++;
+        if (lesson.exercise) await write(`exercises/${lesson.exercise.id}.json`, lesson.exercise);
+        for (const widget of lesson.widgets ?? []) {
+          await write(`widgets/${widget.id}.json`, widget);
+        }
       }
     }
-  }
 
-  await write("agent.json", snapshot.agentConfig);
+    await write("agent.json", snapshot.agentConfig);
 
-  const manifest: SnapshotManifest = {
-    ...snapshot,
-    version,
-    courseId,
-    checksums,
-    phases: snapshot.phases.map((p) => ({
-      id: p.id,
-      title: p.title,
-      quiz: p.quiz,
-      lessons: p.lessons.map((l) => ({
-        id: l.id,
-        title: l.title,
-        estimatedMinutes: l.estimatedMinutes,
-        objectives: l.objectives,
-        sources: l.sources,
-        hasExercise: Boolean(l.exercise),
-        widgetIds: (l.widgets ?? []).map((w) => w.id),
-        figureIds: (l.figures ?? []).map((f) => f.id),
+    const manifest: SnapshotManifest = {
+      ...snapshot,
+      version,
+      courseId,
+      checksums,
+      phases: snapshot.phases.map((p) => ({
+        id: p.id,
+        title: p.title,
+        quiz: p.quiz,
+        lessons: p.lessons.map((l) => ({
+          id: l.id,
+          title: l.title,
+          estimatedMinutes: l.estimatedMinutes,
+          objectives: l.objectives,
+          sources: l.sources,
+          hasExercise: Boolean(l.exercise),
+          widgetIds: (l.widgets ?? []).map((w) => w.id),
+          figureIds: (l.figures ?? []).map((f) => f.id),
+        })),
       })),
-    })),
-  };
+    };
 
-  const manifestBody = JSON.stringify(manifest, null, 2);
-  await fs.writeFile(path.join(tmpDir, "manifest.json"), manifestBody, "utf8");
-  await fs.rename(tmpDir, finalDir);
+    const manifestBody = JSON.stringify(manifest, null, 2);
+    await fs.writeFile(path.join(tmpDir, "manifest.json"), manifestBody, "utf8");
+    await fs.rename(tmpDir, finalDir);
 
-  // Best-effort read-only bit. On the production host the `:ro` mount is the
-  // real control; this only makes an accidental in-place edit fail loudly on a
-  // dev box where both roles share a filesystem.
-  await chmodTreeReadOnly(finalDir);
+    // Best-effort read-only bit. On the production host the `:ro` mount is the
+    // real control; this only makes an accidental in-place edit fail loudly on a
+    // dev box where both roles share a filesystem.
+    await chmodTreeReadOnly(finalDir);
 
-  return {
-    dir: finalDir,
-    manifestDigest: createHash("sha256").update(manifestBody).digest("hex"),
-    lessonCount,
-    phaseCount: snapshot.phases.length,
-    narrationDropped,
-  };
+    return {
+      dir: finalDir,
+      manifestDigest: createHash("sha256").update(manifestBody).digest("hex"),
+      lessonCount,
+      phaseCount: snapshot.phases.length,
+      narrationDropped,
+    };
+  } catch (err) {
+    // A failed write leaves nothing behind: no half-built folder to clutter
+    // the course's directory or to be mistaken for a version.
+    await fs.rm(tmpDir, { recursive: true, force: true });
+    throw err;
+  }
 }
 
 async function chmodTreeReadOnly(dir: string): Promise<void> {

@@ -133,7 +133,7 @@ describe("layer 4 — the volatile state message", () => {
     expect(text).toContain('reading Lesson 11 ("signalState")');
   });
 
-  it("prompts for a running example rather than saying null", () => {
+  it("says no running example is chosen rather than saying null, and does not nag for one", () => {
     const text = stateText({
       lesson: 1,
       phase: 0,
@@ -141,8 +141,9 @@ describe("layer 4 — the volatile state message", () => {
       completedCount: 0,
       totalLessons: 35,
     });
-    expect(text).toContain("none yet");
+    expect(text).toContain("none chosen yet");
     expect(text).not.toContain("null");
+    expect(text).not.toContain("ask them");
   });
 
   it("knows which models accept a mid-conversation system message", () => {

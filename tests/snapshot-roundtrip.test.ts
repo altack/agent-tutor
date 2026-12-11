@@ -124,6 +124,23 @@ describe("snapshot round trip", () => {
     expect(await mod.currentVersion(COURSE)).toBe("1.10.0");
   });
 
+  it("removes its temp folder when a write fails, and never counts one as a version", async () => {
+    const { mkdir, readdir } = await import("node:fs/promises");
+    const broken = {
+      ...definition,
+      phases: [{ ...definition.phases[0]!, lessons: [{ ...definition.phases[0]!.lessons[0]!, figures: [{ id: "f1", title: "t", caption: "c", html: "" }] }] }],
+    };
+    await expect(
+      mod.writeSnapshot({ courseId: COURSE, version: "1.11.0", snapshot: broken }),
+    ).rejects.toThrow(/no page/);
+    const dirs = await readdir(path.join(root, COURSE));
+    expect(dirs.filter((d) => d.includes(".tmp-"))).toEqual([]);
+
+    // One left by a process that died mid-write.
+    await mkdir(path.join(root, COURSE, "1.12.0.tmp-999"));
+    expect(await mod.currentVersion(COURSE)).toBe("1.10.0");
+  });
+
   it("keeps the solution out of what readLesson returns to the tutor", async () => {
     // readLesson (the tool) strips it; the raw exercise file still has it for
     // the grader. Assert the tool-facing shape here.

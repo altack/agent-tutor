@@ -56,7 +56,7 @@ export interface VolatileState {
 export function stateText(s: VolatileState): string {
   return [
     `Learner is on Lesson ${s.lesson}, Phase ${s.phase}.`,
-    `Running example: ${s.runningExample ?? "none yet — ask them to choose"}.`,
+    `Running example: ${s.runningExample ?? "none chosen yet"}.`,
     `Completed ${s.completedCount} of ${s.totalLessons} lessons.`,
     ...(s.viewing
       ? [

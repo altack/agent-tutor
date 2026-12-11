@@ -6,9 +6,10 @@
  * review is for the people who made the course. No page reads it since Studio
  * was removed.
  */
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { courseReviewEvents, courseReviews, type CourseReview, type ReviewSummary } from "@/lib/db/schema";
+import type { ReviewStanding } from "./build-log";
 import { ReviewLog, verifyChain, type ChainCheck, type ChainedEvent } from "./review-log";
 
 export async function openReview(input: {
@@ -86,6 +87,39 @@ export interface LoadedReview {
   review: CourseReview;
   events: ChainedEvent[];
   check: ChainCheck;
+}
+
+/**
+ * Where a build's review stands now. Each lesson counts from its latest
+ * published review since that build, so lessons reviewed again later (builder
+ * review <course> <lessons>) count from that review. Reviews from before the
+ * build were about lessons it replaced and do not count.
+ */
+export async function reviewStanding(courseId: string, buildJobId: string): Promise<ReviewStanding | null> {
+  const reviews = await db.query.courseReviews.findMany({
+    where: eq(courseReviews.courseId, courseId),
+    orderBy: asc(courseReviews.startedAt),
+  });
+  const start = reviews.findIndex((r) => r.buildJobId === buildJobId);
+  const counted = start < 0 ? [] : reviews.slice(start).filter((r) => r.version !== null);
+  if (!counted.length) return null;
+
+  const closed = await db
+    .select({ reviewId: courseReviewEvents.reviewId, lessonId: courseReviewEvents.lessonId, payload: courseReviewEvents.payload })
+    .from(courseReviewEvents)
+    .where(and(inArray(courseReviewEvents.reviewId, counted.map((r) => r.id)), eq(courseReviewEvents.kind, "lesson-closed")));
+  const order = new Map(counted.map((r, i) => [r.id, i]));
+  const latest = new Map<number, { at: number; counts: Record<string, number> }>();
+  for (const e of closed) {
+    const p = e.payload as { reviewed?: boolean; counts?: Record<string, number> };
+    if (e.lessonId === null || !p.reviewed || !p.counts) continue;
+    const at = order.get(e.reviewId) ?? -1;
+    if ((latest.get(e.lessonId)?.at ?? -1) <= at) latest.set(e.lessonId, { at, counts: p.counts });
+  }
+  const sum = (k: string) => [...latest.values()].reduce((n, l) => n + (l.counts[k] ?? 0), 0);
+  const settled = sum("fixed") + sum("upheld");
+  const unresolved = sum("unresolved") + sum("open");
+  return { findings: settled + unresolved, settled, unresolved };
 }
 
 /** The newest reviews of a course, without their events. */

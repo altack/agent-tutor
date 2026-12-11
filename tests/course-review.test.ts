@@ -4,9 +4,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   contains,
+  readPage,
   reviewCourse,
   reviewLesson,
   type LessonContext,
+  type WebLookup,
   type OpenFinding,
   type RawFinding,
   type ReviewModels,
@@ -287,6 +289,115 @@ describe("a lesson's review", () => {
       ["L1-F1", 1, "fixed"],
       ["L1-F2", 2, "fixed"],
     ]);
+  });
+
+  it("lets a fix narrow an objective the sources cannot teach, and counts that as a change", async () => {
+    const { log } = memoryLog();
+    const c = ctx();
+    const models = script({
+      review: async () => [
+        finding({ category: "objective", quote: "Explain when computed recomputes", evidence: [], problem: "Never taught." }),
+      ],
+      answer: async (_ctx, open) => ({
+        responses: [{ findingId: open[0]!.id, action: "fix", note: "Narrowed.", evidence: [] }],
+        revisedLesson: { content: c.lesson.content, objectives: ["Say that a computed signal is memoized"] },
+      }),
+      rule: async (_ctx, before, open) => {
+        expect(before).toContain("Explain when computed recomputes");
+        return { rulings: [{ findingId: open[0]!.id, verdict: "settled", reason: "Narrowed." }], newFindings: [] };
+      },
+    });
+    const r = await reviewLesson(c, models, log, limits(2));
+    expect(r.findings.map((f) => f.state)).toEqual(["fixed"]);
+    expect(c.lesson.objectives).toEqual(["Say that a computed signal is memoized"]);
+  });
+
+  it("gives a finding the last ruling raised one more turn, and no more", async () => {
+    const { log, events } = memoryLog();
+    const c = ctx();
+    const fixes = [
+      ["recomputes on every read, so keep it cheap", "recomputes whenever its inputs move"],
+      ["recomputes whenever its inputs move", "recomputes only when a signal it read changes"],
+    ];
+    let round = 0;
+    const models = script({
+      review: async () => [finding()],
+      answer: async (_ctx, open: OpenFinding[]) => {
+        const [from, to] = fixes[round++]!;
+        return {
+          responses: open.map((f) => ({ findingId: f.id, action: "fix" as const, note: "Fixed.", evidence: [] })),
+          revisedLesson: { content: c.lesson.content.replace(from!, to!) },
+        };
+      },
+      rule: async (_ctx, _before, open) => ({
+        rulings: open.map((f) => ({ findingId: f.id, verdict: "settled" as const, reason: "Ok." })),
+        // Each ruling raises one about the text its round wrote.
+        newFindings: [finding({ quote: round === 1 ? "recomputes whenever its inputs move" : "recomputes only when a signal it read changes", category: "misleading", evidence: [] })],
+      }),
+    });
+    const r = await reviewLesson(c, models, log, limits(1));
+    expect(events.filter((e) => e.kind === "note").map((e) => e.payload.text)).toEqual([
+      "one more turn for 1 finding(s) the last ruling raised",
+    ]);
+    expect(r.findings.map((f) => [f.id, f.round, f.state])).toEqual([
+      ["L1-F1", 1, "fixed"],
+      ["L1-F2", 2, "fixed"],
+      ["L1-F3", 3, "unresolved"],
+    ]);
+    expect(r.rounds).toBe(3);
+  });
+
+  it("keeps a page the author read as a source of the lesson, checked like any other", async () => {
+    const { log, events } = memoryLog();
+    const c = ctx();
+    const PAGE = "https://angular.dev/guide/signals";
+    const models = script({
+      review: async () => [finding({ category: "unsupported", evidence: [] })],
+      answer: async (cx, open) => {
+        // What readPage does when the author reads a page.
+        cx.sources.push({ uri: PAGE, title: "Signals guide", text: "Computed signals are both lazily evaluated and memoized.", addedBy: "review" });
+        return {
+          responses: [
+            {
+              findingId: open[0]!.id,
+              action: "challenge",
+              note: "The official guide says so.",
+              evidence: [{ source: PAGE, quote: "Computed signals are both lazily evaluated and memoized." }],
+            },
+          ],
+        };
+      },
+      rule: async (_ctx, _before, open) => ({ rulings: [{ findingId: open[0]!.id, verdict: "settled", reason: "Proved." }], newFindings: [] }),
+    });
+    const r = await reviewLesson(c, models, log, limits(2));
+    expect(events.find((e) => e.kind === "page-read")?.payload).toMatchObject({ url: PAGE, title: "Signals guide" });
+    expect(events.find((e) => e.kind === "response")?.payload.evidence).toEqual([
+      { source: PAGE, quote: "Computed signals are both lazily evaluated and memoized.", verified: true },
+    ]);
+    expect(r.findings.map((f) => f.state)).toEqual(["upheld"]);
+    expect(r.pages.map((p) => p.uri)).toEqual([PAGE]);
+    expect(c.lesson.sources).toEqual([SOURCE.uri, PAGE]);
+  });
+
+  it("reads a page for the author within the lesson's allowance, once each", async () => {
+    const c = ctx();
+    const fetched: string[] = [];
+    const web: WebLookup = {
+      read: async (url) => {
+        fetched.push(url);
+        if (url.includes("broken")) throw new Error("that page had almost no readable text");
+        return { url, title: "Docs", text: `The official text of ${url}, long enough to quote.` };
+      },
+      pagesPerLesson: 2,
+      searchesPerAnswer: 3,
+    };
+    expect(await readPage(c, web, { url: "https://docs.example/a" }, "submitAnswers")).toMatch(/cite it as source "https:\/\/docs.example\/a"/);
+    expect(await readPage(c, web, { url: "https://docs.example/a" }, "submitAnswers")).toMatch(/^Already read/);
+    expect(await readPage(c, web, { url: "https://docs.example/broken" }, "submitAnswers")).toMatch(/^Could not read that page: that page had almost no readable text/);
+    await readPage(c, web, { url: "https://docs.example/b" }, "submitAnswers");
+    expect(await readPage(c, web, { url: "https://docs.example/c" }, "submitAnswers")).toMatch(/^No more pages for this lesson/);
+    expect(fetched).toEqual(["https://docs.example/a", "https://docs.example/broken", "https://docs.example/b"]);
+    expect(c.sources.filter((s) => s.addedBy === "review").map((s) => s.uri)).toEqual(["https://docs.example/a", "https://docs.example/b"]);
   });
 
   it("records a lesson the reviewer could not review, and leaves it as written", async () => {

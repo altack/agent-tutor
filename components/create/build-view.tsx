@@ -17,7 +17,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { latestBuild } from "@/app/actions/owner";
 import { enroll } from "@/app/actions/enrollment";
-import { headlineFor, parseBuildLog, type BuildStatus } from "@/lib/course/build-log";
+import { headlineFor, parseBuildLog, type BuildStatus, type ReviewStanding } from "@/lib/course/build-log";
 import { plural } from "@/lib/format";
 import { courseTheme } from "@/lib/ui/course-theme";
 import { CourseArt } from "@/components/ui/course-art";
@@ -45,6 +45,8 @@ export interface BuildViewProps {
   /** The course's current version and its audio, once there is one. */
   currentVersion: string | null;
   audio: CourseAudio | null;
+  /** Once it is built: its review as it stands now, lessons reviewed again included. */
+  review?: ReviewStanding | null;
 }
 
 /**
@@ -54,7 +56,17 @@ export interface BuildViewProps {
  * over real state, not a substitute for it. When the builder cannot say how
  * far along it is, the page says that instead of inventing a percentage.
  */
-export function BuildView({ courseId, courseSlug, courseName, courseTags, sourceTitles, initialJob, currentVersion, audio }: BuildViewProps) {
+export function BuildView({
+  courseId,
+  courseSlug,
+  courseName,
+  courseTags,
+  sourceTitles,
+  initialJob,
+  currentVersion,
+  audio,
+  review,
+}: BuildViewProps) {
   const [job, setJob] = useState<BuildJobView>(initialJob);
   const [showLog, setShowLog] = useState(false);
   const router = useRouter();
@@ -86,7 +98,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
     };
   }, [live, courseId, router]);
 
-  const progress = useMemo(() => parseBuildLog(job.log, status), [job.log, status]);
+  const progress = useMemo(() => parseBuildLog(job.log, status, { review }), [job.log, status, review]);
   const headline = headlineFor(progress, status);
   const theme = courseTheme(courseId, [courseName, ...courseTags]);
   const name = progress.planName ?? courseName;

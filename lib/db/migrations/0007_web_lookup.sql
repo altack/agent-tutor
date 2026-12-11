@@ -1,0 +1,1 @@
+ALTER TABLE "build_jobs" ADD COLUMN "web_lookup" boolean DEFAULT false NOT NULL;

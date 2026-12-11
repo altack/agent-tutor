@@ -412,7 +412,12 @@ export async function resolveImages(
 
 const figures = (n: number) => (n === 1 ? "1 figure" : `${n} figures`);
 
-export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
+/**
+ * Read a public page or PDF as text. `pictures: false` drops the pictures a
+ * page shows instead of fetching them: the review's web lookup reads pages
+ * for their words only.
+ */
+export async function ingestUrl(rawUrl: string, opts: { pictures?: boolean } = {}): Promise<IngestedSource> {
   let url: URL;
   try {
     url = new URL(rawUrl.trim());
@@ -450,7 +455,11 @@ export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
 
   const body = new TextDecoder("utf-8").decode(got.body);
   const isHtml = type.includes("html") || /^\s*<(!doctype|html)/i.test(body);
-  const resolved = await resolveImages(isHtml ? htmlToText(body) : body.trim(), finalUrl);
+  const plain = isHtml ? htmlToText(body) : body.trim();
+  const resolved =
+    opts.pictures === false
+      ? { text: plain.replace(/!\[[^\]]*\]\([^)]*\)/g, ""), images: [], unreached: 0 }
+      : await resolveImages(plain, finalUrl);
 
   if (resolved.text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").length < 200) {
     throw new IngestError(
@@ -459,7 +468,8 @@ export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
   }
 
   return {
-    title: isHtml ? titleFrom(body, finalUrl.href) : name,
+    // A markdown page names itself in its first heading, not its address.
+    title: isHtml ? titleFrom(body, finalUrl.href) : (body.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1] ?? name),
     text: resolved.text,
     finalUrl: finalUrl.href,
     bytes: body.length,

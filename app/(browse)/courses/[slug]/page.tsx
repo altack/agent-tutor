@@ -12,6 +12,7 @@ import {
   CodeIcon,
   EyeSlashIcon,
   FileTextIcon,
+  GlobeIcon,
   LockSimpleIcon,
   PuzzlePieceIcon,
   SealCheckIcon,
@@ -31,6 +32,7 @@ import { PublishToggle } from "@/components/course/publish-toggle";
 import { AudioPanel } from "@/components/course/audio-panel";
 import { CourseTabs } from "@/components/course/course-tabs";
 import { loadCourseAudio } from "@/lib/course/audio-status";
+import { isReviewPage } from "@/lib/course/review-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -387,8 +389,8 @@ export default async function CoursePage({
               </h3>
               <ul className="cp-sources">
                 {sources.slice(0, 8).map((s, i) => (
-                  <li key={`${s.hash}-${i}`}>
-                    <FileTextIcon size={14} />
+                  <li key={`${s.hash}-${i}`} title={isReviewPage(s.uri) ? "Official docs the review read to fill a gap" : undefined}>
+                    {isReviewPage(s.uri) ? <GlobeIcon size={14} /> : <FileTextIcon size={14} />}
                     <span>{s.title || s.uri}</span>
                   </li>
                 ))}

@@ -18,8 +18,9 @@
  *   node dist/builder.js reap                  drop snapshot trees with no course
  *   node dist/builder.js figure <courseId> <lessonId> [concept] [interaction] [--keep]
  *                                              draw one diagram into a new version
- *   node dist/builder.js review <courseId> [lessonIds] [--sources <dir>]
- *                                              adversarially review a published course
+ *   node dist/builder.js review <courseId> [lessonIds] [--sources <dir>] [--web]
+ *                                              adversarially review a published course;
+ *                                              --web lets the author read official pages
  *   node dist/builder.js narrate <courseId> [lessonIds] [--plain] [--force]
  *                                              record lesson voice-overs into a new version
  */
@@ -88,9 +89,10 @@ async function main(): Promise<void> {
           "  figure <courseId> <lessonId> [concept] [interaction] [--keep]",
           "                           draw one diagram for a lesson and publish it as a new version;",
           "                           it replaces the lesson's figures unless --keep",
-          "  review <courseId> [lessonIds] [--sources <dir>]",
+          "  review <courseId> [lessonIds] [--sources <dir>] [--web]",
           "                           adversarially review a published course (or lessons 1,4,7);",
-          "                           publishes a new version if anything was fixed",
+          "                           publishes a new version if anything was fixed; --web lets the",
+          "                           author read official pages online to fill a gap",
           "  narrate <courseId> [lessonIds] [--plain] [--force]",
           "                           record voice-overs for lessons without a current one (or 1,4,7)",
           "                           and publish them as a new version; --plain reads the prose as",
@@ -304,6 +306,7 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
   const { REVIEW_MODEL } = await import("../lib/course/course-review");
   const { scopeLabel } = await import("../lib/course/audio-jobs");
   const { CHOSEN_NAME } = await import("../lib/course/goal-check");
+  const { isReviewPage } = await import("../lib/course/review-pages");
 
   const lines: string[] = [];
   const log = (line: string) => {
@@ -345,8 +348,10 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
     // from like any other source (docs/plans/repositories.md).
     const gitSource = entries.find((e) => e.type === "git");
     const explored = gitSource ? await exploreRepository(job, gitSource, course.description, log) : null;
-    const sources = [...(explored ? [explored.source] : []), ...(await readSources(job.courseId, entries, sourceRoot))];
-    log(`read ${sources.length} of ${entries.length} registered source(s)`);
+    // Pages an earlier review read are not planned from (readSources skips them).
+    const registered = entries.filter((e) => !isReviewPage(e.uri));
+    const sources = [...(explored ? [explored.source] : []), ...(await readSources(job.courseId, registered, sourceRoot))];
+    log(`read ${sources.length} of ${registered.length} registered source(s)`);
 
     if (process.env.BUILDER_REVIEW !== "0") {
       review = await openReview({
@@ -372,6 +377,7 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
       review,
       runtime,
       repo: explored?.repo,
+      web: job.webLookup,
     });
 
     // A name the creator chose (suggested at Create, kept or changed by them)
@@ -716,12 +722,13 @@ async function figure(argv: string[]): Promise<void> {
  * instead: the seed course's live in a sibling checkout (SEED_SOURCE_ROOT).
  */
 async function review(argv: string[]): Promise<void> {
+  const web = argv.includes("--web");
   const at = argv.indexOf("--sources");
   const root = at >= 0 ? argv[at + 1] : undefined;
-  const args = at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1) : argv;
+  const args = (at >= 0 ? argv.filter((_, i) => i !== at && i !== at + 1) : argv).filter((a) => a !== "--web");
   const [courseId, only] = args;
   if (!courseId || (at >= 0 && !root)) {
-    throw new Error("usage: review <courseId> [lessonIds, e.g. 1,4,7] [--sources <dir>]");
+    throw new Error("usage: review <courseId> [lessonIds, e.g. 1,4,7] [--sources <dir>] [--web]");
   }
   const picked = only ? new Set(only.split(",").map(Number)) : null;
 
@@ -731,7 +738,8 @@ async function review(argv: string[]): Promise<void> {
   const { loadDefinition } = await import("../lib/course/snapshot");
   const { readSources } = await import("../lib/course/builder");
   const { readSourceImages, withCards } = await import("../lib/course/image-cards");
-  const { reviewCourse, REVIEW_MODEL } = await import("../lib/course/course-review");
+  const { openWeb, reviewCourse, withReviewPages, REVIEW_MODEL } = await import("../lib/course/course-review");
+  const { isReviewPage } = await import("../lib/course/review-pages");
   const { openReview, closeReview } = await import("../lib/course/review-store");
   const { publishSnapshot } = await import("../lib/course/publish");
 
@@ -743,17 +751,29 @@ async function review(argv: string[]): Promise<void> {
 
   const log = (line: string) => console.log(`  ${line}`);
   log(`${course.name} v${from}: reviewing ${lessons.length} lesson(s)`);
+  const lookup = web ? openWeb() : undefined;
   const withSources = await Promise.all(
-    lessons.map(async (lesson) => ({
-      lesson,
-      sources: await readSources(courseId, (lesson.sources ?? []).map((uri) => ({ uri, title: null })), root),
-    })),
+    lessons.map(async (lesson) => {
+      const uris = lesson.sources ?? [];
+      const files = uris.filter((u) => !isReviewPage(u));
+      const sources: import("../lib/course/builder").BuilderSource[] = await readSources(courseId, files.map((uri) => ({ uri, title: null })), root);
+      if (sources.length < files.length) log(`lesson ${lesson.id}: found ${sources.length} of ${files.length} source file(s)`);
+      // Pages an earlier review read: read again with --web, so the claims
+      // resting on them can still be checked; without it they are missing.
+      for (const url of uris.filter(isReviewPage)) {
+        if (!lookup) {
+          log(`lesson ${lesson.id}: page ${url} not read (add --web)`);
+          continue;
+        }
+        const page = await lookup.read(url).catch((err: unknown) => {
+          log(`lesson ${lesson.id}: page ${url} could not be read again: ${err instanceof Error ? err.message : String(err)}`);
+          return null;
+        });
+        if (page) sources.push({ uri: url, title: page.title, text: page.text.slice(0, 30_000), addedBy: "review" });
+      }
+      return { lesson, sources };
+    }),
   );
-  for (const { lesson, sources } of withSources) {
-    if (sources.length < (lesson.sources?.length ?? 0)) {
-      log(`lesson ${lesson.id}: found ${sources.length} of ${lesson.sources?.length ?? 0} source file(s)`);
-    }
-  }
   // The reviewer checks claims about pictures against their cards, as in a
   // build: cached ones cost nothing, a picture never read is read now.
   const unique = [...new Map(withSources.flatMap((w) => w.sources).map((s) => [s.uri, s])).values()];
@@ -762,7 +782,8 @@ async function review(argv: string[]): Promise<void> {
     for (const w of withSources) w.sources = w.sources.map((s) => ({ ...s, text: withCards(s.text, cards) }));
   }
 
-  const before = new Map(lessons.map((l) => [l.id, JSON.stringify([l.content, l.exercise ?? null])]));
+  const seen = (l: (typeof lessons)[number]) => JSON.stringify([l.content, l.exercise ?? null, l.objectives, l.sources ?? []]);
+  const before = new Map(lessons.map((l) => [l.id, seen(l)]));
   const trail = await openReview({
     courseId,
     buildJobId: null,
@@ -777,9 +798,11 @@ async function review(argv: string[]): Promise<void> {
       instructions: null,
       log: trail,
       buildLog: log,
+      web: lookup,
     });
 
-    const changed = lessons.filter((l) => before.get(l.id) !== JSON.stringify([l.content, l.exercise ?? null]));
+    const changed = lessons.filter((l) => before.get(l.id) !== seen(l));
+    withReviewPages(snapshot.sourceManifest, outcome.pages);
     let version = from;
     if (changed.length) {
       version = nextPatch(from);

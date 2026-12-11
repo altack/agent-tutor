@@ -458,9 +458,13 @@ support, code that would not run, objectives not taught, exercises the lesson
 does not equip a learner for, and places a learner would lose the thread (a
 term used before it is explained, too much at once). The **author** (the lesson writer's model) answers
 every finding: *fix* it, or *challenge* it and keep the text, with verbatim
-quotes from the sources or the lesson as proof. The reviewer rules on each
-answer, and that repeats (`REVIEW_MAX_EXCHANGES`, default 2) until nothing is
-open. Whatever is still open is marked unresolved, for a human.
+quotes from the sources or the lesson as proof. A fix may also narrow the
+lesson's objectives, when the sources can't teach one as written. The reviewer
+rules on each answer, and that repeats (`REVIEW_MAX_EXCHANGES`, default 2)
+until nothing is open. A finding the last ruling raised, about text a fix had
+just written, gets one more turn of its own, so a late fix can't leave a lesson
+worse with no answer. Whatever is still open after that is marked unresolved,
+for a human.
 
 **The host checks the proof, not the agents.** Every quote is looked up in the
 text it claims to come from (`lib/course/course-review.ts`), and:
@@ -480,6 +484,19 @@ explorer's read-only tools (`REVIEW_REPO_READS` calls per answer, default
 20), and cite a file as `repo:<path>`: the host looks the quote up in that
 file, secrets redacted.
 
+**Official docs for a gap, when the creator allows it.** "Fill gaps from
+official docs" in Create lets the author search the web and read pages
+(`REVIEW_WEB_PAGES` per lesson, default 3; `REVIEW_WEB_SEARCHES` per answer,
+default 3), only when a finding says the sources don't cover something the
+lesson needs or teach an objective. The host fetches each page from a public
+address, as for the creator's own pages, pictures left out; the page becomes
+a source of that lesson, cited by its address, and every quote from it is
+looked up in the page as read. The reviewer sees the pages apart and treats
+any that isn't official documentation as unsupported. They show in the
+course's source list with a globe; a rebuild doesn't plan from them, and the
+review reads the web again if it is allowed. Search runs on Anthropic's web
+search tool, billed per search on top of tokens.
+
 **Auditable, and for humans only.** Every step is an event in
 `course_review_events`: findings, answers with each quote marked found or not,
 rulings, full before-and-after text of every revision, every decision the host
@@ -496,9 +513,12 @@ lessons it settled on.
 The review does not block publishing yet: a course with unresolved findings
 still publishes, with the review row marked `needs_attention`. To review a course that
 was built before reviews existed, or to look again:
-`pnpm builder review <courseId> [1,4,7] [--sources <dir>]`. It publishes a new
-patch version only if the author fixed something. `BUILDER_REVIEW=0` turns the
-pass off for builds.
+`pnpm builder review <courseId> [1,4,7] [--sources <dir>] [--web]`. It
+publishes a new patch version only if the author fixed something; `--web`
+allows official docs as above. The build page's review line counts each lesson
+from its latest review, so lessons reviewed again this way stop showing as
+unresolved once they are settled. `BUILDER_REVIEW=0` turns the pass off for
+builds.
 
 ## Doing an exercise
 

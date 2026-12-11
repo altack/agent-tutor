@@ -55,6 +55,8 @@ const Input = z.object({
   textTitle: z.string().max(200).optional(),
   /** Record audio for every chapter once the course is published. */
   narrate: z.literal("on").optional(),
+  /** Let the review read official pages online to fill a gap in the sources. */
+  webLookup: z.literal("on").optional(),
 });
 
 const LEVEL_LINE: Record<z.infer<typeof LEVEL>, string> = {
@@ -177,6 +179,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     level: form.get("level"),
     pace: form.get("pace"),
     narrate: form.get("narrate") || undefined,
+    webLookup: form.get("webLookup") || undefined,
     outcome: form.get("outcome") ?? undefined,
     text: form.get("text") ?? undefined,
     textTitle: form.get("textTitle") ?? undefined,
@@ -466,6 +469,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
       status: repository && repoSourceId ? "fetching" : "queued",
       instructions: instructions.slice(0, 8_000),
       narrate: parsed.data.narrate === "on",
+      webLookup: parsed.data.webLookup === "on",
       log: said.length ? said.join("\n") : null,
     })
     .returning({ id: buildJobs.id });

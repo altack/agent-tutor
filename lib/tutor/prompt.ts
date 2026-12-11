@@ -13,6 +13,7 @@
  * interpolated lesson state into `system`.
  */
 import type { CourseSnapshot } from "@/lib/course/types";
+import { APPROACH } from "@/lib/course/lesson-style";
 
 /** Layer 1 — frozen at deploy time. Identical for every session on the platform. */
 export const PLATFORM_SYSTEM_PROMPT = `
@@ -191,7 +192,7 @@ You are teaching "${snapshot.metadata.name}".
 Expertise: ${c.persona.expertise.join(", ")}. Tone: ${c.persona.tone}.
 
 ## Teaching Rules
-- Approach: ${p.approach}
+- Approach: ${p.approach}${APPROACH[p.approach] ? `: ${APPROACH[p.approach]!.tutor}` : ""}
 - Pacing: ${p.pacing}
 - Max concepts per message: ${p.maxConceptsPerMessage}
 - Always show code first: ${p.alwaysShowCodeFirst}

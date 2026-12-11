@@ -58,7 +58,7 @@ export const REVIEW_LIMITS = {
 const REPO_READS = Number(process.env.REVIEW_REPO_READS ?? 20);
 
 export type Severity = "blocking" | "major" | "minor";
-export type Category = "inaccurate" | "unsupported" | "code" | "objective" | "exercise" | "misleading";
+export type Category = "inaccurate" | "unsupported" | "code" | "objective" | "exercise" | "misleading" | "load";
 export type FindingState = "open" | "fixed" | "upheld" | "unresolved";
 
 /** A quote and where it claims to come from: a source uri, or "lesson". */
@@ -122,7 +122,7 @@ const EvidenceIn = z.object({ source: z.string().min(1).max(300), quote: z.strin
 
 const FindingIn = z.object({
   severity: z.enum(["blocking", "major", "minor"]),
-  category: z.enum(["inaccurate", "unsupported", "code", "objective", "exercise", "misleading"]),
+  category: z.enum(["inaccurate", "unsupported", "code", "objective", "exercise", "misleading", "load"]),
   quote: z.string().min(1).max(3_000),
   problem: z.string().min(1).max(3_000),
   evidence: z.array(EvidenceIn).max(8).default([]),
@@ -560,7 +560,7 @@ const REVIEWER_SYSTEM = [
   "written by another agent from source material the course's creator supplied,",
   "and you read it before any learner does. Your job is to find what is wrong",
   "with it: what a learner would come away believing that is false, unsupported",
-  "or broken. Check the lesson you are given for:",
+  "or broken, or what would lose them on the way. Check the lesson you are given for:",
   "",
   "- inaccurate: a claim the sources contradict.",
   "- unsupported: a claim, API, option or behaviour the sources do not support.",
@@ -572,6 +572,10 @@ const REVIEWER_SYSTEM = [
   "  whose instructions are ambiguous or contradict the lesson.",
   "- misleading: true to the letter, but it would leave a learner with the",
   "  wrong model of how the thing works.",
+  "- load: a place where a learner at the course's level would likely lose the",
+  "  thread: a term or name used before it is explained, more new things in one",
+  "  section than it can teach, or a question the text answers straight away.",
+  "  Quote the place it happens and say what to explain, cut or move.",
   "",
   "Rules:",
   "- Quote the exact lesson text each finding is about, verbatim. The host",
@@ -582,7 +586,8 @@ const REVIEWER_SYSTEM = [
   "  what you looked for and where.",
   "- Severity: blocking (a learner learns something false, or cannot go on),",
   "  major (a real error with a smaller reach), minor (real but small). Style,",
-  "  tone, formatting and preference are not errors: do not report them.",
+  "  tone, formatting and preference are not errors: do not report them. Load is",
+  "  not style: report it, as major or minor, never blocking.",
   "- Be adversarial, not inventive. The author can keep any text by proving",
   "  you wrong with quotes, so raise only what you could defend. An empty list",
   "  is the right answer for a sound lesson.",
@@ -668,7 +673,7 @@ function findingSchema(): Record<string, unknown> {
     type: "object",
     properties: {
       severity: { type: "string", enum: ["blocking", "major", "minor"] },
-      category: { type: "string", enum: ["inaccurate", "unsupported", "code", "objective", "exercise", "misleading"] },
+      category: { type: "string", enum: ["inaccurate", "unsupported", "code", "objective", "exercise", "misleading", "load"] },
       quote: { type: "string", description: "The exact lesson text this is about." },
       problem: { type: "string", description: "What is wrong, and what a learner would take away." },
       evidence: evidenceSchema(),

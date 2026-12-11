@@ -182,6 +182,16 @@ quoted by the lesson writer, the checkpoint writer and (in its own words) the
 tutor's platform prompt: a hook first, three to six `##` sections (each one a
 slide), short paragraphs, mistakes named kindly, a recap last.
 
+How a lesson teaches follows what learning research has found to work (the
+sources are in the file's comment): one main idea and at most five new terms
+per lesson, each explained where it first appears (cognitive load); a
+concrete case or worked example before the rule; no rhetorical questions,
+but a prediction at the end of a section answered on the next screen
+(pretesting); the earlier idea recalled at the start (spacing). The plan's
+approach (`code-first`, `theory-first`, `socratic`) is spelled out for the
+writer and the tutor; Socratic questioning happens in the chat, where the
+learner can answer.
+
 After the adversarial review, three more passes run on the reviewed text:
 
 - **Checks.** Lessons the planner marked get an interactive widget written
@@ -368,7 +378,8 @@ After the lessons are written and before the figures are drawn, a **reviewer**
 sources it was written from and reports what a learner would come away
 believing that is false or broken: claims the sources contradict or do not
 support, code that would not run, objectives not taught, exercises the lesson
-does not equip a learner for. The **author** (the lesson writer's model) answers
+does not equip a learner for, and places a learner would lose the thread (a
+term used before it is explained, too much at once). The **author** (the lesson writer's model) answers
 every finding: *fix* it, or *challenge* it and keep the text, with verbatim
 quotes from the sources or the lesson as proof. The reviewer rules on each
 answer, and that repeats (`REVIEW_MAX_EXCHANGES`, default 2) until nothing is

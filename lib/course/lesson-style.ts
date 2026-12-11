@@ -22,17 +22,77 @@ export const MENTOR_VOICE = [
 ].join("\n");
 
 /**
+ * How a lesson teaches, from what learning research has found to work:
+ *
+ * - few new elements at once, each explained where it appears: cognitive load
+ *   theory (Sweller, 1988) and Mayer's signalling and segmenting principles;
+ * - concrete cases and worked examples before rules and problems (the
+ *   worked-example effect), shorter for experienced learners (the expertise
+ *   reversal effect, Kalyuga et al., 2003);
+ * - a prediction the learner commits to before the answer (the pretesting
+ *   effect, Richland, Kornell & Kao, 2009) and explaining a step to oneself
+ *   (self-explanation, Chi et al., 1989), instead of rhetorical questions a
+ *   reader can't answer;
+ * - recalling what came before (retrieval practice and spacing, Roediger &
+ *   Karpicke, 2006; Dunlosky et al., 2013). Recall with feedback is the
+ *   interactive checks' job; the text reactivates the earlier idea.
+ */
+const HOW_A_LESSON_TEACHES = [
+  "How a lesson teaches. Each rule follows what learning research has found to work:",
+  "- One main idea per lesson, built up in small steps. A learner holds only a few new things",
+  "  in mind at once: bring in at most five new terms or names, only those the objectives need.",
+  "  Leave out what the sources mention but the objectives don't, however interesting.",
+  "- Explain every term where it first appears, in plain words, before you lean on it. Never",
+  "  use a name the learner hasn't met yet, not even in passing.",
+  "- Concrete before abstract. Open each idea with one concrete case (a short example, a real",
+  "  file, a command and what it prints), then name the general rule it shows.",
+  "- For newcomers, walk through one complete worked example and say why each step is there",
+  "  before asking anything of them. For experienced learners, keep it short and go straight",
+  "  to what is new to them.",
+  "- No rhetorical questions: a question the next sentence answers only interrupts the reader.",
+  "  To make the learner think, end a section with one prediction to commit to (\"Before you",
+  "  read on: which process do you think writes the files?\") and answer it at the start of",
+  "  the next section, which is the next screen. At most two in a lesson.",
+  "- After a worked example you may ask the learner to explain one step to themselves (\"Why",
+  "  does this line come first?\"), answered the same way, on the next screen.",
+  "- From the second lesson on, open by recalling in a sentence the earlier idea this one",
+  "  builds on. Where the course has a running example, come back to it rather than invent",
+  "  a new one.",
+].join("\n");
+
+/** What the plan's teaching approach means in the text and in the chat. */
+export const APPROACH: Record<string, { lesson: string; tutor: string }> = {
+  "code-first": {
+    lesson: "code first: show a small working example, then explain what it shows",
+    tutor: "show working code before explaining it",
+  },
+  "theory-first": {
+    lesson: "idea first: state the idea in plain words with one concrete case, then show it in code",
+    tutor: "explain the idea in plain words before showing code",
+  },
+  socratic: {
+    lesson:
+      "guided discovery: the questioning happens in the tutor's chat, where the learner can answer; " +
+      "in the text, let the learner predict before key ideas, as the rules below say, and keep explanations direct",
+    tutor:
+      "ask one question and wait for the learner's answer before explaining; build on what they say, " +
+      "and explain directly when they are stuck",
+  },
+};
+
+/**
  * The lesson-body dialect and the shape of a good lesson. Every block named
  * here renders as one element in the reader; anything else is plain markdown.
  */
 export const LESSON_STYLE = [
   MENTOR_VOICE,
   "",
+  HOW_A_LESSON_TEACHES,
+  "",
   "Shape of a lesson:",
   "- Open with a hook of one to three sentences: the problem this solves or what the learner",
   "  will be able to do, tied to something they already know. No heading before it.",
-  "- Show a small, runnable example early, then explain it.",
-  "- Split the body into 3 to 6 sections with `##` headings. Each section is one slide the",
+  "- Split the body into 3 to 6 sections with `##` headings. Each section is one screen the",
   "  learner pages through, so it holds one idea and fits on a screen. Headings say what the",
   "  section is about in plain words (\"Reading a signal\"), never \"Introduction\" or \"Overview\".",
   "- Paragraphs of one to three sentences. One idea at a time.",

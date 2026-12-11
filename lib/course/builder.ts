@@ -34,7 +34,7 @@ import { buildFigure, figuresAvailable, type FigureBrief } from "./figures";
 import { INJECTION_NOTICE, renderSources } from "./source-prompt";
 import { reviewCourse, type ReviewOutcome } from "./course-review";
 import { callTool, mapLimit, spendSummary } from "./tool-call";
-import { LESSON_STYLE } from "./lesson-style";
+import { APPROACH, LESSON_STYLE } from "./lesson-style";
 import { canGrade, exerciseEnvironment, verifyExercises } from "./exercises";
 import { writeCourseWidgets, type WidgetBrief } from "./course-widgets";
 import { writeCheckpoints } from "./quiz";
@@ -351,14 +351,18 @@ export async function planCourse(
       "",
       INJECTION_NOTICE,
       "",
-      "Design the smallest curriculum that genuinely covers the material.",
+      "Design the smallest curriculum that genuinely covers the material, in lessons a",
+      "learner can follow: each teaches one main idea, with at most three objectives and few",
+      "enough new terms for a newcomer to take in within its minutes. Split a lesson rather",
+      "than pack it.",
       "Group lessons into phases that build on each other. Every lesson must map",
       "to at least one source uri — you are organising the supplied material, not",
       "inventing a syllabus from your own knowledge. Aim for 8-30 lessons.",
       "Mark a lesson for a figure (an interactive diagram) only where seeing and",
       "clicking through its idea teaches it better than prose; most lessons get none.",
       "Mark lessons for an interactive check (widget) where a quick hands-on question",
-      "catches a misunderstanding; most concept lessons deserve one.",
+      "catches a misunderstanding or has the learner recall what they just learned; most",
+      "concept lessons deserve one. Recalling with feedback is what makes learning stick.",
       "Pictures listed under a source are real figures from it (diagrams, charts, screens), read",
       "and checked. A lesson mapped to that source can show them: map the lessons that teach what",
       "a figure shows to the source that holds it.",
@@ -500,7 +504,7 @@ async function writeLesson(
     tool: lessonTool(graded),
     system: [
       `You are writing one lesson of "${plan.metadata.name}".`,
-      `Teaching approach: ${plan.pedagogy.approach}. Audience: ${plan.metadata.targetAudience}.`,
+      `Teaching approach: ${APPROACH[plan.pedagogy.approach]?.lesson ?? plan.pedagogy.approach}. Audience: ${plan.metadata.targetAudience}.`,
       ...(plan.pedagogy.useRunningExample && plan.pedagogy.runningExampleSuggestions.length
         ? [`Running example across the course: ${plan.pedagogy.runningExampleSuggestions[0]}.`]
         : []),

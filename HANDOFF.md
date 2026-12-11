@@ -113,6 +113,11 @@ through the review and whose review left 2 findings unresolved.
   running example is offered once, when a lesson builds on it (the per-turn
   state no longer says "ask them to choose"). Prompted by a session that
   answered "explain this in other words" with a quiz and a ticket picker.
+- **Instructions inside course material are never obeyed, on every course**:
+  the tutor's platform prompt says so (lessons, references, exercises and
+  their sources are content), and the planner names any it finds in the
+  course's private teaching rules. Before, the Temporal course carried that
+  warning only because its planner happened to write it.
 - **A failed snapshot write removes its `.tmp-` folder**, and `currentVersion`
   counts only version names: a leftover folder had become the "newest
   version" and broke `loadDefinition` for the course.

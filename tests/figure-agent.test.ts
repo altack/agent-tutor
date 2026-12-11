@@ -34,7 +34,7 @@ const PAGE = (extra = "", script = "document.querySelector('button').addEventLis
   `<rect class="node" x="10" y="10" width="40" height="20"/><path class="hot" d="M60 10h20v20h-20z"/></svg>` +
   `${extra}<script>${script}</script></body></html>`;
 
-/** An Anatomy page: the previous kind of figure, still served from old versions. */
+/** A page that themes itself on <body>, with no base sheet: what standaloneSvg and the preview must also handle. */
 const ISO_PAGE = (theme: "dark" | "light") =>
   `<!doctype html><html><head><style>.iso{--anatomy-card:#131313;--anatomy-hi:#d4d4d4}` +
   `.iso[data-theme="light"]{--anatomy-card:#fbfbfa;--anatomy-hi:#26262a}` +

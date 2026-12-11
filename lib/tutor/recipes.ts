@@ -40,18 +40,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { WIDGET_STYLE_GUIDE } from "@/lib/widgets/theme";
 
-/**
- * Bumped whenever the recipes or the style guide change in a way the tutor
- * should pick up. A session reads the recipes once and keeps that copy in its
- * history, so without this an old session goes on adapting the old ones, and
- * copying the widgets it wrote from them, for good. `recipesStale` spots that,
- * and the turn's state message asks for a fresh read.
- */
-export const RECIPES_VERSION = 3;
-const RECIPES_MARKER = `Widget recipes v${RECIPES_VERSION}.`;
-/** In every version's opening line, the first one included. */
-const RECIPES_SIGNATURE = "widget shapes for this runtime";
-
 export interface WidgetRecipe {
   name: string;
   /** When the tutor should reach for this one. */
@@ -598,7 +586,7 @@ export const WIDGET_RECIPES: WidgetRecipe[] = [
 /** What `readReference({what:"widget_recipes"})` returns. */
 export function renderRecipes(): string {
   return [
-    `${RECIPES_MARKER} Six tested widget shapes for this runtime. Adapt one: change the ` +
+    `Six tested widget shapes for this runtime. Adapt one: change the ` +
       "content, keep the structure and the classes. Every one mounts against " +
       "the reduced Arrow the VM actually implements, and none needs main.css.",
     "",
@@ -622,26 +610,4 @@ export function renderRecipes(): string {
       "",
     ]),
   ].join("\n");
-}
-
-/**
- * True when the history holds the recipes only in an older version: the tutor
- * read them before they changed and has not read them since.
- */
-export function recipesStale(history: Anthropic.MessageParam[]): boolean {
-  let seen = false;
-  for (const message of history) {
-    if (typeof message.content === "string") continue;
-    for (const block of message.content) {
-      if (block.type !== "tool_result") continue;
-      const text =
-        typeof block.content === "string"
-          ? block.content
-          : (block.content ?? []).map((b) => (b.type === "text" ? b.text : "")).join("");
-      if (!text.includes(RECIPES_SIGNATURE)) continue;
-      if (text.includes(RECIPES_MARKER)) return false;
-      seen = true;
-    }
-  }
-  return seen;
 }

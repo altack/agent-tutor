@@ -9,6 +9,7 @@ import {
   ArrowSquareOutIcon,
   CheckIcon,
   FileTextIcon,
+  GitBranchIcon,
   HeadphonesIcon,
   LinkSimpleIcon,
   PlusIcon,
@@ -19,7 +20,17 @@ import {
   WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { createFromGoal, matchGoal, reviewGoal, type GoalState } from "@/app/actions/goal";
+import {
+  checkRepository,
+  codeReaderStatus,
+  createFromGoal,
+  matchGoal,
+  reviewGoal,
+  type GoalState,
+  type RepoAccess,
+} from "@/app/actions/goal";
+import { parseRepoUrl } from "@/lib/course/repo/url";
+import type { ModelState } from "@/lib/course/repo/ollama";
 import type { CourseCard } from "@/lib/discovery";
 import { courseTheme } from "@/lib/ui/course-theme";
 import { CourseArt } from "@/components/ui/course-art";
@@ -55,7 +66,7 @@ const fileSize = (bytes: number) =>
 
 const STEPS = ["Goal", "Sources", "Shape"] as const;
 
-type Source = "paste" | "link" | "files";
+type Source = "paste" | "link" | "files" | "repo";
 type Level = (typeof LEVELS)[number]["id"];
 type Pace = (typeof PACES)[number]["id"];
 
@@ -86,6 +97,15 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
   const pageInputs = useRef(new Map<number, HTMLInputElement>());
   const focusPage = useRef<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  // A repository: its address is checked as typed, and the host is asked
+  // whether it needs a token before one is asked for.
+  const [repoUrl, setRepoUrl] = useState("");
+  const [repoToken, setRepoToken] = useState("");
+  const [repoAck, setRepoAck] = useState(false);
+  const [repoAccess, setRepoAccess] = useState<RepoAccess | "checking" | null>(null);
+  // The local model that reads code: asked about when the panel opens, and
+  // again every few seconds while it downloads.
+  const [reader, setReader] = useState<ModelState | null>(null);
   const [over, setOver] = useState(false);
   const [level, setLevel] = useState<Level>("some");
   const [pace, setPace] = useState<Pace>("weeks");
@@ -119,8 +139,19 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
     return { ...p, empty: !t, valid, twice };
   });
   const pageCount = pageRows.filter((r) => r.valid && !r.twice).length;
-  const has = { paste: text.trim().length >= 20, link: pageCount > 0, files: files.length > 0 };
-  const sourceCount = Number(has.paste) + pageCount + files.length;
+  const repoParsed = repoUrl.trim() ? parseRepoUrl(repoUrl) : null;
+  const repoNeedsToken = repoAccess !== null && repoAccess !== "checking" && repoAccess.access === "token";
+  // Offered when the host says so, or couldn't say (an unreachable check
+  // shouldn't block a private repository).
+  const repoAsksToken = repoNeedsToken || (repoAccess !== null && repoAccess !== "checking" && repoAccess.access === "error");
+  const repoReady =
+    reader?.state === "ready" &&
+    repoParsed?.ok === true &&
+    repoAccess !== "checking" &&
+    (!repoNeedsToken || repoToken.trim().length > 0) &&
+    (!repoToken.trim() || repoAck);
+  const has = { paste: text.trim().length >= 20, link: pageCount > 0, files: files.length > 0, repo: repoReady };
+  const sourceCount = Number(has.paste) + pageCount + files.length + Number(has.repo);
 
   const addPage = () => {
     if (pages.length >= MAX_PAGES) return;
@@ -135,7 +166,48 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
     pageInputs.current.get(focusPage.current)?.focus();
     focusPage.current = null;
   }, [pages.length]);
-  const materialOk = has.paste || has.link || has.files;
+  const materialOk = has.paste || has.link || has.files || has.repo;
+
+  // Ask the host about the repository once the address stops changing.
+  const repoAsked = useRef(0);
+  useEffect(() => {
+    const n = ++repoAsked.current;
+    if (!repoParsed?.ok) {
+      setRepoAccess(null);
+      return;
+    }
+    setRepoAccess("checking");
+    const t = window.setTimeout(() => {
+      void checkRepository(repoUrl.trim())
+        .catch((): RepoAccess => ({ access: "error", why: "Couldn't check it just now." }))
+        .then((got) => {
+          if (n === repoAsked.current) setRepoAccess(got);
+        });
+    }, 700);
+    return () => window.clearTimeout(t);
+    // repoParsed follows repoUrl.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repoUrl]);
+
+  useEffect(() => {
+    if (source !== "repo" || reader?.state === "ready") return;
+    let stopped = false;
+    const ask = () =>
+      void codeReaderStatus()
+        .then((r) => !stopped && setReader(r))
+        .catch(() => undefined);
+    ask();
+    const t = window.setInterval(ask, 3_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(t);
+    };
+  }, [source, reader?.state]);
+
+  // The token is never kept on the page after a submit comes back.
+  useEffect(() => {
+    setRepoToken("");
+  }, [state]);
 
   // The preview's colours follow the goal once typing pauses, not per key.
   useEffect(() => {
@@ -256,7 +328,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
     setSource("files");
   };
 
-  const sourceError = state.error && /source|material|fetch|url|read/i.test(state.error);
+  const sourceError = state.error && /source|material|fetch|url|read|repositor/i.test(state.error);
 
   return (
     <div className="make">
@@ -436,6 +508,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                   ["paste", "Paste text", "Notes, docs, a transcript", TextAlignLeftIcon],
                   ["link", "Web pages", "Up to 20, text and figures", LinkSimpleIcon],
                   ["files", "Files", "PDFs, pictures, text or code", FileTextIcon],
+                  ["repo", "Repository", "Code or documents in git", GitBranchIcon],
                 ] as const
               ).map(([id, label, sub, Icon]) => (
                 <button
@@ -610,6 +683,133 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                   ))}
                 </ul>
               )}
+            </div>
+
+            <div className="make-panel" hidden={source !== "repo"}>
+              {reader && reader.state !== "ready" ? (
+                <p className="make-repo-note" role="status">
+                  <span className="make-spinner" aria-hidden="true" hidden={reader.state !== "downloading"} />
+                  <span>
+                    {reader.state === "downloading"
+                      ? `Getting the code reader ready: downloading the model${reader.percent !== null ? `, ${reader.percent}%` : ""}. This happens once; repository courses can start when it's done.`
+                      : reader.state === "unreachable"
+                        ? "The code reader isn't running on this server (Ollama). Repository courses need it; the other sources work as usual."
+                        : reader.state === "failed"
+                          ? `The code reader's download stopped (${reader.why}). It picks up again by itself.`
+                          : "Getting the code reader ready..."}
+                  </span>
+                </p>
+              ) : null}
+              <div className="ui-field">
+                <label className="ui-label" htmlFor="make-repo-url">
+                  Repository address
+                </label>
+                <input
+                  id="make-repo-url"
+                  name="repoUrl"
+                  className="ui-input"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={repoUrl}
+                  aria-invalid={repoParsed?.ok === false || undefined}
+                  aria-describedby="make-repo-status"
+                  onChange={(e) => setRepoUrl(e.target.value)}
+                  placeholder="https://github.com/owner/repo"
+                />
+                <span className="ui-hint" id="make-repo-status" aria-live="polite" data-bad={repoParsed?.ok === false || undefined}>
+                  {repoParsed?.ok === false
+                    ? repoParsed.why
+                    : repoAccess === "checking"
+                      ? "Checking whether it needs a token..."
+                      : repoAccess?.access === "public"
+                        ? `Public: ${repoAccess.name}. No token needed.`
+                        : repoAccess?.access === "token"
+                          ? `${repoAccess.name} is private, or the address is wrong. Add a read-only token.`
+                          : repoAccess?.access === "error"
+                            ? repoAccess.why
+                            : "GitHub, GitLab, Azure DevOps or any https git address. The latest 50 commits are read."}
+                </span>
+              </div>
+
+              <div className="make-repo-row">
+                <div className="ui-field">
+                  <label className="ui-label" htmlFor="make-repo-branch">
+                    Branch <span className="ui-faint">Optional</span>
+                  </label>
+                  <input
+                    id="make-repo-branch"
+                    name="repoBranch"
+                    className="ui-input"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={200}
+                    placeholder={
+                      repoAccess !== null && repoAccess !== "checking" && repoAccess.access === "public" && repoAccess.defaultBranch
+                        ? repoAccess.defaultBranch
+                        : "The default branch"
+                    }
+                  />
+                </div>
+                <div className="ui-field">
+                  <label className="ui-label" htmlFor="make-repo-path">
+                    Folder <span className="ui-faint">Optional</span>
+                  </label>
+                  <input
+                    id="make-repo-path"
+                    name="repoPath"
+                    className="ui-input"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={300}
+                    placeholder="services/billing"
+                  />
+                </div>
+              </div>
+
+              {repoAsksToken && (
+                <div className="ui-field ui-rise">
+                  <label className="ui-label" htmlFor="make-repo-token">
+                    Access token {repoNeedsToken ? null : <span className="ui-faint">If it&apos;s private</span>}
+                  </label>
+                  <input
+                    id="make-repo-token"
+                    // Only sent when there's one to send.
+                    name={repoToken.trim() ? "repoToken" : undefined}
+                    className="ui-input"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={repoToken}
+                    onChange={(e) => setRepoToken(e.target.value)}
+                    placeholder="A read-only token"
+                  />
+                  <span className="ui-hint">
+                    Read-only is enough. It&apos;s used once to copy the repository and
+                    never saved; the copy is deleted when the build ends.
+                  </span>
+                  {repoToken.trim() ? (
+                    <label className="make-repo-ack">
+                      <input
+                        type="checkbox"
+                        name="repoAck"
+                        checked={repoAck}
+                        onChange={(e) => setRepoAck(e.target.checked)}
+                      />
+                      <span>This code may be analysed with Claude under our licence.</span>
+                    </label>
+                  ) : null}
+                </div>
+              )}
+
+              <p className="make-repo-note">
+                <ShieldCheckIcon size={15} weight="fill" />
+                <span>
+                  Building from a private repository sends its code to the Claude API. That&apos;s expected to happen
+                  under a Claude Enterprise licence, and it&apos;s your call. Files that look like secrets are left out.
+                </span>
+              </p>
             </div>
 
             <div className="make-foot">
@@ -847,7 +1047,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
           <div className="make-next">
             <p className="make-next-title">What happens next</p>
             <ol>
-              <li>Your sources get read</li>
+              <li>{has.repo ? "Your sources get read, and the repository copied" : "Your sources get read"}</li>
               <li>Lessons get planned around your goal</li>
               <li>Lessons, exercises and diagrams get written</li>
               <li>A second AI checks each lesson against your sources</li>

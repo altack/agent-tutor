@@ -58,6 +58,8 @@ const FIGURE_LIMIT = Number(process.env.BUILDER_FIGURES ?? 3);
 const FIGURE_CONCURRENCY = 2;
 /** Most interactive checks one build writes. BUILDER_WIDGETS=0 turns the pass off. */
 const WIDGET_LIMIT = Number(process.env.BUILDER_WIDGETS ?? 16);
+/** For test builds: keep only the plan's first N lessons. Unset or 0: all. */
+const LESSON_LIMIT = Number(process.env.BUILDER_MAX_LESSONS ?? 0);
 
 export interface BuilderSource {
   /** Path relative to UPLOAD_ROOT. */
@@ -604,6 +606,12 @@ export async function buildCourse(input: {
    * exercises are written with tests and proved in it.
    */
   runtime?: RuntimeConfig;
+  /**
+   * The copy of a repository the course is built from. The review reads it
+   * through the repository tools, to check lessons against the files
+   * themselves and not only the fact sheet.
+   */
+  repo?: string;
 }): Promise<BuiltCourse> {
   const { sources, instructions, log } = input;
   if (sources.length === 0) throw new Error("no sources to build from");
@@ -624,6 +632,15 @@ export async function buildCourse(input: {
   const shown = cards.size ? sources.map((s) => ({ ...s, text: withCards(s.text, cards) })) : sources;
 
   const plan = await planCourse(shown, instructions, log, figureInventory(sources, cards));
+  if (LESSON_LIMIT > 0) {
+    let left = LESSON_LIMIT;
+    plan.phases = plan.phases.flatMap((ph) => {
+      const lessons = ph.lessons.slice(0, left);
+      left -= lessons.length;
+      return lessons.length ? [{ ...ph, lessons }] : [];
+    });
+    log(`test build: only the first ${LESSON_LIMIT} lesson(s) of the plan (BUILDER_MAX_LESSONS)`);
+  }
   const byUri = new Map(shown.map((s) => [s.uri, s]));
 
   const flat = plan.phases.flatMap((ph) =>
@@ -659,6 +676,7 @@ export async function buildCourse(input: {
         instructions,
         log: input.review,
         buildLog: log,
+        repo: input.repo,
       })
     : undefined;
 
@@ -820,7 +838,7 @@ function hash(s: string): string {
 /** Read the creator's uploaded sources off disk. Mounted read-only in production. */
 export async function readSources(
   courseId: string,
-  entries: { uri: string; title: string | null }[],
+  entries: { uri: string; title: string | null; type?: string }[],
   /** Another root than the uploads, for a course whose sources live elsewhere. */
   fromRoot?: string,
 ): Promise<BuilderSource[]> {
@@ -828,6 +846,8 @@ export async function readSources(
   const out: BuilderSource[] = [];
 
   for (const e of entries) {
+    // A repository's uri is its address; it is read through its copy.
+    if (e.type === "git") continue;
     const file = path.resolve(root, e.uri);
     // The uri comes from the database, but the database is written from user
     // input. Assert containment rather than trusting the chain.

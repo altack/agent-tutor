@@ -2,10 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { buildJobs, courses, users } from "@/lib/db/schema";
+import { buildJobs, courseSources, courses, users } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { INGEST_LIMITS, IngestError, ingestFile, pageLinks, readPages, resolveImages } from "@/lib/course/ingest";
 import { MAX_PAGES, pageKey } from "@/lib/course/page-key";
@@ -20,6 +21,9 @@ import {
   type GoalProblem,
 } from "@/lib/course/goal-check";
 import { matchCourses } from "@/lib/discovery/match";
+import { checkAccess, copyRepository } from "@/lib/course/repo/copy";
+import { modelState, startModelDownload, type ModelState } from "@/lib/course/repo/ollama";
+import { checkBranch, checkSubPath, checkToken, parseRepoUrl, type RepoAddress } from "@/lib/course/repo/url";
 import type { CourseCard } from "@/lib/discovery";
 
 /**
@@ -94,16 +98,20 @@ export type GoalVerdict =
  */
 // Checks per creator in a window: each is a paid call. Per server process,
 // which is enough for one app server; the build-time check isn't counted.
-const CHECKS = { max: 40, windowMs: 10 * 60_000 };
-const checksBy = new Map<string, number[]>();
-function underCheckLimit(userId: string): boolean {
-  const now = Date.now();
-  const recent = (checksBy.get(userId) ?? []).filter((t) => now - t < CHECKS.windowMs);
-  if (recent.length >= CHECKS.max) return false;
-  recent.push(now);
-  checksBy.set(userId, recent);
-  return true;
+function limiter(max: number, windowMs: number): (userId: string) => boolean {
+  const by = new Map<string, number[]>();
+  return (userId) => {
+    const now = Date.now();
+    const recent = (by.get(userId) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= max) return false;
+    recent.push(now);
+    by.set(userId, recent);
+    return true;
+  };
 }
+const underCheckLimit = limiter(40, 10 * 60_000);
+// Access checks reach a host the creator named; fewer of them.
+const underRepoLimit = limiter(30, 10 * 60_000);
 
 export async function reviewGoal(goal: string, avoid?: string): Promise<GoalVerdict> {
   const user = await requireUser();
@@ -117,6 +125,40 @@ export async function reviewGoal(goal: string, avoid?: string): Promise<GoalVerd
   return check.usable
     ? { usable: true, title: check.title, level: check.level, pace: check.pace }
     : { usable: false, message: GOAL_PROBLEM[check.problem ?? "no_subject"] };
+}
+
+export type RepoAccess =
+  | { access: "public"; name: string; defaultBranch: string | null }
+  | { access: "token"; name: string }
+  | { access: "error"; why: string };
+
+/**
+ * Whether a repository needs a token, asked of its host without one, so the
+ * creator isn't asked for a token a public repository doesn't need.
+ */
+export async function checkRepository(url: string): Promise<RepoAccess> {
+  const user = await requireUser();
+  const parsed = parseRepoUrl(String(url ?? "").slice(0, 2_000));
+  if (!parsed.ok) return { access: "error", why: parsed.why };
+  if (!underRepoLimit(user.id)) return { access: "error", why: "Too many checks just now. Try again in a few minutes." };
+  const got = await checkAccess(parsed.repo);
+  if (got.access === "public") return { access: "public", name: parsed.repo.name, defaultBranch: got.defaultBranch };
+  if (got.access === "token") return { access: "token", name: parsed.repo.name };
+  return { access: "error", why: `Couldn't reach it: ${got.why}.` };
+}
+
+/**
+ * Whether the local model that reads repositories is ready. Asking starts the
+ * download if Ollama is up and the model isn't there (or a download failed).
+ */
+export async function codeReaderStatus(): Promise<ModelState> {
+  await requireUser();
+  const now = await modelState();
+  if (now.state === "missing" || now.state === "failed") {
+    startModelDownload();
+    return modelState();
+  }
+  return now;
 }
 
 /** Close matches already in the catalogue, shown while the goal is typed. */
@@ -171,7 +213,35 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     return { error: `That's ${urls.length} web pages; a course takes up to ${MAX_PAGES}.` };
   }
 
-  if (pastedText.length < 20 && urls.length === 0 && files.length === 0) {
+  // A repository: copied after the response (below), its token held only in
+  // memory for that copy.
+  let repository: { repo: RepoAddress; branch?: string; subPath?: string; token?: string } | null = null;
+  const repoTyped = String(form.get("repoUrl") ?? "").trim().slice(0, 2_000);
+  if (repoTyped) {
+    const at = parseRepoUrl(repoTyped);
+    if (!at.ok) return { error: `Repository: ${at.why}` };
+    const branch = checkBranch(String(form.get("repoBranch") ?? ""));
+    if (!branch.ok) return { error: `Repository: ${branch.why}` };
+    const sub = checkSubPath(String(form.get("repoPath") ?? ""));
+    if (!sub.ok) return { error: `Repository: ${sub.why}` };
+    const token = checkToken(String(form.get("repoToken") ?? ""));
+    if (!token.ok) return { error: `Repository: ${token.why}` };
+    if (token.token && form.get("repoAck") !== "on") {
+      return { error: "Repository: confirm that this code may be analysed with Claude under your licence." };
+    }
+    const reader = await modelState();
+    if (reader.state !== "ready") {
+      return {
+        error:
+          reader.state === "downloading"
+            ? "Repository: the code reader is still downloading. Try again when it's ready."
+            : "Repository: the code reader isn't available on this server yet.",
+      };
+    }
+    repository = { repo: at.repo, branch: branch.branch, subPath: sub.subPath, token: token.token };
+  }
+
+  if (pastedText.length < 20 && urls.length === 0 && files.length === 0 && !repository) {
     if (bad.length) return { error: `"${bad[0]!.slice(0, 80)}" isn't a whole web address. Start it with https://.` };
     return {
       error:
@@ -344,6 +414,27 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   }
   if (unreached.length) notes.push(`pictures that couldn't be fetched: ${unreached.join(", ")}`);
 
+  // The repository's row now, its commit once the copy lands. The address is
+  // stored; the token never is.
+  let repoSourceId: string | null = null;
+  if (repository) {
+    const { repo, branch, subPath } = repository;
+    const [row] = await db
+      .insert(courseSources)
+      .values({
+        courseId: course.id,
+        type: "git",
+        uri: repo.url,
+        title: `${repo.name}${branch ? ` (${branch})` : ""}${subPath ? `, ${subPath}/` : ""}`.slice(0, 255),
+        detail: { branch, subPath },
+      })
+      .returning({ id: courseSources.id });
+    if (row) {
+      repoSourceId = row.id;
+      stored++;
+    }
+  }
+
   if (stored === 0) {
     // Nothing usable landed. Remove the empty shell rather than leaving a
     // sourceless course behind.
@@ -366,13 +457,25 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   // notes the builder keeps ahead of its own lines. Before this, a source that
   // failed beside one that worked was dropped without a word.
   const said = [...problems.map((p) => `source skipped: ${p}`), ...notes].map((l) => `note: ${l}`);
-  await db.insert(buildJobs).values({
-    courseId: course.id,
-    requestedBy: user.id,
-    instructions: instructions.slice(0, 8_000),
-    narrate: parsed.data.narrate === "on",
-    log: said.length ? said.join("\n") : null,
-  });
+  const [job] = await db
+    .insert(buildJobs)
+    .values({
+      courseId: course.id,
+      requestedBy: user.id,
+      // A repository is copied first; the copy queues the job.
+      status: repository && repoSourceId ? "fetching" : "queued",
+      instructions: instructions.slice(0, 8_000),
+      narrate: parsed.data.narrate === "on",
+      log: said.length ? said.join("\n") : null,
+    })
+    .returning({ id: buildJobs.id });
+
+  if (repository && repoSourceId && job) {
+    const copy = { courseId: course.id, jobId: job.id, sourceId: repoSourceId, ...repository };
+    // Runs after the redirect is sent; the closure is the only place the
+    // token lives.
+    after(() => copyRepository(copy));
+  }
 
   revalidatePath("/dashboard");
   redirect(`/build/${course.id}`);

@@ -21,7 +21,6 @@
  * tokens and fonts do not reach it: the values are copied here, and the fonts
  * fall back to the system's.
  */
-import { createHash } from "node:crypto";
 import { WIDGET_BASE_CSS } from "@/lib/widgets/theme";
 
 /** The app's tokens (app/globals.css), plus two hues for diagrams with several kinds of thing. */
@@ -164,24 +163,6 @@ export const FIGURE_STYLE_GUIDE = [
   "  --w-violet(-soft). A literal colour (#fff, rgb(), white) is refused at",
   "  submit, because the light page is your page with the other theme.",
 ].join("\n");
-
-/**
- * Changes when the base sheet does. Figure URLs carry it, so a browser that
- * cached a figure under the old sheet asks again instead of keeping it.
- */
-export const FIGURE_BASE_REV = createHash("sha1").update(FIGURE_BASE_CSS).digest("base64url").slice(0, 10);
-
-const BASE_TAG = /<style data-figure-base>[\s\S]*?<\/style>/;
-
-/**
- * A stored page with today's base sheet in place of the one it was built
- * with. The sheet is ours, not the agent's, so a fix to it (a token the dark
- * palette lacked) reaches figures already frozen into snapshots. A page
- * without one (an older isometric figure) is returned as it is.
- */
-export function rebaseFigure(html: string): string {
-  return html.replace(BASE_TAG, () => `<style data-figure-base>${FIGURE_BASE_CSS}</style>`);
-}
 
 /**
  * The page as served: the base sheet first in <head>, the theme on <body>.

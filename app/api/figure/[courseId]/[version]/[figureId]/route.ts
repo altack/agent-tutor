@@ -2,8 +2,7 @@
  * One figure page, served to a sandboxed iframe.
  *
  * Figures are built ahead of time by the builder: interactive diagrams, as
- * standalone pages of SVG plus their own inline script (older versions hold
- * isometric figures made with the Anatomy skill, served the same way). That
+ * standalone pages of SVG plus their own inline script. That
  * script is model-authored, from creator-supplied material, frozen into the
  * snapshot — so it is never mounted in the app's own document. It runs here,
  * in a page whose headers make it harmless wherever it is opened:
@@ -28,7 +27,6 @@ import { requireUser, UnauthorizedError } from "@/lib/auth";
 import { mayReadVersion } from "@/lib/course/access";
 import { loadSnapshot, readFigure, SnapshotError } from "@/lib/course/snapshot";
 import { embed, FIGURE_CSP } from "@/lib/course/figure-page";
-import { rebaseFigure } from "@/lib/course/figure-base";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -66,10 +64,9 @@ export async function GET(
     throw err;
   }
 
-  // Revalidated, not kept for a day: the version is immutable but the base
-  // sheet served with it is not (rebaseFigure), and a fix to it has to reach a
-  // browser that already holds the figure. An unchanged page costs a 304.
-  const page = embed(rebaseFigure(html));
+  // Revalidated rather than kept: the page is immutable, but `embed` is ours
+  // and may change between releases. An unchanged page costs a 304.
+  const page = embed(html);
   const etag = `"${createHash("sha1").update(page).digest("base64url")}"`;
   if (req.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, no-cache" } });

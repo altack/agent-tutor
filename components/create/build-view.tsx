@@ -17,7 +17,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { latestBuild } from "@/app/actions/owner";
 import { enroll } from "@/app/actions/enrollment";
-import { headlineFor, parseBuildLog } from "@/lib/course/build-log";
+import { headlineFor, parseBuildLog, type BuildStatus } from "@/lib/course/build-log";
 import { plural } from "@/lib/format";
 import { courseTheme } from "@/lib/ui/course-theme";
 import { CourseArt } from "@/components/ui/course-art";
@@ -27,7 +27,7 @@ import type { CourseAudio } from "@/lib/course/audio-jobs";
 
 export interface BuildJobView {
   id: string;
-  status: "queued" | "running" | "succeeded" | "failed";
+  status: BuildStatus;
   version: string | null;
   log: string | null;
   /** The creator asked for audio: chapters get queued once this publishes. */
@@ -60,7 +60,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
   const router = useRouter();
 
   const status = job.status;
-  const live = status === "queued" || status === "running";
+  const live = status === "fetching" || status === "queued" || status === "running";
 
   // Polling, not streaming: the build runs for minutes in another process,
   // there is no connection to hold open, and closing the tab must not cancel
@@ -102,7 +102,7 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
           <CourseGlyph glyph={theme.glyph} size="lg" />
           <span className={`ui-badge lg ${ready ? "ok" : failed ? "bad" : ""}`}>
             {!ready && !failed && <span className="bld-pulse" aria-hidden="true" />}
-            {ready ? "Ready" : failed ? "Stopped" : status === "queued" ? "Queued" : "Writing"}
+            {ready ? "Ready" : failed ? "Stopped" : status === "fetching" ? "Copying" : status === "queued" ? "Queued" : "Writing"}
           </span>
         </div>
         <h1 className="bld-title">{name}</h1>

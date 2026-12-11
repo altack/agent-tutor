@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WIDGET_RECIPES, recipesStale, renderRecipes } from "@/lib/tutor/recipes";
+import { WIDGET_RECIPES, renderRecipes } from "@/lib/tutor/recipes";
 import { WIDGET_BASE_CSS } from "@/lib/widgets/theme";
 import { RUNTIME_EXPORTS, classTokens, widgetProblems, widgetSyntaxError } from "@/lib/widgets/validate";
 
@@ -115,29 +115,6 @@ describe("widget recipes", () => {
     // 5k tokens, once, then read from cache. Six shapes that look finished
     // are worth that; a seventh should replace one.
     expect(renderRecipes().length).toBeLessThan(24_000);
-  });
-});
-
-describe("recipesStale", () => {
-  const result = (content: string) => ({
-    role: "user" as const,
-    content: [{ type: "tool_result" as const, tool_use_id: "t", content }],
-  });
-  const OLD = "Four tested widget shapes for this runtime. Adapt one...";
-
-  it("is false for a session that never read the recipes", () => {
-    expect(recipesStale([{ role: "user", content: "hi" }, result("some other tool output")])).toBe(false);
-  });
-
-  it("is true when only an older version was read", () => {
-    expect(recipesStale([result(OLD)])).toBe(true);
-  });
-
-  it("is false once the current version has been read", () => {
-    expect(recipesStale([result(OLD), result(renderRecipes())])).toBe(false);
-    expect(
-      recipesStale([{ role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: [{ type: "text", text: renderRecipes() }] }] }]),
-    ).toBe(false);
   });
 });
 

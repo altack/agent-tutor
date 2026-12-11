@@ -164,6 +164,55 @@ async function reapOrphanSnapshots(): Promise<number> {
   return removed;
 }
 
+/** A copy the app started this long ago and never finished: the app stopped. */
+const STALE_FETCH_MS = 15 * 60_000;
+
+/**
+ * Repository copies: fail the jobs whose copy never finished (the token went
+ * with the app's memory, so nothing can resume them), then delete every copy
+ * no live job needs. The app deletes a copy that fails; this catches the rest.
+ */
+async function sweepCheckouts(): Promise<void> {
+  const { db } = await import("../lib/db");
+  const { buildJobs } = await import("../lib/db/schema");
+  const { and, eq, inArray, lt, sql } = await import("drizzle-orm");
+  const { checkoutsOnDisk, removeCheckout } = await import("../lib/course/repo/checkouts");
+
+  const line = "FAILED: The repository copy didn't finish (the server restarted). Create the course again; a private repository needs its token again.";
+  const stale = await db
+    .update(buildJobs)
+    .set({ status: "failed", finishedAt: new Date(), log: sql`concat_ws(E'\n', ${buildJobs.log}, ${line}::text)` })
+    .where(and(eq(buildJobs.status, "fetching"), lt(buildJobs.createdAt, new Date(Date.now() - STALE_FETCH_MS))))
+    .returning({ id: buildJobs.id });
+  for (const j of stale) console.log(`builder: repository copy for job ${j.id} never finished; failed it`);
+
+  const onDisk = await checkoutsOnDisk();
+  if (!onDisk.length) return;
+  const live = new Set(
+    (
+      await db
+        .select({ id: buildJobs.id })
+        .from(buildJobs)
+        .where(
+          and(
+            inArray(
+              buildJobs.id,
+              onDisk.map((c) => c.jobId),
+            ),
+            inArray(buildJobs.status, ["fetching", "queued", "running"]),
+          ),
+        )
+    ).map((r) => r.id),
+  );
+  for (const c of onDisk) {
+    if (live.has(c.jobId)) continue;
+    await removeCheckout(c.courseId, c.jobId).catch((err) =>
+      console.error(`builder: could not delete the copy for job ${c.jobId}`, err),
+    );
+    console.log(`builder: deleted the repository copy for job ${c.jobId}`);
+  }
+}
+
 async function work(): Promise<void> {
   // Once at startup rather than every poll: an orphan is created by a human
   // deleting a course or by a crashed publish, neither of which happens on a
@@ -173,6 +222,10 @@ async function work(): Promise<void> {
     return 0;
   });
   if (reaped) console.log(`builder: reaped ${reaped} orphan snapshot tree(s)`);
+  // Repository copies, at startup and then once a minute.
+  const sweep = () => sweepCheckouts().catch((err) => console.error("builder: checkout sweep failed", err));
+  await sweep();
+  let swept = Date.now();
 
   console.log(`builder: draining build_jobs every ${POLL_MS}ms`);
   let stopping = false;
@@ -184,6 +237,10 @@ async function work(): Promise<void> {
   process.on("SIGTERM", stop);
 
   while (!stopping) {
+    if (Date.now() - swept > 60_000) {
+      swept = Date.now();
+      await sweep();
+    }
     const id = await claimNext().catch((err) => {
       console.error("builder: claim failed", err);
       return null;
@@ -263,7 +320,12 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
     const entries = await db.query.courseSources.findMany({
       where: eq(courseSources.courseId, job.courseId),
     });
-    const sources = await readSources(job.courseId, entries, sourceRoot);
+    // A repository is read through its copy, not as an uploaded file: the
+    // explorer maps it into a checked fact sheet, which the course is written
+    // from like any other source (docs/plans/repositories.md).
+    const gitSource = entries.find((e) => e.type === "git");
+    const explored = gitSource ? await exploreRepository(job, gitSource, course.description, log) : null;
+    const sources = [...(explored ? [explored.source] : []), ...(await readSources(job.courseId, entries, sourceRoot))];
     log(`read ${sources.length} of ${entries.length} registered source(s)`);
 
     if (process.env.BUILDER_REVIEW !== "0") {
@@ -289,6 +351,7 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
       log,
       review,
       runtime,
+      repo: explored?.repo,
     });
 
     // A name the creator chose (suggested at Create, kept or changed by them)
@@ -361,7 +424,65 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
       .update(buildJobs)
       .set({ status: "failed", finishedAt: new Date(), log: lines.join("\n") })
       .where(eq(buildJobs.id, jobId));
+  } finally {
+    // A repository copy is for one build, whatever its outcome.
+    const { removeCheckout } = await import("../lib/course/repo/checkouts");
+    const courseId = await db.query.buildJobs
+      .findFirst({ where: eq(buildJobs.id, jobId), columns: { courseId: true } })
+      .then((j) => j?.courseId);
+    if (courseId) {
+      await removeCheckout(courseId, jobId).catch((err) =>
+        console.error(`builder: could not delete the copy for job ${jobId}`, err),
+      );
+    }
   }
+}
+
+/**
+ * A repository's half of a build: scan the copy, have the explorer map it,
+ * keep the checked fact sheet on the job, and hand it back as the source the
+ * lessons are written from, with the copy for the review to read.
+ */
+async function exploreRepository(
+  job: { id: string; courseId: string },
+  source: { uri: string; title: string | null; detail: { subPath?: string; commit?: string } | null },
+  goal: string,
+  log: (line: string) => void,
+): Promise<{ source: import("../lib/course/builder").BuilderSource; repo: string }> {
+  const { db } = await import("../lib/db");
+  const { buildJobs } = await import("../lib/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const { promises: fs } = await import("node:fs");
+  const { repoDir } = await import("../lib/course/repo/checkouts");
+  const { surveyRepo } = await import("../lib/course/repo/survey");
+  const { writeDossier } = await import("../lib/course/repo/explorer");
+  const { REPO_MODEL, modelState } = await import("../lib/course/repo/ollama");
+  const { factSheetSource } = await import("../lib/course/repo/fact-sheet");
+
+  const repo = repoDir(job.courseId, job.id);
+  if (!(await fs.stat(repo).catch(() => null))?.isDirectory()) {
+    throw new Error("The copy of the repository is gone. Create the course again.");
+  }
+  const model = await modelState();
+  if (model.state !== "ready") {
+    throw new Error(
+      model.state === "unreachable"
+        ? "The local model isn't running (Ollama can't be reached)."
+        : `The local model ${REPO_MODEL} isn't ready yet.`,
+    );
+  }
+
+  const subPath = source.detail?.subPath;
+  const survey = await surveyRepo(repo, subPath);
+  log(
+    `surveyed ${survey.files} files: ${survey.languages.slice(0, 3).map((l) => l.name).join(", ") || "no code"}; ${survey.docs.length} docs, ${survey.tests.files} tests, ${survey.history.commits.length} commits${survey.hidden ? `; ${survey.hidden} secrets files left out` : ""}`,
+  );
+  const dossier = await writeDossier(repo, survey, { name: source.title ?? source.uri, commit: source.detail?.commit ?? "", goal }, { log });
+  await db.update(buildJobs).set({ dossier }).where(eq(buildJobs.id, job.id));
+  log(
+    `fact sheet: ${dossier.checked.kept} checked facts, ${dossier.checked.dropped} dropped, ${dossier.questions.length} questions for a maintainer`,
+  );
+  return { source: factSheetSource(dossier, { uri: source.uri, title: source.title ?? source.uri }), repo };
 }
 
 /**

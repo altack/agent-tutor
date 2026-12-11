@@ -86,13 +86,23 @@ export function isBlockedAddress(ip: string): boolean {
 }
 
 async function assertPublicHost(hostname: string): Promise<void> {
+  await publicAddresses(hostname);
+}
+
+/**
+ * Every address a host resolves to, once all of them are checked public.
+ * Throws otherwise. A repository clone pins the connection to one of these,
+ * so the name can't be re-resolved somewhere private between the check and
+ * the connection.
+ */
+export async function publicAddresses(hostname: string): Promise<string[]> {
   // A literal IP needs no lookup, and must not get one — that would let a
   // hostname-shaped string skip the check.
   if (isIP(hostname)) {
     if (isBlockedAddress(hostname)) {
       throw new IngestError(`can't fetch private addresses (${hostname})`);
     }
-    return;
+    return [hostname];
   }
 
   let records: { address: string }[];
@@ -112,6 +122,7 @@ async function assertPublicHost(hostname: string): Promise<void> {
       );
     }
   }
+  return records.map((r) => r.address);
 }
 
 // --- HTML to text -----------------------------------------------------------

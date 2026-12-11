@@ -86,6 +86,17 @@ app cannot write snapshots itself:
 pnpm builder:work             # drains build_jobs, in its own process
 ```
 
+A course from a repository can be tried without hosting the repository:
+`scripts/repo-course.ts` makes one from a local checkout, as Create would
+from an address, and prints the job to build. `REPO_EXPLORER=anthropic` maps
+it with Claude instead of the local model; `BUILDER_MAX_LESSONS=1` builds only
+the plan's first lesson:
+
+```bash
+pnpm exec tsx --env-file-if-exists=.env scripts/repo-course.ts <checkout> --goal "<the course goal>"
+REPO_EXPLORER=anthropic BUILDER_MAX_LESSONS=1 pnpm builder run <jobId>
+```
+
 To grade exercises, build the course's grader image once (WSL/Linux, needs
 `SANDBOX_ENABLED=true` for its self-test). It survives `db:reset`:
 
@@ -374,6 +385,13 @@ text it claims to come from (`lib/course/course-review.ts`), and:
 - after the first round, a new finding must be about text that round changed,
   so the loop converges instead of moving the goalposts.
 
+**From a repository, both sides can read the code.** A course from a
+repository is written from its fact sheet, the explorer's checked facts. In
+its review the reviewer and the author can also read the copy, through the
+explorer's read-only tools (`REVIEW_REPO_READS` calls per answer, default
+20), and cite a file as `repo:<path>`: the host looks the quote up in that
+file, secrets redacted.
+
 **Auditable, and for humans only.** Every step is an event in
 `course_review_events`: findings, answers with each quote marked found or not,
 rulings, full before-and-after text of every revision, every decision the host
@@ -629,11 +647,10 @@ widgets call it over the bridge, `await highlight(code, 'ts')` from
 'host-bridge:tutor', and draw the `[kind, text]` lines it returns as `tk-*`
 spans.
 
-**Sessions re-read changed recipes.** A session reads the recipes once and then
-copies its own earlier widgets from history, so a change never reached it.
-`renderRecipes()` opens with "Widget recipes vN." (`RECIPES_VERSION`); when the
-history holds only an older version, the turn's state message asks for a fresh
-read. Bump the version whenever the recipes or the style guide change.
+**A session keeps the recipes it read.** It reads them once and copies its own
+earlier widgets from history, so a change to the recipes reaches new sessions
+only. The project is greenfield: reset the database rather than nudging old
+sessions.
 
 All of it is in both themes. `tests/widget-recipes.test.ts` checks each recipe
 against what the VM exports, so `computed()` or `.key()` fails in CI rather
@@ -681,13 +698,9 @@ session with enforcement on: the current replay must be accepted, and the old
 one is the control that gets rejected.
 
 A release that adds or rewords a tool still edits every stored session's
-prefix, because `tools` comes first. So tutor turns send
-`thinking.block_binding.prefix_mismatch_behavior: "drop_block"` under the beta
-header `thinking-binding-controls-2026-08-01`: a stale block is discarded once
-and the turn goes on, where the default may answer with a 400. Each drop is
-logged as `[tutor] session <id>: dropped N thinking block(s) (<reason>)`. Within
-one release there should be none, so a drop outside a deploy means the history
-was edited.
+prefix, because `tools` comes first, and the API may answer that session's next
+turn with a 400. Nothing works around it: the project is greenfield, so reset
+the database (`pnpm db:reset --yes`) after such a change.
 
 Verified live against the seeded course — the tutor's own reply cited the state
 message ("the system says no running example is chosen yet"), which is the

@@ -17,11 +17,17 @@
  *   done in 167s
  *   FAILED: <message>
  *
+ * And from the app, before the builder starts:
+ *
+ *   note: repository copied: owner/repo at main, commit 1a2b3c4d5e, 812 files
+ *
  * Anything unrecognised is ignored rather than guessed at, and a stage only
  * advances on a line that actually appeared.
  */
 
 export type StageId = "read" | "plan" | "write" | "publish" | "ready";
+
+export type BuildStatus = "fetching" | "queued" | "running" | "succeeded" | "failed";
 
 export type StageState = "pending" | "active" | "done" | "failed";
 
@@ -61,7 +67,7 @@ const ORDER: StageId[] = ["read", "plan", "write", "publish", "ready"];
 
 export function parseBuildLog(
   log: string | null,
-  status: "queued" | "running" | "succeeded" | "failed",
+  status: BuildStatus,
 ): BuildProgress {
   const lines = (log ?? "").split("\n");
 
@@ -73,6 +79,7 @@ export function parseBuildLog(
   let failure: string | null = null;
   let seconds: number | null = null;
   let writeTotal: number | null = null;
+  let readDetail: string | null = null;
   const written: string[] = [];
 
   let reached: StageId | null = null;
@@ -86,6 +93,17 @@ export function parseBuildLog(
 
     let m: RegExpMatchArray | null;
 
+    // A repository: the local model reads the code before planning starts.
+    if ((m = line.match(/^turn (\d+):/i))) {
+      readDetail = `Reading the code: turn ${m[1]}`;
+      reach("read");
+      continue;
+    }
+    if ((m = line.match(/^fact sheet: (\d+) checked facts/i))) {
+      readDetail = `${m[1]} checked facts about the code`;
+      reach("read");
+      continue;
+    }
     if ((m = line.match(/^read (\d+) of (\d+) registered source/i))) {
       sourcesRead = Number(m[1]);
       reach("read");
@@ -154,6 +172,7 @@ export function parseBuildLog(
     if (id === "read" && sourcesRead !== null) {
       stage.detail = `${sourcesRead} source${sourcesRead === 1 ? "" : "s"} read`;
     }
+    if (id === "read" && readDetail) stage.detail = readDetail;
     if (id === "plan" && phases !== null && lessons !== null) {
       stage.detail = `${lessons} lessons across ${phases} phase${phases === 1 ? "" : "s"}`;
     }
@@ -170,12 +189,13 @@ export function parseBuildLog(
     return stage;
   });
 
-  // Nothing has been logged yet: the job is sitting in the queue.
-  if (highest === null && status === "queued") {
+  // Nothing has been logged yet: the job is sitting in the queue, or the
+  // app is still copying the repository.
+  if (highest === null && (status === "queued" || status === "fetching")) {
     const first = stages[0];
     if (first) {
-      first.state = "pending";
-      first.detail = "Waiting for the builder";
+      first.state = status === "fetching" ? "active" : "pending";
+      first.detail = status === "fetching" ? "Copying the repository" : "Waiting for the builder";
     }
   }
 
@@ -195,6 +215,7 @@ export function parseBuildLog(
 /** Headline for the composition stage. One honest sentence per phase. */
 export function headlineFor(p: BuildProgress, status: string): string {
   if (status === "failed") return "The build stopped";
+  if (status === "fetching") return "Copying the repository";
   if (status === "succeeded") return p.planName ?? "Your course is ready";
   const active = p.stages.find((s) => s.state === "active");
   switch (active?.id) {

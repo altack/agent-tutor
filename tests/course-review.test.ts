@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   contains,
@@ -291,6 +294,43 @@ describe("a lesson's review", () => {
     const r = await reviewLesson(ctx(), script({ review: async () => { throw new Error("overloaded"); } }), log, limits(2));
     expect(r).toMatchObject({ reviewed: false, findings: [] });
     expect(events.find((e) => e.kind === "error")?.payload).toMatchObject({ stage: "review", message: "overloaded" });
+  });
+
+  it("checks a repo: quote against the file in the copy, secrets redacted, and nothing outside it", async () => {
+    const repo = await mkdtemp(path.join(tmpdir(), "review-repo-"));
+    await mkdir(path.join(repo, "src"));
+    await writeFile(path.join(repo, "src", "computed.ts"), "// Recomputes only when a signal it read has changed.\nconst key = 'sk-ant-abcdefghijklmnopqrstuvwxyz0123456789';\n");
+    await writeFile(path.join(repo, ".env"), "TOKEN=recomputes only when a signal it read has changed\n");
+    const { log, events } = memoryLog();
+    const quote = "Recomputes only when a signal it read has changed";
+    await reviewLesson(
+      { ...ctx(), repo },
+      script({
+        review: async () => [
+          finding({
+            evidence: [
+              { source: "repo:src/computed.ts", quote },
+              { source: "repo:.env", quote },
+              { source: "repo:../outside.ts", quote },
+              { source: "repo:src/computed.ts", quote: "sk-ant-abcdefghijklmnopqrstuvwxyz0123456789" },
+            ],
+          }),
+        ],
+      }),
+      log,
+      limits(0),
+    );
+    expect(events.find((e) => e.kind === "finding")?.payload.evidence).toEqual([
+      { source: "repo:src/computed.ts", quote, verified: true },
+      { source: "repo:.env", quote, verified: false },
+      { source: "repo:../outside.ts", quote, verified: false },
+      { source: "repo:src/computed.ts", quote: "sk-ant-abcdefghijklmnopqrstuvwxyz0123456789", verified: false },
+    ]);
+    // Without a copy, a repo: quote proves nothing.
+    const plain = memoryLog();
+    await reviewLesson(ctx(), script({ review: async () => [finding({ evidence: [{ source: "repo:src/computed.ts", quote }] })] }), plain.log, limits(0));
+    expect(plain.events.find((e) => e.kind === "finding")?.payload.evidence).toEqual([{ source: "repo:src/computed.ts", quote, verified: false }]);
+    await rm(repo, { recursive: true, force: true });
   });
 });
 

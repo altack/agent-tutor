@@ -5,11 +5,10 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { enrollments, sessions } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
-import { findLesson, loadSnapshot, narrationCurrent, narrationHash, readLesson } from "@/lib/course/snapshot";
+import { findLesson, loadSnapshot, narrationHash, readLesson } from "@/lib/course/snapshot";
 import { checkpointQuestions, type CheckpointView } from "@/lib/course/checkpoint";
 import { publishedVersion } from "@/lib/course/owner";
 import { stripRedundantTitle } from "@/lib/course/lesson-body";
-import { FIGURE_BASE_REV } from "@/lib/course/figure-base";
 import { buildWidgetContext } from "@/lib/course/widget-context";
 import { latestSubmission, type LastSubmission } from "@/lib/exercises";
 import type { Lesson } from "@/lib/course/types";
@@ -120,9 +119,8 @@ async function narrationFor(courseId: string, version: string, lesson: Lesson): 
     durationS: n.durationS,
     segments: n.segments.map(({ block, start, end }) => ({ block, start, end })),
   });
-  // Only a narration that matches this body; `writeSnapshot` already drops a
-  // stale one, and this holds for versions written before it did.
-  if (lesson.narration && narrationCurrent(lesson)) return view(version, lesson.narration);
+  // `writeSnapshot` keeps only a narration that matches the body.
+  if (lesson.narration) return view(version, lesson.narration);
 
   const current = await publishedVersion(courseId);
   if (!current || current === version) return null;
@@ -213,7 +211,7 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
       id: f.id,
       title: f.title,
       caption: f.caption,
-      src: `/api/figure/${courseId}/${version}/${encodeURIComponent(f.id)}?b=${FIGURE_BASE_REV}`,
+      src: `/api/figure/${courseId}/${version}/${encodeURIComponent(f.id)}`,
     })),
     images: (lesson.images ?? []).map((img) => ({
       id: img.id,

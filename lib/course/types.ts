@@ -103,7 +103,7 @@ export interface Lesson {
    * Interactive diagrams built in advance by the builder: the lesson's idea
    * drawn as its own parts, which the learner clicks or steps through. Only
    * some lessons have one; the planner decides where seeing it teaches more
-   * than prose does. Older versions hold isometric Anatomy figures instead.
+   * than prose does.
    */
   figures?: Figure[];
   /**
@@ -203,8 +203,7 @@ export interface SourceImage {
 export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets" | "figures" | "images" | "narration"> & {
   hasExercise: boolean;
   widgetIds: string[];
-  /** Absent in snapshots written before figures existed. */
-  figureIds?: string[];
+  figureIds: string[];
 };
 
 export interface Exercise {

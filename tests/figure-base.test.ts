@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIGURE_BASE_CSS, rebaseFigure, withFigureBase } from "@/lib/course/figure-base";
+import { FIGURE_BASE_CSS } from "@/lib/course/figure-base";
 import { WIDGET_BASE_CSS } from "@/lib/widgets/theme";
 
 /** The app tokens the widget sheet maps onto its --w-* names. */
@@ -27,13 +27,4 @@ describe("figure base sheet", () => {
     expect(read.filter((t) => !light.includes(`${t}:`))).toEqual([]);
   });
 
-  it("swaps a stored page's base sheet for today's and leaves the rest alone", () => {
-    const page = `<html><head><title>f</title></head><body><button>Go</button></body></html>`;
-    const stored = withFigureBase(page, "dark").replace(FIGURE_BASE_CSS, "body{--muted-2:#f1efea}");
-    const served = rebaseFigure(stored);
-    expect(served).toContain(FIGURE_BASE_CSS);
-    expect(served).not.toContain("body{--muted-2:#f1efea}");
-    expect(served).toContain('<body data-theme="dark"><button>Go</button>');
-    expect(rebaseFigure(page)).toBe(page);
-  });
 });

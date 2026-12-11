@@ -9,6 +9,8 @@ next-env.d.ts
 data/pgdata/*
 data/snapshots/*
 data/uploads/*
+data/checkouts/*
+data/ollama/*
 # Built grader images (OCI layouts), from `pnpm grader:image`
 data/images/*
 # A trial build for /dev/lesson to render.

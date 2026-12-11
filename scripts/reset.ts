@@ -141,6 +141,8 @@ async function main(): Promise<void> {
     path.resolve(process.env.UPLOAD_ROOT ?? path.join(REPO_ROOT, "data/uploads")),
     "uploads",
   );
+  const { checkoutRoot } = await import("../lib/course/repo/checkouts");
+  await emptyTree(checkoutRoot(), "repository copies");
 
   // 3. The build output. This is the one that resurrects courses: it carries a
   //    stale .env and a private data/snapshots that no other tool looks at.

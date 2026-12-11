@@ -1,0 +1,1 @@
+ALTER TABLE "build_jobs" ADD COLUMN "dossier" jsonb;

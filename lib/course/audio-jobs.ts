@@ -169,7 +169,8 @@ export interface CourseAudio {
 
 export interface AudioJobRow {
   id: string;
-  status: "queued" | "running" | "succeeded" | "failed";
+  /** "fetching" belongs to builds from a repository; an audio job never has it. */
+  status: "fetching" | "queued" | "running" | "succeeded" | "failed";
   scope: NarrationScope | null;
   progress: NarrationProgress | null;
   log: string | null;

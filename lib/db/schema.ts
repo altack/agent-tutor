@@ -29,6 +29,8 @@ import {
 import type Anthropic from "@anthropic-ai/sdk";
 import type { QuizResultDetail, SourceManifest } from "@/lib/course/types";
 import type { NarrationProgress, NarrationScope } from "@/lib/course/audio-jobs";
+import type { RepoSourceDetail } from "@/lib/course/repo/url";
+import type { Dossier } from "@/lib/course/repo/dossier";
 
 // --- Enums ------------------------------------------------------------------
 
@@ -52,6 +54,9 @@ export const enrollmentStatusEnum = pgEnum("enrollment_status", [
 ]);
 
 export const buildStatusEnum = pgEnum("build_status", [
+  // The app is still copying the course's repository (lib/course/repo). The
+  // builder never claims a job in this state; the copy queues it.
+  "fetching",
   "queued",
   "running",
   "succeeded",
@@ -153,6 +158,8 @@ export const courseSources = pgTable(
     uri: text("uri").notNull(), // URL, filesystem path, or repo URL
     title: varchar("title", { length: 255 }),
     contentHash: varchar("content_hash", { length: 64 }),
+    /** On a repository: the branch and folder asked for, and the commit copied. */
+    detail: jsonb("detail").$type<RepoSourceDetail>(),
     addedAt: timestamp("added_at").notNull().defaultNow(),
     lastFetchedAt: timestamp("last_fetched_at"),
   },
@@ -219,6 +226,8 @@ export const buildJobs = pgTable(
     scope: jsonb("scope").$type<NarrationScope>(),
     /** On a narrate job: where each lesson is, written as it moves. */
     progress: jsonb("progress").$type<NarrationProgress>(),
+    /** On a build from a repository: the checked fact sheet the explorer wrote. */
+    dossier: jsonb("dossier").$type<Dossier>(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     startedAt: timestamp("started_at"),
     finishedAt: timestamp("finished_at"),

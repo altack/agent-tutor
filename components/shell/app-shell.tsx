@@ -1,5 +1,6 @@
 import { getUser } from "@/lib/auth";
 import { recentNotices } from "@/lib/notifications";
+import { audioActivity } from "@/lib/course/audio-status";
 import { Sidebar } from "./sidebar";
 
 /**
@@ -9,7 +10,9 @@ import { Sidebar } from "./sidebar";
  */
 export async function AppShell({ children }: { children: React.ReactNode }) {
   const user = await getUser();
-  const notices = user ? await recentNotices(user.id) : [];
+  const [notices, activity] = user
+    ? await Promise.all([recentNotices(user.id), audioActivity(user.id)])
+    : [[], []];
 
   return (
     <div className="app">
@@ -17,6 +20,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
         <Sidebar
           user={user ? { name: user.name || user.email, email: user.email, role: user.role } : null}
           notices={notices}
+          activity={activity}
         />
         <main id="main" className="app-main">
           {children}

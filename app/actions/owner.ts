@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildJobs, courses } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -20,8 +20,9 @@ import { ownedCourse } from "@/lib/course/owner";
 export async function latestBuild(courseId: string) {
   const user = await requireUser();
   await ownedCourse(courseId, user.id);
+  // Builds only: audio jobs share the table and have their own status.
   const job = await db.query.buildJobs.findFirst({
-    where: eq(buildJobs.courseId, courseId),
+    where: and(eq(buildJobs.courseId, courseId), eq(buildJobs.kind, "build")),
     orderBy: desc(buildJobs.createdAt),
   });
   if (!job) return null;
@@ -30,6 +31,7 @@ export async function latestBuild(courseId: string) {
     status: job.status,
     version: job.version,
     log: job.log,
+    narrate: job.narrate,
     createdAt: job.createdAt.toISOString(),
   };
 }

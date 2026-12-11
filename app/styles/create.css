@@ -136,6 +136,36 @@
 }
 .make-choice[aria-pressed="true"] .make-choice-dot { box-shadow: inset 0 0 0 5.5px var(--ink); }
 
+/* The audio choice: one switch, the whole card is the hit area. */
+.make-audio {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  width: 100%; padding: 16px 18px; border: 0; border-radius: 16px;
+  background: var(--muted); color: var(--ink); text-align: left;
+  transition: background var(--d-1) var(--ease), box-shadow var(--d-2) var(--ease);
+}
+.make-audio:hover { background: var(--muted-2); }
+.make-audio[aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink), var(--shadow-1); }
+.make-audio-icon {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: var(--surface); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line);
+  transition: background var(--d-2) var(--ease), color var(--d-2) var(--ease);
+}
+.make-audio[aria-checked="true"] .make-audio-icon { background: var(--ink); color: var(--surface); box-shadow: none; }
+.make-audio-text { display: grid; gap: 3px; }
+.make-audio-text strong { font-size: var(--t-sm); font-weight: 600; }
+.make-audio-text > span { font-size: var(--t-2xs); color: var(--ink-3); line-height: 1.45; }
+.make-switch {
+  position: relative; width: 40px; height: 24px; border-radius: var(--r-full);
+  background: var(--line-2); transition: background var(--d-2) var(--ease);
+}
+.make-switch > span {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--surface); box-shadow: var(--shadow-1);
+  transition: translate var(--d-2) var(--ease);
+}
+.make-audio[aria-checked="true"] .make-switch { background: var(--ink); }
+.make-audio[aria-checked="true"] .make-switch > span { translate: 16px 0; }
+
 .make-alert {
   display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 0; padding: 12px 14px;
   border-radius: 14px; background: var(--bad-bg); color: var(--bad); font-size: var(--t-sm); line-height: 1.5;

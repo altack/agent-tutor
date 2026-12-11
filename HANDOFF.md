@@ -798,3 +798,114 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
 - A session started before 8 Dec still grades with no per-test rows. It is
   pinned to seed v1.0.0, which has no tests and the stock image. Sessions keep
   the version they opened with.
+
+- **Landing overhaul (10 Dec): "Your curiosity. Your course."** The user's
+  direction, with a reference hero of die-cut stickers over square clouds.
+  - Hero: pill, a Fraunces headline with a hand-drawn underline, one paragraph,
+    a pill button, a proof line; on the right a field of stickers a visitor can
+    drag (`components/marketing/sticker-field.tsx`, a toy: aria-hidden, nothing
+    saved). Below: one manifesto paragraph with stickers in the line, How it
+    works as three text blocks, four trust points, and the closing question
+    with the goal box. The course cards and the illustration bento are gone.
+  - Stickers (`components/marketing/stickers.tsx`): flat colour, thick ink
+    outline, faces; the white paper is the same drawing again, every part
+    white and 13 wide (`.stk-cut`), so the border follows any shape with no
+    filter. Same colours in both themes. `PixelSky` draws the square clouds
+    from seeded value noise, one path per shade.
+  - How it works and sign-in use the same kit; `components/marketing/art.tsx`
+    and its CSS are deleted. Fraunces 600 (upright and italic, latin and
+    latin-ext, 79 KB, OFL) was downloaded with the user's OK into
+    `public/fonts`, as `--serif`.
+
+- **Audio on demand (11 Dec).** The user asked for audio to be optional at
+  creation, recordable per chapter (and, they added, per lesson), running in the
+  background with each chapter's status visible.
+  - `build_jobs` gained `kind` (build | narrate), `narrate` (a build that queues
+    audio after it publishes), `scope` (the lessons, their chapter, a label) and
+    `progress` (per lesson: script, waiting, recording n/of, done, failed).
+    Migration `0004_audio_jobs.sql`, applied in WSL. Every query for "the
+    latest build" now filters `kind = 'build'`.
+  - The worker never runs two jobs for one course at once (the claim skips a
+    course with a running job): each job publishes a version numbered from the
+    newest. `executeNarration` in `builder/index.ts`; the in-build pass and
+    `BUILDER_NARRATION` are gone.
+  - Audio patches publish with `keepListing`: before this, any publish listed
+    the course in Explore, so recording audio for a draft would have published
+    it (the `builder narrate` CLI had that bug too; fixed).
+  - Status is derived, not stored: the MP3s in the current version plus the job
+    rows (`lib/course/audio-jobs.ts`, pure and tested; `audio-status.ts` reads).
+    Time left comes from the pace so far, shown only after a fair sample.
+  - UI: the Create switch; the owner's Audio panel (course page and build page):
+    a course bar, chapters with status chips, the running chapter's bar with
+    percent and time left, lessons with Narrate, Retry, Cancel and a Listen
+    button; a sidebar card while anything records ("Recording audio", course,
+    chapter, lesson n of m, percent), "Audio saved" when the last ends; Updates
+    folds a batch of audio jobs into one entry per course.
+  - Learners mid-course get later audio: `fetchLesson` falls back to the current
+    version's narration when its hash matches the pinned lesson's text.
+  - Verified: 319 tests, typecheck, the claim guard in SQL, the worker's failure
+    path for real (no voice available: progress and a plain reason), and
+    server-rendered pages with staged jobs in every state (removed after).
+    Not yet run: a real recording through the queue (Claude scripts are billed),
+    and a visual pass in the browser (the extension was disconnected).
+  - Later the same day: a real recording of lesson 23 through the queue
+    (v1.2.2, listing unchanged). Then, at the user's request, a simpler Audio
+    panel (one row per chapter: a dot per lesson, one action on the right) and
+    Lessons | Audio tabs on the owner's course page (`?tab=audio`;
+    `components/course/course-tabs.tsx`). Server-render verified only.
+
+- **Pictures in sources, phase 1 (11 Dec).** Design and evidence in
+  `docs/design/images-and-repositories.md`; the user's decisions (token never
+  saved for private repos, Enterprise-licence notice, images before repos) are
+  in its "Decisions" section.
+  - **PDFs are a source now**, read with LiteParse 2.23.3 (Apache-2.0, PDFium,
+    installed with the user's OK, ~60 MB) in `lib/course/pdf-source.ts`, OCR
+    off. Embedded pictures come out with their page; a low-resolution one is
+    cut from a 200 DPI render instead. Diagrams drawn as vector shapes are found
+    by clustering the shapes (arrows join boxes; rules, logos, tables and boxed
+    paragraphs are left out), cropped from the render, and their stray labels
+    replaced in the text by one token. Scanned PDFs are refused for now.
+  - Web pages keep their `<img>` (and `figcaption`), markdown keeps linked
+    images, and a picture can be uploaded as a source of its own. Remote
+    pictures go through the same SSRF guard (`guardedFetch`); SVG is skipped.
+  - Pictures are normalised once (upright, 1600 px max, metadata stripped,
+    WebP) and stored by hash in `uploads/<course>/images/`; the text carries
+    `![alt](source-image:<hash> "page 12")` where each sat.
+  - **Builder:** `lib/course/image-cards.ts` reads each picture with Claude
+    Sonnet 5.5 (the user's call: half Opus's price; `BUILDER_VISION_MODEL`
+    overrides) into a card (kind, keep or drop, labels, connections, printed
+    values, transcript), then a second look at the picture alone, without the
+    surrounding text, and only what both agree on stays. Labels are counted in
+    the source's text; the long description is assembled from checked parts.
+    Cached in `data/cache/image-cards/` by hash. Writers see the cards inline
+    (`<figure id=...>` in the source) with `FIGURE_RULES`
+    (`lib/course/lesson-figures.ts`); the review checks claims against the
+    card; `attachImages` keeps only real ids. `BUILDER_IMAGES=0` turns it off.
+  - **Lessons:** `:::figure <id>` + a caption line. The reader mounts the image
+    (`components/player/source-picture.tsx`), numbers figures in reading order,
+    adds the credit ("From X.pdf, page 2") and a Describe toggle. Snapshots
+    hold `media/<hash>.webp`, served by `app/api/media/...` with the figures'
+    access rule. The narrator and the tutor get each picture's description.
+  - Create: uploads take PDFs (30 MB), pictures (8 MB) and text (2 MB); the
+    server action body limit is 48 MB (it was Next's default 1 MB, so uploads
+    over 1 MB had been failing silently before).
+  - Verified: 334 tests, typecheck, the reader on a generated two-page PDF
+    (diagram and chart both come out clean, labels gone from the text), the
+    Create page renders.
+  - **Paid test (11 Dec, user-approved):** a two-lesson build from that PDF,
+    123 s, about **$0.66** (pictures read with Opus before the switch to
+    Sonnet). Both cards correct, every connection and value confirmed by the
+    second look. 3 placements over 2 lessons, captions as takeaways, prose
+    pointing at printed labels with a question per picture. One slip: lesson 2
+    asked the learner to "find the PSP in that picture", which the diagram
+    does not show; the review missed it. Fixed by a rule for the writer
+    (`FIGURE_RULES`: send the learner only to what the card lists) and the
+    reviewer (check every sentence that points into a picture); a re-review
+    of lesson 2 (about $0.16) caught and fixed it, quoting the card.
+  - `builder review` now gives the reviewer the picture cards too (it read
+    the raw tokens before), and publishes with `keepListing`, so reviewing a
+    draft no longer lists it in Explore (the same bug narrate had).
+  - The media route answers 200 webp signed in, 401 signed out, 404 for an
+    unknown or malformed name. Test course `6496c033-...` (unlisted, v1.0.1)
+    is left in the local DB. **Not yet seen:** the figures in a browser (the
+    extension was disconnected).

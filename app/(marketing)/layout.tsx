@@ -51,7 +51,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
             <Link href="/how-it-works">How it works</Link>
             <Link href={user ? "/create" : "/login?mode=signup"}>Build a course</Link>
           </nav>
-          <p>Every lesson comes from its sources. Nothing else.</p>
+          <p>Your curiosity. Your course.</p>
         </footer>
       </div>
     </div>

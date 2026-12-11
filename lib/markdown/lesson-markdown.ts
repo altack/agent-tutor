@@ -28,6 +28,10 @@
  *   :::widget <id>                  where a course widget mounts (the
  *   :::                             builder writes these, never the writer)
  *
+ *   :::figure <id>                  a picture from the sources, with its
+ *   The caption.                    caption; the reader mounts the image
+ *   :::
+ *
  * Every block renders as exactly ONE top-level element. The narration's block
  * numbers and the slide boundaries both count top-level elements of the
  * rendered prose, and both count them through this one instance
@@ -49,7 +53,7 @@ export const CALLOUT_TITLES = {
 } as const;
 export type CalloutKind = keyof typeof CALLOUT_TITLES;
 
-export const DIRECTIVES = ["cards", "steps", "tabs", "recap", "widget"] as const;
+export const DIRECTIVES = ["cards", "steps", "tabs", "recap", "widget", "figure"] as const;
 export type DirectiveName = (typeof DIRECTIVES)[number];
 
 export interface CalloutToken {
@@ -147,6 +151,16 @@ const directive: TokenizerAndRendererExtension = {
       case "widget": {
         const id = WIDGET_ID.test(token.arg) ? token.arg : "";
         return `<div class="md-widget" data-widget="${escapeHtml(id)}"></div>\n`;
+      }
+      case "figure": {
+        // A picture from the sources. The reader mounts the image into the
+        // empty slot (it knows the lesson's pictures); the body is the
+        // caption the author wrote.
+        const id = WIDGET_ID.test(token.arg) ? token.arg : "";
+        return (
+          `<figure class="md-figure" data-figure="${escapeHtml(id)}"><div class="md-figure-media"></div>` +
+          `<figcaption>${parse(token.tokens)}</figcaption></figure>\n`
+        );
       }
       case "recap":
         return (

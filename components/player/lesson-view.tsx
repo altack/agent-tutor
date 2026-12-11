@@ -21,6 +21,7 @@ import {
 import type { WidgetEvent } from "@/components/arrow-island";
 import { FigureFrame } from "@/components/figure-frame";
 import { LessonHero } from "@/components/player/lesson-hero";
+import { SourcePicture } from "./source-picture";
 import { LessonProse, type SlidePlan } from "@/components/player/lesson-prose";
 import { Checkpoint } from "@/components/player/checkpoint";
 import { sharedAnswersMessage } from "@/lib/course/shared-answers";
@@ -573,6 +574,10 @@ export function LessonView(props: LessonViewProps) {
               renderWidget={(id) => {
                 const w = lesson.widgets.find((x) => x.id === id);
                 return w ? courseWidget(w) : null;
+              }}
+              renderImage={(id) => {
+                const img = lesson.images.find((x) => x.id === id);
+                return img ? <SourcePicture image={img} /> : null;
               }}
             />
 

@@ -16,6 +16,8 @@ import {
   XIcon,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Notice } from "@/lib/notifications";
+import type { AudioActivity } from "@/lib/course/audio-status";
+import { AudioActivityCard } from "./audio-activity";
 import { signOut } from "@/app/actions/auth";
 import { Avatar, relativeTime } from "@/components/ui/bits";
 import { BrandMark } from "@/components/ui/brand-mark";
@@ -44,7 +46,15 @@ interface SidebarUser {
   role: string;
 }
 
-export function Sidebar({ user, notices }: { user: SidebarUser | null; notices: Notice[] }) {
+export function Sidebar({
+  user,
+  notices,
+  activity,
+}: {
+  user: SidebarUser | null;
+  notices: Notice[];
+  activity: AudioActivity[];
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -104,6 +114,7 @@ export function Sidebar({ user, notices }: { user: SidebarUser | null; notices: 
         </nav>
 
         <div className="side-foot">
+          {user ? <AudioActivityCard initial={activity} /> : null}
           {user ? <Updates notices={notices} /> : null}
           <ThemeToggle variant="row" />
           {user ? (
@@ -171,16 +182,33 @@ function Updates({ notices }: { notices: Notice[] }) {
             notices.map((n) => (
               <Link
                 key={n.id}
-                href={n.kind === "ready" ? `/courses/${n.courseSlug}` : `/build/${n.courseId}`}
+                href={
+                  n.job === "narrate"
+                    ? `/courses/${n.courseSlug}?tab=audio`
+                    : n.kind === "ready"
+                      ? `/courses/${n.courseSlug}`
+                      : `/build/${n.courseId}`
+                }
                 className="ui-menu-item side-update"
                 onClick={close}
               >
                 <span className={`ui-badge dot ${n.kind === "ready" ? "ok" : n.kind === "failed" ? "bad" : "warn"}`}>
-                  {n.kind === "ready" ? "Ready" : n.kind === "failed" ? "Failed" : "Building"}
+                  {n.job === "narrate"
+                    ? n.kind === "ready"
+                      ? "Audio"
+                      : "Audio failed"
+                    : n.kind === "ready"
+                      ? "Ready"
+                      : n.kind === "failed"
+                        ? "Failed"
+                        : "Building"}
                 </span>
                 <span className="side-update-text">
                   <span>{n.courseName}</span>
-                  <small>{relativeTime(n.at)}</small>
+                  <small>
+                    {n.detail ? `${n.detail} · ` : ""}
+                    {relativeTime(n.at)}
+                  </small>
                 </span>
               </Link>
             ))

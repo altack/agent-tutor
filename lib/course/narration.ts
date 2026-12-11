@@ -24,6 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import type Anthropic from "@anthropic-ai/sdk";
+import type { NarrationEvent } from "./audio-jobs";
 import { lessonBlocks, type LessonBlock } from "./narration-blocks";
 import { narrationHash } from "./snapshot";
 import { INJECTION_NOTICE } from "./source-prompt";
@@ -162,7 +163,8 @@ export async function writeScript(input: {
       "- Lesson blocks: a callout is an aside (say it as one: 'a quick tip'); cards, steps and a recap",
       "  are read as their points, never their markup; tabs hold alternative code, so point at them",
       "  ('flip between the two tabs'); a widget block is something to try, so invite them to try it",
-      "  in one sentence or skip it.",
+      "  in one sentence or skip it; a figure block is a picture on screen, its text the caption:",
+      "  tell them what to look at in it ('look at the diagram: the API only talks to the queue').",
       "- Tone per segment: calm for explaining (most of it), warm for reassurance and encouragement,",
       "  bright for a satisfying result or the closing line.",
       `- About ${target} words in all, never more than ${max}.`,
@@ -178,7 +180,10 @@ export async function writeScript(input: {
       blocks
         .map((b) => {
           const body = b.text.length > BLOCK_CHARS ? `${b.text.slice(0, BLOCK_CHARS)}\n…[cut]` : b.text;
-          return `[${b.index}] ${b.kind}\n${body}`;
+          // A picture is known by its checked description, not by looking.
+          const id = b.kind === "figure" ? /^:::[ \t]*figure[ \t]+(\S+)/.exec(b.text)?.[1] : undefined;
+          const seen = id ? lesson.images?.find((img) => img.id === id)?.description : undefined;
+          return `[${b.index}] ${b.kind}\n${body}${seen ? `\nWhat the picture shows: ${seen}` : ""}`;
         })
         .join("\n\n"),
   });
@@ -286,8 +291,10 @@ const PAUSE_AFTER: Record<string, number> = { heading: 0.55, paragraph: 0.4 };
 export async function recordNarration(input: {
   jobs: { lesson: Lesson; script: ScriptSegment[] }[];
   log: (line: string) => void;
+  on?: (event: NarrationEvent) => void;
 }): Promise<Map<number, Narration>> {
   const { jobs, log } = input;
+  const on = input.on ?? (() => {});
   const result = new Map<number, Narration>();
   if (jobs.length === 0) return result;
   const python = process.env.NARRATION_PYTHON;
@@ -343,15 +350,21 @@ export async function recordNarration(input: {
       }
       if (e.event === "ready") {
         log(`narration: voice loaded on ${e.device} in ${Math.round(e.loadS ?? 0)}s`);
-      } else if (e.event === "progress" && e.lesson !== undefined && !announced.has(e.lesson)) {
-        announced.add(e.lesson);
-        log(`narration: recording lesson ${e.lesson} (${e.of} segments)`);
+        on({ type: "voice" });
+      } else if (e.event === "progress" && e.lesson !== undefined) {
+        if (!announced.has(e.lesson)) {
+          announced.add(e.lesson);
+          log(`narration: recording lesson ${e.lesson} (${e.of} segments)`);
+        }
+        on({ type: "segment", lesson: e.lesson, done: e.done ?? 0, of: e.of ?? 0 });
       } else if (e.event === "error") {
         log(`narration: lesson ${e.lesson} failed: ${e.message}`);
+        if (e.lesson !== undefined) on({ type: "lesson-failed", lesson: e.lesson, error: "The voice couldn't read this lesson." });
       } else if (e.event === "lesson" && e.lesson !== undefined && e.file && e.segments) {
         const entry = byId.get(e.lesson);
         if (!entry || e.segments.length !== entry.script.length) {
           log(`narration: lesson ${e.lesson} came back with ${e.segments.length} segment timings; dropped`);
+          on({ type: "lesson-failed", lesson: e.lesson, error: "The recording came back out of step with the script." });
           continue;
         }
         const audio = new Uint8Array(await fs.readFile(path.join(dir, path.basename(e.file))));
@@ -372,6 +385,7 @@ export async function recordNarration(input: {
           `narration: lesson ${e.lesson}: ${clock(e.durationS ?? 0)} of audio in ${clock(e.renderS ?? 0)}, ` +
             `${Math.round(audio.byteLength / 1024)} KB`,
         );
+        on({ type: "lesson", lesson: e.lesson });
       } else if (e.event === "done") {
         finished = true;
       }
@@ -407,12 +421,16 @@ export async function narrateLessons(input: {
   /** Read the lesson's own prose instead of a written script: no model call. */
   plain?: boolean;
   log: (line: string) => void;
+  /** Progress, for a page to show while it runs. */
+  on?: (event: NarrationEvent) => void;
 }): Promise<number> {
   const { lessons, log } = input;
+  const on = input.on ?? (() => {});
   if (lessons.length === 0) return 0;
   const unavailable = await narrationAvailable();
   if (unavailable) {
     log(`narration: skipped: ${unavailable}`);
+    on({ type: "failed", error: "Audio can't be recorded on this server right now." });
     return 0;
   }
 
@@ -428,9 +446,11 @@ export async function narrateLessons(input: {
         : await writeScript({ courseName: input.courseName, audience: input.audience, lesson, instructions: input.instructions });
       const words = script.reduce((n, s) => n + s.text.split(/\s+/).length, 0);
       log(`  script for lesson ${lesson.id}: ${script.length} segments, ${words} words`);
+      on({ type: "script", lesson: lesson.id, segments: script.length });
       return { lesson, script };
     } catch (err) {
       log(`  no script for lesson ${lesson.id}: ${err instanceof Error ? err.message : String(err)}`);
+      on({ type: "script-failed", lesson: lesson.id, error: "Its script couldn't be written." });
       return null;
     }
   });
@@ -438,9 +458,10 @@ export async function narrateLessons(input: {
 
   let recorded: Map<number, Narration>;
   try {
-    recorded = await recordNarration({ jobs, log });
+    recorded = await recordNarration({ jobs, log, on });
   } catch (err) {
     log(`narration: failed: ${err instanceof Error ? err.message : String(err)}`);
+    on({ type: "failed", error: "The voice stopped before it finished." });
     return 0;
   }
   for (const lesson of lessons) {

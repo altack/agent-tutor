@@ -28,6 +28,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { QuizResultDetail, SourceManifest } from "@/lib/course/types";
+import type { NarrationProgress, NarrationScope } from "@/lib/course/audio-jobs";
 
 // --- Enums ------------------------------------------------------------------
 
@@ -56,6 +57,9 @@ export const buildStatusEnum = pgEnum("build_status", [
   "succeeded",
   "failed",
 ]);
+
+/** A job builds a whole course, or records audio for some of its lessons. */
+export const jobKindEnum = pgEnum("job_kind", ["build", "narrate"]);
 
 export const reviewStatusEnum = pgEnum("review_status", [
   "running",
@@ -208,6 +212,13 @@ export const buildJobs = pgTable(
     log: text("log"),
     /** Free-text steer from the creator, folded into the builder's prompt. */
     instructions: text("instructions"),
+    kind: jobKindEnum("kind").notNull().default("build"),
+    /** On a build: queue audio for every chapter once the course is published. */
+    narrate: boolean("narrate").notNull().default(false),
+    /** On a narrate job: which lessons, and the chapter they sit in. */
+    scope: jsonb("scope").$type<NarrationScope>(),
+    /** On a narrate job: where each lesson is, written as it moves. */
+    progress: jsonb("progress").$type<NarrationProgress>(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     startedAt: timestamp("started_at"),
     finishedAt: timestamp("finished_at"),

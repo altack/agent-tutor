@@ -20,7 +20,7 @@ import { stripRedundantTitle } from "./lesson-body";
 
 export type BlockKind =
   | "heading" | "paragraph" | "code" | "list" | "quote" | "table" | "rule" | "html"
-  | "callout" | "cards" | "steps" | "tabs" | "recap" | "widget" | "other";
+  | "callout" | "cards" | "steps" | "tabs" | "recap" | "widget" | "figure" | "other";
 
 export interface LessonBlock {
   index: number;

@@ -25,6 +25,11 @@ export interface PublishInput {
   /** Publish without flipping `courses.currentVersion` — for a preview build. */
   draft?: boolean;
   /**
+   * Flip `courses.currentVersion` but leave the listing as it is: a patch that
+   * only adds audio must not put a draft course into Explore.
+   */
+  keepListing?: boolean;
+  /**
    * Create the `courses` row when it does not exist.
    *
    * OFF by default, and that default is the point. The insert below is an
@@ -131,7 +136,9 @@ async function recordSnapshot(
           // The pointer flip. In-flight sessions keep the version they pinned.
           ...(input.draft
             ? {}
-            : { currentVersion: version, published: true, publishedAt: new Date() }),
+            : input.keepListing
+              ? { currentVersion: version }
+              : { currentVersion: version, published: true, publishedAt: new Date() }),
         },
       });
 

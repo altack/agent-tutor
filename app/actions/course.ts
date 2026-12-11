@@ -5,13 +5,14 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { enrollments, sessions } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
-import { findLesson, loadSnapshot, narrationCurrent, readLesson } from "@/lib/course/snapshot";
+import { findLesson, loadSnapshot, narrationCurrent, narrationHash, readLesson } from "@/lib/course/snapshot";
 import { checkpointQuestions, type CheckpointView } from "@/lib/course/checkpoint";
 import { publishedVersion } from "@/lib/course/owner";
 import { stripRedundantTitle } from "@/lib/course/lesson-body";
 import { FIGURE_BASE_REV } from "@/lib/course/figure-base";
 import { buildWidgetContext } from "@/lib/course/widget-context";
 import { latestSubmission, type LastSubmission } from "@/lib/exercises";
+import type { Lesson } from "@/lib/course/types";
 
 const Args = z.object({
   courseId: z.uuid(),
@@ -63,6 +64,18 @@ export interface FigureView {
   src: string;
 }
 
+/** A picture from the sources, placed in the body by `:::figure <id>`. */
+export interface ImageView {
+  id: string;
+  /** Served by app/api/media. */
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  description: string;
+  credit: string;
+}
+
 export interface LessonView {
   id: number;
   title: string;
@@ -74,6 +87,7 @@ export interface LessonView {
   widgets: PublishedWidget[];
   /** Built in advance with the Anatomy skill; framed, never inlined. */
   figures: FigureView[];
+  images: ImageView[];
   narration: NarrationView | null;
   /** On the last lesson of a phase that has one: the phase's checkpoint. */
   checkpoint: CheckpointView | null;
@@ -94,6 +108,34 @@ export interface LessonView {
  * as anyone — and an exercise whose tests are visible is an exercise you pass
  * by writing to the tests.
  */
+/**
+ * The lesson's audio: from the pinned version, or else from the current one
+ * when it was recorded later for this same text. Audio comes as a patch
+ * version, and a learner mid-course keeps the version they started on, so
+ * without the second look nobody in a session would hear audio made today.
+ */
+async function narrationFor(courseId: string, version: string, lesson: Lesson): Promise<NarrationView | null> {
+  const view = (from: string, n: NonNullable<Lesson["narration"]>): NarrationView => ({
+    src: `/api/narration/${courseId}/${from}/${lesson.id}`,
+    durationS: n.durationS,
+    segments: n.segments.map(({ block, start, end }) => ({ block, start, end })),
+  });
+  // Only a narration that matches this body; `writeSnapshot` already drops a
+  // stale one, and this holds for versions written before it did.
+  if (lesson.narration && narrationCurrent(lesson)) return view(version, lesson.narration);
+
+  const current = await publishedVersion(courseId);
+  if (!current || current === version) return null;
+  const later = await loadSnapshot(courseId, current)
+    .then((s) => readLesson(s, lesson.id))
+    .catch(() => null);
+  // Same body, byte for byte: the hash is of the text this learner reads.
+  if (later?.narration && later.narration.contentHash === narrationHash(lesson.content)) {
+    return view(current, later.narration);
+  }
+  return null;
+}
+
 export async function fetchLesson(input: unknown): Promise<LessonView> {
   const learner = await requireUser();
   const { courseId, lessonId } = Args.parse(input);
@@ -173,16 +215,16 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
       caption: f.caption,
       src: `/api/figure/${courseId}/${version}/${encodeURIComponent(f.id)}?b=${FIGURE_BASE_REV}`,
     })),
-    // Only a narration that matches this body; `writeSnapshot` already drops
-    // a stale one, and this holds for versions written before it did.
-    narration:
-      lesson.narration && narrationCurrent(lesson)
-        ? {
-            src: `/api/narration/${courseId}/${version}/${lesson.id}`,
-            durationS: lesson.narration.durationS,
-            segments: lesson.narration.segments.map(({ block, start, end }) => ({ block, start, end })),
-          }
-        : null,
+    images: (lesson.images ?? []).map((img) => ({
+      id: img.id,
+      src: `/api/media/${courseId}/${version}/${img.file}`,
+      width: img.width,
+      height: img.height,
+      alt: img.alt,
+      description: img.description,
+      credit: img.credit,
+    })),
+    narration: await narrationFor(courseId, version, lesson),
     checkpoint: checkpointFor(found),
     prevId: i > 0 ? (flat[i - 1] ?? null) : null,
     nextId: i >= 0 && i < flat.length - 1 ? (flat[i + 1] ?? null) : null,

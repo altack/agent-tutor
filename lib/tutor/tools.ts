@@ -336,6 +336,14 @@ const handlers: Record<string, Handler> = {
           }
         : null,
       widgets: (lesson.widgets ?? []).map((w) => ({ id: w.id, title: w.title })),
+      // Pictures the body shows with :::figure <id>: what the learner sees,
+      // in the words of the builder's checked reading of each.
+      pictures: (lesson.images ?? []).map((img) => ({
+        id: img.id,
+        alt: img.alt,
+        description: img.description,
+        credit: img.credit,
+      })),
     });
   },
 

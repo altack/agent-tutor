@@ -57,6 +57,8 @@ export function LessonProse(props: {
   proseRef: RefObject<HTMLDivElement | null>;
   /** Draws a course widget by id, or null for an id the lesson does not ship. */
   renderWidget: (id: string) => ReactNode;
+  /** Draws a source picture by id, into its `:::figure` slot; null leaves the caption alone. */
+  renderImage?: (id: string) => ReactNode;
   slides: boolean;
   slide: number;
   onPlan: (plan: SlidePlan) => void;
@@ -65,6 +67,7 @@ export function LessonProse(props: {
 }) {
   const { slides, slide, onPlan } = props;
   const [targets, setTargets] = useState<{ id: string; el: HTMLElement }[]>([]);
+  const [pictures, setPictures] = useState<{ id: string; el: HTMLElement }[]>([]);
   const [plan, setPlan] = useState<SlidePlan | null>(null);
   const onPlanRef = useRef(onPlan);
   onPlanRef.current = onPlan;
@@ -74,6 +77,15 @@ export function LessonProse(props: {
       Array.from(root.querySelectorAll<HTMLElement>(":scope > .md-widget[data-widget]"))
         .map((el) => ({ id: el.dataset.widget ?? "", el }))
         .filter((t) => t.id),
+    );
+    // Pictures are numbered here, in reading order, rather than by a CSS
+    // counter: slides hide blocks, and hidden blocks do not count.
+    const figures = Array.from(root.querySelectorAll<HTMLElement>(":scope > .md-figure[data-figure]"));
+    figures.forEach((f, i) => f.querySelector("figcaption")?.setAttribute("data-n", String(i + 1)));
+    setPictures(
+      figures
+        .map((f) => ({ id: f.dataset.figure ?? "", el: f.querySelector<HTMLElement>(":scope > .md-figure-media")! }))
+        .filter((t) => t.id && t.el),
     );
     const next = planSlides(Array.from(root.children));
     setPlan(next);
@@ -124,6 +136,11 @@ export function LessonProse(props: {
         const node = props.renderWidget(t.id);
         return node ? createPortal(node, t.el, t.id) : null;
       })}
+      {props.renderImage &&
+        pictures.map((t) => {
+          const node = props.renderImage!(t.id);
+          return node ? createPortal(node, t.el, `img-${t.id}`) : null;
+        })}
     </div>
   );
 }

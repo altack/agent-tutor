@@ -39,6 +39,8 @@ const Input = z.object({
   text: z.string().max(2_000_000).optional(),
   textTitle: z.string().max(200).optional(),
   url: z.string().max(2_000).optional(),
+  /** Record audio for every chapter once the course is published. */
+  narrate: z.literal("on").optional(),
 });
 
 const LEVEL_LINE: Record<z.infer<typeof LEVEL>, string> = {
@@ -77,6 +79,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     goal: form.get("goal"),
     level: form.get("level"),
     pace: form.get("pace"),
+    narrate: form.get("narrate") || undefined,
     outcome: form.get("outcome") ?? undefined,
     text: form.get("text") ?? undefined,
     textTitle: form.get("textTitle") ?? undefined,
@@ -140,7 +143,8 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
       await storeSource(course, {
         title: `${fetched.title} (${new URL(fetched.finalUrl).hostname})`,
         text: fetched.text,
-        type: "url",
+        type: fetched.type,
+        images: fetched.images,
       });
       stored++;
     } catch (err) {
@@ -157,7 +161,12 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   for (const file of files) {
     try {
       const ingested = await ingestFile(file);
-      await storeSource(course, { title: ingested.title, text: ingested.text, type: "markdown" });
+      await storeSource(course, {
+        title: ingested.title,
+        text: ingested.text,
+        type: ingested.type,
+        images: ingested.images,
+      });
       stored++;
     } catch (err) {
       const why =
@@ -191,6 +200,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     courseId: course.id,
     requestedBy: user.id,
     instructions: instructions.slice(0, 2_000),
+    narrate: parsed.data.narrate === "on",
   });
 
   revalidatePath("/dashboard");

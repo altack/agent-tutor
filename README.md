@@ -102,7 +102,10 @@ pnpm typecheck
 ## Creating a course
 
 `/create` → say what you want to learn → add your sources → **Build**. Sources
-come from pasted text, a fetched URL, or uploaded text files. The owner
+come from pasted text, a fetched URL (a page or a PDF), or uploaded files: PDFs,
+pictures, text and code. The figures in them come along: the builder reads each
+picture, checks what it read, and lessons show the useful ones beside the
+paragraph that uses them (see "Pictures from the sources" below). The owner
 publishes or unpublishes a course from its own page; there is no separate
 creator workspace (Studio was removed on 8 Dec).
 
@@ -126,6 +129,24 @@ Measured on a single 4 KB reference document: **12 lessons across 4 phases in
 Nothing is invented — the prompts state that sources are data to summarise, and
 a lesson whose mapped sources do not cover an objective is told to leave the gap
 rather than fill it from the model's own knowledge.
+
+### Pictures from the sources
+
+PDFs are read locally with LiteParse (no OCR, no network); embedded pictures
+and diagrams drawn as vector shapes both come out as images, the latter
+cropped from a page render. Web pages keep their images, markdown its linked
+images. Each picture is stored once by its hash and leaves a token in the text
+where it sat.
+
+Before planning, the builder looks at every picture (`lib/course/image-cards.ts`):
+what kind it is, whether it teaches anything, the words printed on it, the
+connections drawn and the values printed. A second look at the picture alone
+keeps only what both looks agree on, because vision models misread arrows and
+values far more than labels. Writers place kept pictures with
+`:::figure <id>` and a one-line caption, point at them in the prose using the
+words printed on them, and ask the learner to do one thing with each. The
+reader numbers them, credits the source and page, and offers the checked
+description as text. Design and evidence: `docs/design/images-and-repositories.md`.
 
 ### What a lesson is made of
 
@@ -297,10 +318,21 @@ Setup, once per builder machine:
 bash narration/setup.sh          # Python 3.11 venv, pinned Chatterbox; prints NARRATION_PYTHON
 ```
 
-Then record a published course without rebuilding it:
+Creators record it from the app: a switch in Create ("Narrate the lessons")
+queues one narrate job per chapter once the build publishes, and the owner's
+Audio panel on the course page (and the build page) records a chapter, one
+lesson, or every chapter still without a voice. Each is a row in `build_jobs`
+with `kind = 'narrate'`, taken by `builder work` like a build, one at a time per
+course; progress is written to the row's `progress` column about once a second
+and drawn by the panel and by a "Recording audio" card in the sidebar. Every job
+that records something publishes a patch version without touching the course's
+listing, and learners mid-course hear it: the player takes audio from the
+current version when the text matches the version they are pinned to.
+
+From a shell, without the queue:
 `pnpm builder narrate <courseId> [lessonIds] [--plain] [--force]`. It picks
 lessons without a current narration (`--force` redoes them) and publishes a new
-patch version. `BUILDER_NARRATION=1` records inside every build instead.
+patch version.
 
 **Costs, measured** on a 4 GB laptop RTX A2000: the voice loads in 14 s and
 uses about 3.4 GB of GPU memory; recording takes **1 to 2 times the audio's

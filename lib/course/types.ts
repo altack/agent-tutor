@@ -107,6 +107,11 @@ export interface Lesson {
    */
   figures?: Figure[];
   /**
+   * Pictures from the course's sources (a PDF's diagram, a page's chart),
+   * each shown where the body places it with `:::figure <id>`.
+   */
+  images?: SourceImage[];
+  /**
    * A recorded voice-over: the course's teacher talking the learner through
    * this lesson while they read it. Recorded by the builder, never live.
    */
@@ -172,8 +177,30 @@ export interface Figure {
   htmlLight?: string;
 }
 
+/**
+ * A picture taken from a source, as a lesson shows it. The builder read it
+ * first (lib/course/image-cards.ts): `alt` and `description` come from that
+ * reading after it was checked, never from the picture's own claims.
+ */
+export interface SourceImage {
+  /** The picture's hash: the id `:::figure` names, and its file's name. */
+  id: string;
+  /** Under `media/` in the version directory. */
+  file: string;
+  width: number;
+  height: number;
+  kind: string;
+  alt: string;
+  /** What a screen reader hears, and what the tutor knows of it. */
+  description: string;
+  /** Where it came from: "From Architecture.pdf, page 12". */
+  credit: string;
+  /** The bytes, only on the way into `writeSnapshot`. */
+  bytes?: Uint8Array;
+}
+
 /** Manifest-level lesson entry: everything but the body. */
-export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets" | "figures" | "narration"> & {
+export type LessonSummary = Omit<Lesson, "content" | "exercise" | "widgets" | "figures" | "images" | "narration"> & {
   hasExercise: boolean;
   widgetIds: string[];
   /** Absent in snapshots written before figures existed. */

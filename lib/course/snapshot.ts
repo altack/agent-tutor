@@ -14,6 +14,7 @@
  *         exercises/{id}.json  starter code + harness
  *         figures/{id}.html    interactive diagrams (and {id}-light.html)
  *         narration/{id}.mp3   the lesson's recorded voice-over
+ *         media/{hash}.webp    pictures from the sources that lessons show
  *       v1.1.0/ ...
  *
  * Immutability is enforced by the kernel, not by discipline: the Next container
@@ -32,6 +33,7 @@ import type {
   Narration,
   Phase,
   SnapshotManifest,
+  SourceImage,
   WidgetDef,
 } from "./types";
 
@@ -321,6 +323,22 @@ export async function readFigure(
   }
 }
 
+/** A source picture's file name: its hash, as `normaliseImage` names it. */
+export const MEDIA_FILE = /^[a-f0-9]{16}\.webp$/;
+
+/** One source picture a lesson shows, as WebP bytes. */
+export async function readMedia(
+  snapshot: Pick<CourseSnapshot, "dir" | "version">,
+  file: string,
+): Promise<Buffer> {
+  if (!MEDIA_FILE.test(file)) throw new SnapshotError(`invalid media file: ${file}`);
+  try {
+    return await fs.readFile(path.join(snapshot.dir, "media", file));
+  } catch {
+    throw new SnapshotError(`media ${file} not found in ${snapshot.version}`);
+  }
+}
+
 /** One lesson's recorded voice-over, as MP3 bytes. */
 export async function readNarration(
   snapshot: Pick<CourseSnapshot, "dir" | "version">,
@@ -363,6 +381,11 @@ export async function loadDefinition(
       }
       if (lesson.narration) {
         lesson.narration = { ...lesson.narration, audio: new Uint8Array(await readNarration(loaded, lesson.id)) };
+      }
+      if (lesson.images?.length) {
+        lesson.images = await Promise.all(
+          lesson.images.map(async (img) => ({ ...img, bytes: new Uint8Array(await readMedia(loaded, img.file)) })),
+        );
       }
       lessons.push(lesson);
     }
@@ -452,6 +475,7 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
   await fs.mkdir(path.join(tmpDir, "exercises"), { recursive: true });
   await fs.mkdir(path.join(tmpDir, "figures"), { recursive: true });
   await fs.mkdir(path.join(tmpDir, "narration"), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, "media"), { recursive: true });
 
   const checksums: Record<string, string> = {};
   const writeRaw = async (rel: string, body: string) => {
@@ -495,10 +519,23 @@ export async function writeSnapshot(input: WriteSnapshotInput): Promise<{
           narration = { ...meta, file: `${lesson.id}.mp3` };
         }
       }
-      const { narration: _incoming, ...body } = lesson;
+      // Source pictures too: one file each, shared by every lesson that
+      // shows it, and the lesson keeps what the reader and the tutor need.
+      const images: SourceImage[] = [];
+      for (const img of lesson.images ?? []) {
+        if (!MEDIA_FILE.test(img.file)) throw new SnapshotError(`invalid media file: ${img.file}`);
+        const { bytes, ...meta } = img;
+        if (!checksums[`media/${img.file}`]) {
+          if (!bytes?.byteLength) throw new SnapshotError(`picture ${img.id} in lesson ${lesson.id} has no bytes`);
+          await writeBytes(`media/${img.file}`, bytes);
+        }
+        images.push(meta);
+      }
+      const { narration: _incoming, images: _pictures, ...body } = lesson;
       await write(`lessons/${lesson.id}.json`, {
         ...body,
         ...(lesson.figures ? { figures } : {}),
+        ...(images.length ? { images } : {}),
         ...(narration ? { narration } : {}),
       });
       lessonCount++;

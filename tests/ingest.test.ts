@@ -149,8 +149,11 @@ describe("upload types", () => {
     }
   });
 
-  it("rejects binaries and anything unrecognised", () => {
-    for (const f of ["slides.pdf", "logo.png", "archive.zip", "noextension"]) {
+  it("takes PDFs and pictures, and rejects other binaries and anything unrecognised", () => {
+    for (const f of ["slides.pdf", "Diagram.PNG", "photo.jpeg", "chart.webp"]) {
+      expect(isSupportedUpload(f), f).toBe(true);
+    }
+    for (const f of ["archive.zip", "drawing.svg", "deck.pptx", "noextension"]) {
       expect(isSupportedUpload(f), f).toBe(false);
     }
   });

@@ -42,7 +42,16 @@ const nextConfig: NextConfig = {
   // The Docker image runs `node server.js`, not `next start`.
   output: "standalone",
 
-  serverExternalPackages: ["postgres", "@boxlite-ai/boxlite"],
+  // LiteParse is a native addon with PDFium beside it: loaded by Node, never bundled.
+  serverExternalPackages: ["postgres", "@boxlite-ai/boxlite", "@llamaindex/liteparse"],
+
+  experimental: {
+    serverActions: {
+      // Create uploads go through a server action: a 30 MB PDF plus a few
+      // smaller files, with room for the multipart overhead.
+      bodySizeLimit: "48mb",
+    },
+  },
 
   async headers() {
     return [

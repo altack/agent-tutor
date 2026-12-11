@@ -102,14 +102,20 @@ async function claimNext(): Promise<string | null> {
   const { db } = await import("../lib/db");
   const { sql } = await import("drizzle-orm");
 
-  // SKIP LOCKED so two builder processes never take the same job.
+  // SKIP LOCKED so two builder processes never take the same job, and never
+  // one for a course that already has a job running: every job ends in a
+  // publish numbered from the newest version, so two at once would collide.
   const rows = await db.execute<{ id: string }>(sql`
     update build_jobs
        set status = 'running', started_at = now()
      where id = (
-       select id from build_jobs
-        where status = 'queued'
-        order by created_at
+       select q.id from build_jobs q
+        where q.status = 'queued'
+          and not exists (
+            select 1 from build_jobs r
+             where r.course_id = q.course_id and r.status = 'running'
+          )
+        order by q.created_at
         for update skip locked
         limit 1
      )
@@ -209,11 +215,17 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
   const { db } = await import("../lib/db");
   const { buildJobs, courses, courseSources } = await import("../lib/db/schema");
   const { eq } = await import("drizzle-orm");
+
+  const kind = await db.query.buildJobs
+    .findFirst({ where: eq(buildJobs.id, jobId), columns: { kind: true } })
+    .then((j) => j?.kind);
+  if (kind === "narrate") return executeNarration(jobId);
   const { buildCourse, readSources } = await import("../lib/course/builder");
   const { publishSnapshot } = await import("../lib/course/publish");
   const { currentVersion, loadSnapshot } = await import("../lib/course/snapshot");
   const { openReview, closeReview } = await import("../lib/course/review-store");
   const { REVIEW_MODEL } = await import("../lib/course/course-review");
+  const { scopeLabel } = await import("../lib/course/audio-jobs");
 
   const lines: string[] = [];
   const log = (line: string) => {
@@ -295,6 +307,28 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
       review = null;
     }
 
+    // Audio, if the creator asked for it: one job per chapter, queued behind
+    // this one, so the course is usable while the voice catches up.
+    if (job.narrate) {
+      const at = Date.now();
+      await db.insert(buildJobs).values(
+        built.snapshot.phases.map((phase, i) => ({
+          courseId: job.courseId,
+          requestedBy: job.requestedBy,
+          kind: "narrate" as const,
+          scope: {
+            phaseId: phase.id,
+            phaseTitle: phase.title,
+            lessonIds: phase.lessons.map((l) => l.id),
+            label: scopeLabel({ index: i + 1, title: phase.title }),
+          },
+          // Distinct times, so the queue takes the chapters in order.
+          createdAt: new Date(at + i),
+        })),
+      );
+      log(`audio queued for ${built.snapshot.phases.length} chapter(s)`);
+    }
+
     log(`done in ${Math.round((Date.now() - started) / 1000)}s`);
     await db
       .update(buildJobs)
@@ -319,6 +353,125 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
       .update(buildJobs)
       .set({ status: "failed", finishedAt: new Date(), log: lines.join("\n") })
       .where(eq(buildJobs.id, jobId));
+  }
+}
+
+/**
+ * Record audio for the lessons a narrate job names, and publish it as a patch
+ * of the newest version: same text, now with a voice. Lessons that already
+ * have current audio are skipped; a run where none comes out fails the job.
+ *
+ * Progress goes into the row as structured JSON, about once a second, for the
+ * course page and the sidebar to draw (lib/course/audio-jobs.ts).
+ */
+async function executeNarration(jobId: string): Promise<void> {
+  const { db } = await import("../lib/db");
+  const { buildJobs, courses } = await import("../lib/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const { loadDefinition, narrationCurrent } = await import("../lib/course/snapshot");
+  const { narrateLessons } = await import("../lib/course/narration");
+  const { publishSnapshot } = await import("../lib/course/publish");
+  const { applyNarrationEvent, startProgress } = await import("../lib/course/audio-jobs");
+  type Progress = import("../lib/course/audio-jobs").NarrationProgress;
+
+  const lines: string[] = [];
+  let progress: Progress | null = null;
+  let timer: NodeJS.Timeout | null = null;
+  const save = () =>
+    db
+      .update(buildJobs)
+      .set({ log: lines.join("\n"), progress })
+      .where(eq(buildJobs.id, jobId))
+      .catch(() => undefined);
+  const soon = () => {
+    timer ??= setTimeout(() => {
+      timer = null;
+      void save();
+    }, 1_000);
+  };
+  const log = (line: string) => {
+    console.log(`  ${line}`);
+    lines.push(line);
+    soon();
+  };
+  const finish = async (status: "succeeded" | "failed", version: string | null) => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    await db
+      .update(buildJobs)
+      .set({ status, version, finishedAt: new Date(), log: lines.join("\n"), progress })
+      .where(eq(buildJobs.id, jobId));
+  };
+
+  const started = Date.now();
+  try {
+    const job = await db.query.buildJobs.findFirst({ where: eq(buildJobs.id, jobId) });
+    if (!job?.scope) throw new Error(`narrate job ${jobId} has no lessons named`);
+    const course = await db.query.courses.findFirst({ where: eq(courses.id, job.courseId) });
+    if (!course) throw new Error(`course ${job.courseId} not found`);
+    console.log(`builder: audio job ${jobId} for "${course.name}": ${job.scope.label}`);
+
+    const { version: from, snapshot } = await loadDefinition(job.courseId);
+    const named = new Set(job.scope.lessonIds);
+    const all = snapshot.phases.flatMap((p) => p.lessons).filter((l) => named.has(l.id));
+    const lessons = all.filter((l) => !narrationCurrent(l));
+    progress = startProgress(all.map((l) => l.id));
+    for (const l of all) {
+      if (!lessons.includes(l)) progress = applyNarrationEvent(progress, { type: "lesson", lesson: l.id });
+    }
+    if (lessons.length === 0) {
+      progress = { ...progress, step: "done" };
+      log(`v${from} already has audio for ${job.scope.label}`);
+      await finish("succeeded", null);
+      return;
+    }
+    log(`${job.scope.label}: recording ${lessons.length} lesson(s) of v${from}`);
+    await save();
+
+    const narrated = await narrateLessons({
+      courseName: snapshot.metadata.name,
+      audience: snapshot.metadata.targetAudience ?? "",
+      lessons,
+      instructions: null,
+      plain: job.scope.plain,
+      log,
+      on: (event) => {
+        progress = applyNarrationEvent(progress!, event);
+        soon();
+      },
+    });
+    // Anything the run never reached did not get audio.
+    for (const l of progress.lessons) {
+      if (l.step !== "done" && l.step !== "failed") {
+        progress = applyNarrationEvent(progress, { type: "lesson-failed", lesson: l.id, error: "It wasn't recorded." });
+      }
+    }
+    if (narrated === 0) {
+      // One reason for every lesson is the job's reason too.
+      const reasons = [...new Set(progress.lessons.map((l) => l.error).filter(Boolean))];
+      if (!progress.error && reasons.length === 1) progress = { ...progress, error: reasons[0] };
+      throw new Error(progress.error ?? "no lesson came out with audio");
+    }
+
+    progress = { ...progress, step: "publishing" };
+    await save();
+    const result = await publishSnapshot({
+      courseId: job.courseId,
+      creatorId: course.creatorId,
+      version: nextPatch(from),
+      snapshot: { ...snapshot, createdAt: new Date().toISOString() },
+      keepListing: true,
+    });
+    progress = { ...progress, step: "done" };
+    log(`published v${result.version} with audio for ${narrated} lesson(s) in ${Math.round((Date.now() - started) / 60_000)} min`);
+    await finish("succeeded", result.version);
+    console.log(`builder: audio job ${jobId} succeeded -> v${result.version}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    lines.push(`FAILED: ${message}`);
+    console.error(`builder: audio job ${jobId} failed —`, message);
+    if (progress && !progress.error) progress = applyNarrationEvent(progress, { type: "failed", error: "The recording stopped." });
+    await finish("failed", null).catch((e) => console.error("builder: could not record the failure —", e));
   }
 }
 
@@ -428,6 +581,7 @@ async function review(argv: string[]): Promise<void> {
   const { eq } = await import("drizzle-orm");
   const { loadDefinition } = await import("../lib/course/snapshot");
   const { readSources } = await import("../lib/course/builder");
+  const { readSourceImages, withCards } = await import("../lib/course/image-cards");
   const { reviewCourse, REVIEW_MODEL } = await import("../lib/course/course-review");
   const { openReview, closeReview } = await import("../lib/course/review-store");
   const { publishSnapshot } = await import("../lib/course/publish");
@@ -450,6 +604,13 @@ async function review(argv: string[]): Promise<void> {
     if (sources.length < (lesson.sources?.length ?? 0)) {
       log(`lesson ${lesson.id}: found ${sources.length} of ${lesson.sources?.length ?? 0} source file(s)`);
     }
+  }
+  // The reviewer checks claims about pictures against their cards, as in a
+  // build: cached ones cost nothing, a picture never read is read now.
+  const unique = [...new Map(withSources.flatMap((w) => w.sources).map((s) => [s.uri, s])).values()];
+  const cards = await readSourceImages({ sources: unique, log });
+  if (cards.size) {
+    for (const w of withSources) w.sources = w.sources.map((s) => ({ ...s, text: withCards(s.text, cards) }));
   }
 
   const before = new Map(lessons.map((l) => [l.id, JSON.stringify([l.content, l.exercise ?? null])]));
@@ -478,6 +639,8 @@ async function review(argv: string[]): Promise<void> {
         creatorId: course.creatorId,
         version,
         snapshot: { ...snapshot, createdAt: new Date().toISOString() },
+        // A fix is not a decision to list the course: a draft stays a draft.
+        keepListing: true,
       });
       log(`published v${version} with ${changed.length} revised lesson(s)${changed.some((l) => l.figures?.length) ? "; their figures were drawn from the earlier text" : ""}`);
       if (published.narrationDropped.length) {
@@ -551,6 +714,7 @@ async function narrate(argv: string[]): Promise<void> {
     creatorId: course.creatorId,
     version,
     snapshot: { ...snapshot, createdAt: new Date().toISOString() },
+    keepListing: true,
   });
   console.log(
     `builder: published ${courseId} v${result.version} with ${narrated} narrated lesson(s) ` +

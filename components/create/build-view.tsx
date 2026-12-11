@@ -10,6 +10,7 @@ import {
   CaretDownIcon,
   CheckIcon,
   FileTextIcon,
+  HeadphonesIcon,
   LockSimpleIcon,
   WarningCircleIcon,
   XIcon,
@@ -21,12 +22,16 @@ import { plural } from "@/lib/format";
 import { courseTheme } from "@/lib/ui/course-theme";
 import { CourseArt } from "@/components/ui/course-art";
 import { CourseGlyph } from "@/components/ui/glyph";
+import { AudioPanel } from "@/components/course/audio-panel";
+import type { CourseAudio } from "@/lib/course/audio-jobs";
 
 export interface BuildJobView {
   id: string;
   status: "queued" | "running" | "succeeded" | "failed";
   version: string | null;
   log: string | null;
+  /** The creator asked for audio: chapters get queued once this publishes. */
+  narrate: boolean;
   createdAt: string;
 }
 
@@ -37,6 +42,9 @@ export interface BuildViewProps {
   courseTags: string[];
   sourceTitles: string[];
   initialJob: BuildJobView;
+  /** The course's current version and its audio, once there is one. */
+  currentVersion: string | null;
+  audio: CourseAudio | null;
 }
 
 /**
@@ -46,7 +54,7 @@ export interface BuildViewProps {
  * over real state, not a substitute for it. When the builder cannot say how
  * far along it is, the page says that instead of inventing a percentage.
  */
-export function BuildView({ courseId, courseSlug, courseName, courseTags, sourceTitles, initialJob }: BuildViewProps) {
+export function BuildView({ courseId, courseSlug, courseName, courseTags, sourceTitles, initialJob, currentVersion, audio }: BuildViewProps) {
   const [job, setJob] = useState<BuildJobView>(initialJob);
   const [showLog, setShowLog] = useState(false);
   const router = useRouter();
@@ -121,6 +129,10 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
           </div>
         )}
       </section>
+
+      {ready && audio && currentVersion ? (
+        <AudioPanel courseId={courseId} version={currentVersion} initial={audio} />
+      ) : null}
 
       {failed && (
         <p className="bld-alert" role="alert">
@@ -221,6 +233,16 @@ export function BuildView({ courseId, courseSlug, courseName, courseTags, source
           <span>
             <strong>You can close this.</strong> The build keeps going and shows up in Updates when it&apos;s done,
             usually in two to four minutes.
+          </span>
+        </p>
+      )}
+
+      {live && job.narrate && (
+        <p className="bld-close">
+          <HeadphonesIcon size={16} weight="fill" />
+          <span>
+            <strong>Audio comes after.</strong> Once the lessons are ready, each chapter gets a voice in the
+            background, one at a time. You can start learning before it&apos;s done.
           </span>
         </p>
       )}

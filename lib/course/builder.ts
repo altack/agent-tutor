@@ -38,8 +38,9 @@ import { LESSON_STYLE } from "./lesson-style";
 import { canGrade, exerciseEnvironment, verifyExercises } from "./exercises";
 import { writeCourseWidgets, type WidgetBrief } from "./course-widgets";
 import { writeCheckpoints } from "./quiz";
-import { narrateLessons } from "./narration";
 import type { ReviewLog } from "./review-log";
+import { attachImages, figureInventory, readSourceImages, withCards } from "./image-cards";
+import { FIGURE_RULES } from "./lesson-figures";
 
 
 const PLAN_MODEL = process.env.BUILDER_MODEL ?? "claude-opus-5-5";
@@ -63,6 +64,8 @@ export interface BuilderSource {
   uri: string;
   title: string;
   text: string;
+  /** Where the pictures its text names are kept. Absent: it has none to show. */
+  imagesDir?: string;
 }
 
 export interface BuildPlan {
@@ -330,6 +333,8 @@ export async function planCourse(
   sources: BuilderSource[],
   instructions: string | null,
   log: (line: string) => void,
+  /** The pictures the sources carry, one line each, from `figureInventory`. */
+  figures = "",
 ): Promise<BuildPlan> {
   log(`planning from ${sources.length} source(s)`);
 
@@ -352,6 +357,9 @@ export async function planCourse(
       "clicking through its idea teaches it better than prose; most lessons get none.",
       "Mark lessons for an interactive check (widget) where a quick hands-on question",
       "catches a misunderstanding; most concept lessons deserve one.",
+      "Pictures listed under a source are real figures from it (diagrams, charts, screens), read",
+      "and checked. A lesson mapped to that source can show them: map the lessons that teach what",
+      "a figure shows to the source that holds it.",
       "",
       "The tutor you describe is a mentor: warm, patient, encouraging and curious about",
       "how the learner thinks. It treats mistakes as information, praises specifically,",
@@ -360,7 +368,8 @@ export async function planCourse(
     ].join("\n"),
     prompt:
       (instructions ? `Creator's guidance: ${instructions}\n\n` : "") +
-      `Source material inventory:\n\n${renderSources(sources, EXCERPT_CHARS)}`,
+      `Source material inventory:\n\n${renderSources(sources, EXCERPT_CHARS)}` +
+      (figures ? `\n\nPictures in the sources:\n${figures}` : ""),
   });
   const phases = (p.phases as BuildPlan["phases"]) ?? [];
   if (phases.length === 0) throw new Error("planner returned no phases");
@@ -501,6 +510,7 @@ async function writeLesson(
       "rest — a confident invention is worse than a gap.",
       "",
       LESSON_STYLE,
+      ...(sources.some((s) => s.text.includes("<figure id=")) ? ["", FIGURE_RULES] : []),
       ...(graded && canGrade(runtime) ? ["", "The exercise is graded by tests you write.", exerciseEnvironment(runtime)] : []),
     ].join("\n"),
     prompt:
@@ -608,8 +618,13 @@ export async function buildCourse(input: {
       : "runtime: no grader image with pinned packages, exercises ungraded",
   );
 
-  const plan = await planCourse(sources, instructions, log);
-  const byUri = new Map(sources.map((s) => [s.uri, s]));
+  // Pictures first: the planner and every writer read the sources with each
+  // picture's checked card where the picture was.
+  const cards = await readSourceImages({ sources, log });
+  const shown = cards.size ? sources.map((s) => ({ ...s, text: withCards(s.text, cards) })) : sources;
+
+  const plan = await planCourse(shown, instructions, log, figureInventory(sources, cards));
+  const byUri = new Map(shown.map((s) => [s.uri, s]));
 
   const flat = plan.phases.flatMap((ph) =>
     ph.lessons.map((l) => ({ phaseTitle: ph.title, phaseId: ph.id, spec: l })),
@@ -661,6 +676,9 @@ export async function buildCourse(input: {
     log("widgets: pass off (BUILDER_WIDGETS=0)");
   }
 
+  // After the review and the checks: on the text a learner will read.
+  await attachImages(lessons.map((l) => l.lesson), cards, sources, log);
+
   const phases: Phase[] = plan.phases.map((ph) => ({
     id: ph.id,
     title: ph.title,
@@ -691,22 +709,9 @@ export async function buildCourse(input: {
     log,
   );
 
-  // Narration comes last: it talks the learner through the finished text.
-  // Off unless BUILDER_NARRATION=1, because recording takes longer than the
-  // audio it makes on a laptop GPU, and it needs narration/setup.sh first.
-  // `builder narrate` records it for a published course instead.
-  if (process.env.BUILDER_NARRATION === "1") {
-    const narrated = await narrateLessons({
-      courseName: plan.metadata.name,
-      audience: plan.metadata.targetAudience,
-      lessons: lessons.map((l) => l.lesson),
-      instructions,
-      log,
-    });
-    log(`narration: ${narrated} of ${lessons.length} lesson(s) narrated`);
-  } else {
-    log("narration: off (BUILDER_NARRATION=1 records it, or run builder narrate later)");
-  }
+  // Audio is not recorded here: the course goes live first, and a build that
+  // asked for audio queues one narrate job per chapter once it is published
+  // (builder/index.ts), so the creator can start before the voice is done.
   log(`spend on plan, lessons, checks, checkpoints and repairs: ${spendSummary()} (review and figures report their own)`);
 
   const sourceManifest: { sources: SourceEntry[]; fetchedAt: string } = {
@@ -832,6 +837,8 @@ export async function readSources(
         uri: e.uri,
         title: e.title ?? path.basename(e.uri),
         text: await fs.readFile(file, "utf8"),
+        // Pictures sit in the course's folder beside its sources.
+        imagesDir: path.join(path.dirname(file), "images"),
       });
     } catch {
       // A source that vanished should not sink the whole build.

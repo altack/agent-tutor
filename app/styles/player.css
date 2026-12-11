@@ -403,6 +403,40 @@
 
 .prose .md-widget { margin: 1.6em 0; }
 .prose .md-widget:empty { display: none; }
+
+/* A picture from the sources. The image and its credit arrive through a
+   portal into .md-figure-media, which steps aside (display: contents) so
+   they take their places in the figure's own grid: picture, caption, credit. */
+.prose .md-figure {
+  display: grid; grid-template-areas: "img" "cap" "meta" "desc"; gap: 6px;
+  margin: 1.8em 0; padding: 0;
+}
+.prose .md-figure-media { display: contents; }
+.prose .md-figure-img {
+  grid-area: img; display: block; justify-self: center; max-width: 100%;
+  border-radius: 12px; overflow: hidden; background: #fff;
+  box-shadow: inset 0 0 0 1px var(--line); cursor: zoom-in;
+}
+.prose .md-figure-img img { display: block; max-width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+.prose .md-figure-img:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.prose .md-figure figcaption { grid-area: cap; margin-top: 6px; color: var(--ink-2); font-size: 0.9375rem; line-height: 1.5; }
+.prose .md-figure figcaption > * { margin: 0; display: inline; }
+.prose .md-figure figcaption[data-n]::before { content: "Figure " attr(data-n) ". "; color: var(--ink); font-weight: 600; }
+.prose .md-figure-meta {
+  grid-area: meta; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  color: var(--ink-3); font-size: 0.8125rem;
+}
+.prose .md-figure-describe {
+  padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.prose .md-figure-describe:hover { color: var(--ink); }
+.prose .md-figure-describe:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.prose .md-figure-desc {
+  grid-area: desc; margin: 4px 0 0 !important; padding: 10px 14px; border-radius: 12px;
+  background: var(--surface-2); color: var(--ink-2); font-size: 0.875rem;
+}
+.prose .md-figure-desc[hidden] { display: none; }
 @keyframes md-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .prose .md-tab-panel.is-active { animation: none; }

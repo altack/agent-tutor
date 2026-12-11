@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { ArrowLeftIcon, ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/lib/db";
 import { buildJobs, courseSources } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
 import { ownedCourse } from "@/lib/course/owner";
 import { BuildView } from "@/components/create/build-view";
+import { loadCourseAudio } from "@/lib/course/audio-status";
 
 export const dynamic = "force-dynamic";
 
@@ -27,10 +28,16 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
   const [sources, job] = await Promise.all([
     db.query.courseSources.findMany({ where: eq(courseSources.courseId, courseId) }),
     db.query.buildJobs.findFirst({
-      where: eq(buildJobs.courseId, courseId),
+      where: and(eq(buildJobs.courseId, courseId), eq(buildJobs.kind, "build")),
       orderBy: desc(buildJobs.createdAt),
     }),
   ]);
+  // Once a version exists, its audio: queued by a build that asked for it, or
+  // added from here on demand.
+  const audio =
+    job?.status === "succeeded" && course.currentVersion
+      ? await loadCourseAudio(course.id, course.currentVersion)
+      : null;
 
   return (
     <div className="pg bld-page">
@@ -57,8 +64,11 @@ export default async function BuildPage({ params }: { params: Promise<{ courseId
             status: job.status,
             version: job.version,
             log: job.log,
+            narrate: job.narrate,
             createdAt: job.createdAt.toISOString(),
           }}
+          currentVersion={course.currentVersion}
+          audio={audio}
         />
       ) : course.currentVersion ? (
         // Built outside the build queue (seeded or imported), so there is no

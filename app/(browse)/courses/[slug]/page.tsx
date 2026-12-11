@@ -28,6 +28,9 @@ import { CourseGlyph } from "@/components/ui/glyph";
 import { Avatar, LEVEL, Ring } from "@/components/ui/bits";
 import { CopyLink } from "@/components/course/copy-link";
 import { PublishToggle } from "@/components/course/publish-toggle";
+import { AudioPanel } from "@/components/course/audio-panel";
+import { CourseTabs } from "@/components/course/course-tabs";
+import { loadCourseAudio } from "@/lib/course/audio-status";
 
 export const dynamic = "force-dynamic";
 
@@ -66,8 +69,15 @@ const TAUGHT = [
   },
 ];
 
-export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CoursePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { slug } = await params;
+  const { tab } = await searchParams;
   const user = await getUser();
   const course = await findCourse(slug, user?.id ?? null);
   if (!course) notFound();
@@ -94,6 +104,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
   const theme = courseTheme(course.id, [course.name, ...course.tags]);
   const isOwner = user?.id === course.creatorId;
+  // The owner's audio controls; nobody else sees how the voice gets made.
+  const audio = isOwner && course.currentVersion ? await loadCourseAudio(course.id, course.currentVersion) : null;
   const done = new Set(enrolled ? (prog?.completedLessons ?? []) : []);
   const lessons = snapshot?.phases.flatMap((p) => p.lessons) ?? [];
   const totalMinutes = lessons.reduce((n, l) => n + (l.estimatedMinutes || 0), 0);
@@ -107,6 +119,82 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const sources = (snapshot?.sourceManifest.sources ?? []).filter((s) => s.title || s.type === "url");
   const audience = snapshot?.metadata.targetAudience?.trim();
   const prereqs = snapshot?.metadata.prerequisites ?? [];
+
+  const lessonsView = (
+    <>
+      <div className="cp-sec-head">
+        <h2 id="cp-h-cover" className="pg-sec-title">
+          What you&apos;ll learn
+        </h2>
+        {course.currentVersion ? (
+          <span className="cp-sec-note">You stay on v{course.currentVersion}, even if it&apos;s rebuilt.</span>
+        ) : null}
+      </div>
+
+      {snapshot ? (
+        <div className="cp-phases ui-stagger">
+          {snapshot.phases.map((phase, pi) => {
+            const mins = phase.lessons.reduce((m, l) => m + (l.estimatedMinutes || 0), 0);
+            const phaseDone = phase.lessons.filter((l) => done.has(l.id)).length;
+            const complete = enrolled && phaseDone === phase.lessons.length;
+            return (
+              <details key={phase.id} className="cp-phase" open data-complete={complete || undefined}>
+                <summary>
+                  <span className="cp-phase-n">{complete ? <CheckIcon size={14} weight="bold" /> : pi + 1}</span>
+                  <span className="cp-phase-title">
+                    <b>{phase.title}</b>
+                    <small>
+                      {plural(phase.lessons.length, "lesson")}
+                      {mins ? ` · ${minutesLabel(mins)}` : ""}
+                      {enrolled && phaseDone > 0 && !complete ? ` · ${phaseDone} done` : ""}
+                    </small>
+                  </span>
+                  <CaretDownIcon size={16} className="cp-phase-caret" />
+                </summary>
+                <ol className="cp-lessons">
+                  {phase.lessons.map((l) => {
+                    const isDone = done.has(l.id);
+                    const here = current?.id === l.id;
+                    return (
+                      <li key={l.id} data-done={isDone || undefined} data-here={here || undefined}>
+                        <span className="cp-lesson-mark">
+                          {isDone ? <CheckIcon size={11} weight="bold" /> : l.id}
+                        </span>
+                        <span className="cp-lesson-main">
+                          <span className="cp-lesson-title">{l.title}</span>
+                          {l.objectives?.[0] ? <span className="cp-lesson-obj">{l.objectives[0]}</span> : null}
+                        </span>
+                        <span className="cp-lesson-meta">
+                          {here ? <span className="ui-badge cp-here">You are here</span> : null}
+                          {exercises.has(l.id) ? (
+                            <span className="cp-ex" title="Has a graded exercise">
+                              <CodeIcon size={12} weight="bold" /> Exercise
+                            </span>
+                          ) : null}
+                          {l.estimatedMinutes ? <span className="cp-mins">{l.estimatedMinutes} min</span> : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </details>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="ui-empty">
+          <p className="ui-empty-title">
+            {course.currentVersion ? "Couldn't load the lessons" : "No lessons yet"}
+          </p>
+          <p className="ui-empty-body">
+            {course.currentVersion
+              ? `The files for v${course.currentVersion} are missing on this server.`
+              : "They show up here once the course is built."}
+          </p>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className={`pg cp-page tone-${theme.tone}`}>
@@ -226,76 +314,17 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
       <div className="cp-body">
         <section className="cp-main" aria-labelledby="cp-h-cover">
-          <div className="cp-sec-head">
-            <h2 id="cp-h-cover" className="pg-sec-title">
-              What you&apos;ll learn
-            </h2>
-            {course.currentVersion ? (
-              <span className="cp-sec-note">You stay on v{course.currentVersion}, even if it&apos;s rebuilt.</span>
-            ) : null}
-          </div>
-
-          {snapshot ? (
-            <div className="cp-phases ui-stagger">
-              {snapshot.phases.map((phase, pi) => {
-                const mins = phase.lessons.reduce((m, l) => m + (l.estimatedMinutes || 0), 0);
-                const phaseDone = phase.lessons.filter((l) => done.has(l.id)).length;
-                const complete = enrolled && phaseDone === phase.lessons.length;
-                return (
-                  <details key={phase.id} className="cp-phase" open data-complete={complete || undefined}>
-                    <summary>
-                      <span className="cp-phase-n">{complete ? <CheckIcon size={14} weight="bold" /> : pi + 1}</span>
-                      <span className="cp-phase-title">
-                        <b>{phase.title}</b>
-                        <small>
-                          {plural(phase.lessons.length, "lesson")}
-                          {mins ? ` · ${minutesLabel(mins)}` : ""}
-                          {enrolled && phaseDone > 0 && !complete ? ` · ${phaseDone} done` : ""}
-                        </small>
-                      </span>
-                      <CaretDownIcon size={16} className="cp-phase-caret" />
-                    </summary>
-                    <ol className="cp-lessons">
-                      {phase.lessons.map((l) => {
-                        const isDone = done.has(l.id);
-                        const here = current?.id === l.id;
-                        return (
-                          <li key={l.id} data-done={isDone || undefined} data-here={here || undefined}>
-                            <span className="cp-lesson-mark">
-                              {isDone ? <CheckIcon size={11} weight="bold" /> : l.id}
-                            </span>
-                            <span className="cp-lesson-main">
-                              <span className="cp-lesson-title">{l.title}</span>
-                              {l.objectives?.[0] ? <span className="cp-lesson-obj">{l.objectives[0]}</span> : null}
-                            </span>
-                            <span className="cp-lesson-meta">
-                              {here ? <span className="ui-badge cp-here">You are here</span> : null}
-                              {exercises.has(l.id) ? (
-                                <span className="cp-ex" title="Has a graded exercise">
-                                  <CodeIcon size={12} weight="bold" /> Exercise
-                                </span>
-                              ) : null}
-                              {l.estimatedMinutes ? <span className="cp-mins">{l.estimatedMinutes} min</span> : null}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </details>
-                );
-              })}
-            </div>
+          {audio && course.currentVersion ? (
+            <CourseTabs
+              initial={tab === "audio" ? "audio" : "lessons"}
+              lessonCount={lessonCount}
+              audioLabel={`${audio.ready}/${audio.total}`}
+              audioLive={audio.live}
+              lessons={lessonsView}
+              audio={<AudioPanel courseId={course.id} version={course.currentVersion} initial={audio} />}
+            />
           ) : (
-            <div className="ui-empty">
-              <p className="ui-empty-title">
-                {course.currentVersion ? "Couldn't load the lessons" : "No lessons yet"}
-              </p>
-              <p className="ui-empty-body">
-                {course.currentVersion
-                  ? `The files for v${course.currentVersion} are missing on this server.`
-                  : "They show up here once the course is built."}
-              </p>
-            </div>
+            lessonsView
           )}
         </section>
 

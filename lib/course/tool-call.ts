@@ -21,9 +21,10 @@ function record(model: string, usage: Anthropic.Usage): void {
 
 /**
  * USD per million tokens, input and output; cache reads 0.1x input, writes
- * 1.25x. Opus 5.5's list price, used for any model not named here.
+ * 1.25x (Opus and Sonnet 5.5 read cache at 0.05x, so this errs high). Opus
+ * 5.5's list price is used for any model not named here.
  */
-const PRICES: Record<string, [number, number]> = { "claude-opus-5-5": [4, 20] };
+const PRICES: Record<string, [number, number]> = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10] };
 
 /** One line on what callTool has spent since the process started. */
 export function spendSummary(): string {
@@ -56,7 +57,8 @@ export async function callTool(req: {
   maxTokens: number;
   system: string;
   tool: Anthropic.Tool;
-  prompt: string;
+  /** Text, or content blocks when the model must see a picture. */
+  prompt: string | Anthropic.ContentBlockParam[];
 }): Promise<Record<string, unknown>> {
   const name = req.tool.name;
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: req.prompt }];

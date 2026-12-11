@@ -4,6 +4,7 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { courseSources } from "@/lib/db/schema";
+import { imageFileName, type SourceImageFile } from "./source-images";
 
 /**
  * The shared tail of every ingestion path.
@@ -61,7 +62,7 @@ export class DuplicateSource extends Error {
 
 export async function storeSource(
   course: { id: string },
-  input: { title: string; text: string; type: string },
+  input: { title: string; text: string; type: string; images?: SourceImageFile[] },
 ): Promise<void> {
   const hash = createHash("sha256").update(input.text).digest("hex");
 
@@ -79,6 +80,19 @@ export async function storeSource(
   const abs = path.join(uploadRoot(), rel);
   await fs.mkdir(path.dirname(abs), { recursive: true });
   await fs.writeFile(abs, input.text, "utf8");
+
+  // Pictures go beside the text, named by their hash, so two sources that
+  // carry the same figure share one file. A file already there is the same
+  // bytes by construction, and is left alone.
+  if (input.images?.length) {
+    const dir = path.join(uploadRoot(), course.id, "images");
+    await fs.mkdir(dir, { recursive: true });
+    for (const img of input.images) {
+      await fs.writeFile(path.join(dir, imageFileName(img.id)), img.bytes, { flag: "wx" }).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== "EEXIST") throw err;
+      });
+    }
+  }
 
   await db.insert(courseSources).values({
     courseId: course.id,

@@ -8,6 +8,7 @@ import {
   ArrowSquareOutIcon,
   CheckIcon,
   FileTextIcon,
+  HeadphonesIcon,
   LinkSimpleIcon,
   ShieldCheckIcon,
   SparkleIcon,
@@ -42,8 +43,12 @@ const IDEAS = [
   "Conversational Italian for a trip",
 ];
 
+/** Mirrors `UPLOAD_ACCEPT` in lib/course/ingest.ts, which this client file cannot import. */
 const ACCEPT =
-  ".md,.markdown,.txt,.rst,.adoc,.org,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.kt,.cs,.sql,.sh,.yml,.yaml,.json,.toml,.html,.css";
+  ".pdf,.png,.jpg,.jpeg,.webp,.gif,.md,.markdown,.txt,.rst,.adoc,.org,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.kt,.cs,.sql,.sh,.yml,.yaml,.json,.toml,.html,.css";
+
+const fileSize = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 const STEPS = ["Goal", "Sources", "Shape"] as const;
 
@@ -81,6 +86,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
   const [over, setOver] = useState(false);
   const [level, setLevel] = useState<Level>("some");
   const [pace, setPace] = useState<Pace>("weeks");
+  const [narrate, setNarrate] = useState(false);
 
   const goalRef = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -178,6 +184,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
         <form action={action} className="make-form">
           <input type="hidden" name="level" value={level} />
           <input type="hidden" name="pace" value={pace} />
+          <input type="hidden" name="narrate" value={narrate ? "on" : ""} />
 
           {/* -- 1. Goal ---------------------------------------------------- */}
           <section className="make-step" hidden={step !== 0} aria-labelledby="make-h-0">
@@ -296,8 +303,8 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               {(
                 [
                   ["paste", "Paste text", "Notes, docs, a transcript", TextAlignLeftIcon],
-                  ["link", "A web page", "We keep just the text", LinkSimpleIcon],
-                  ["files", "Files", "Text or code, 2 MB each", FileTextIcon],
+                  ["link", "A web page", "Its text and its figures", LinkSimpleIcon],
+                  ["files", "Files", "PDFs, pictures, text or code", FileTextIcon],
                 ] as const
               ).map(([id, label, sub, Icon]) => (
                 <button
@@ -383,7 +390,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                   <UploadSimpleIcon size={22} weight="bold" />
                 </span>
                 <strong>Drop files here</strong>
-                <span>Markdown, text or code, up to 2 MB each. For a PDF, paste the text instead.</span>
+                <span>PDFs up to 30 MB, pictures up to 8 MB, text or code up to 2 MB. Figures in them are used in the lessons.</span>
                 <button type="button" className="ui-btn outline sm" onClick={() => fileInput.current?.click()}>
                   Choose files
                 </button>
@@ -404,7 +411,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                     <li key={`${f.name}-${f.size}`} className="ui-rise">
                       <FileTextIcon size={16} />
                       <span className="make-file-name">{f.name}</span>
-                      <span className="make-file-size">{Math.max(1, Math.round(f.size / 1024))} KB</span>
+                      <span className="make-file-size">{fileSize(f.size)}</span>
                       <button
                         type="button"
                         className="ui-icon-btn plain sm"
@@ -479,6 +486,28 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               </div>
             </fieldset>
 
+            <button
+              type="button"
+              role="switch"
+              aria-checked={narrate}
+              className="make-audio"
+              onClick={() => setNarrate((v) => !v)}
+            >
+              <span className="make-audio-icon" aria-hidden="true">
+                <HeadphonesIcon size={20} weight="fill" />
+              </span>
+              <span className="make-audio-text">
+                <strong>Narrate the lessons</strong>
+                <span>
+                  A voice reads each lesson with you, in step with the text. It&apos;s recorded after the course is
+                  ready, one chapter at a time, so you can start right away. You can also add it later.
+                </span>
+              </span>
+              <span className="make-switch" aria-hidden="true">
+                <span />
+              </span>
+            </button>
+
             <div className="ui-field">
               <label className="ui-label" htmlFor="make-outcome">
                 What does done look like? <span className="ui-faint">Optional</span>
@@ -539,7 +568,10 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               {title || "Your course"}
             </strong>
             <span className="make-card-foot">
-              <span>{PACES.find((p) => p.id === pace)!.label}</span>
+              <span>
+                {PACES.find((p) => p.id === pace)!.label}
+                {narrate ? " · Narrated" : ""}
+              </span>
               <span>
                 {sourceCount > 0 ? `${sourceCount} source${sourceCount === 1 ? "" : "s"}` : "No sources yet"}
               </span>
@@ -574,6 +606,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               <li>Lessons get planned around your goal</li>
               <li>Lessons, exercises and diagrams get written</li>
               <li>A second AI checks each lesson against your sources</li>
+              {narrate && <li>Each chapter gets a voice, in the background</li>}
             </ol>
           </div>
 

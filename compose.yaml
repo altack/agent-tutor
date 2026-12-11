@@ -14,6 +14,11 @@
 #     deployment surface.
 #
 # Both processes that boot microVMs need /dev/kvm. Nothing else does.
+#
+# Data lives in named volumes only, never host folders: Postgres, git's clone
+# and the snapshot writer all chmod, which folders shared from a Windows or Mac
+# host refuse (Podman and Docker Desktop alike). `compose down` keeps them;
+# `down -v` deletes them.
 
 services:
   next:
@@ -39,17 +44,17 @@ services:
     volumes:
       # Read-only by design. This mount, not the agent's cooperation, is what
       # makes snapshot immutability a kernel-enforced property (§8.5, §11.3).
-      - ./data/snapshots:/var/agenttutor/snapshots:ro
-      - ./data/uploads:/var/agenttutor/uploads
+      - snapshots:/var/agenttutor/snapshots:ro
+      - uploads:/var/agenttutor/uploads
       # Repository copies: the app clones (the token never leaves its memory),
       # the builder reads and deletes. Both write, unlike uploads.
-      - ./data/checkouts:/var/agenttutor/checkouts
+      - checkouts:/var/agenttutor/checkouts
     devices:
       # GraderSandbox boots a Boxlite microVM per learner session.
       - /dev/kvm
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   builder:
     # The ONLY writer of snapshots/. Same image, different entrypoint and
@@ -75,24 +80,38 @@ services:
       SANDBOX_ENABLED: "true"
       NODE_ENV: production
     volumes:
-      - ./data/snapshots:/var/agenttutor/snapshots:rw
-      - ./data/uploads:/var/agenttutor/uploads:ro
-      - ./data/checkouts:/var/agenttutor/checkouts:rw
+      - snapshots:/var/agenttutor/snapshots:rw
+      - uploads:/var/agenttutor/uploads:ro
+      - checkouts:/var/agenttutor/checkouts:rw
     devices:
       # BuilderSandbox runs creator-supplied source material — the platform's
       # only untrusted-input-with-broad-authority path (§15.3).
       - /dev/kvm
     depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: ["builder"]
+
+  # Brings the database up to lib/db/migrations, then exits; the app and the
+  # builder start after it. Migrations already applied are skipped.
+  migrate:
+    build:
+      context: .
+      target: runner
+    command: ["node", "dist/builder.js", "migrate"]
+    environment:
+      DATABASE_URL: postgres://agenttutor:${PG_PASSWORD}@postgres:5432/agenttutor
+      NODE_ENV: production
+    depends_on:
       postgres:
         condition: service_healthy
-    profiles: ["builder"]
 
   # Runs the local model that reads repositories (lib/course/repo/ollama.ts).
   # Models live on the volume, so the download happens once.
   ollama:
     image: ollama/ollama
     volumes:
-      - ./data/ollama:/root/.ollama
+      - ollama:/root/.ollama
     # On a host with an NVIDIA GPU and the container toolkit, uncomment:
     # deploy:
     #   resources:
@@ -111,9 +130,16 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - ./data/pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agenttutor -d agenttutor"]
       interval: 5s
       timeout: 5s
       retries: 20
+
+volumes:
+  pgdata:
+  snapshots:
+  uploads:
+  checkouts:
+  ollama:

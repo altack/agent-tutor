@@ -379,7 +379,9 @@ Built with Podman: the image holds the SDK and its Linux binary, which runs.
 It needed two fixes on the way: `patches/` copied into both install stages,
 and `lib/db` opening the database on first use (it threw on import without
 `DATABASE_URL`, which `next build` hits). Compose's builder service now runs
-`work`.
+`work`. A real build of is-plain-obj then ran in the containers (sandbox off)
+and published in 394 s; compose now keeps its data in named volumes and
+creates its tables with a `migrate` service.
 
 ## Later (phase 4, not this session)
 

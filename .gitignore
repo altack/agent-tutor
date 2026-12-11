@@ -6,11 +6,9 @@ next-env.d.ts
 *.tsbuildinfo
 
 # Bind-mounted volumes — never in git (§16.2)
-data/pgdata/*
 data/snapshots/*
 data/uploads/*
 data/checkouts/*
-data/ollama/*
 # Built grader images (OCI layouts), from `pnpm grader:image`
 data/images/*
 # A trial build for /dev/lesson to render.

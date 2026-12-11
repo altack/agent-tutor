@@ -115,8 +115,19 @@ under "10 and 11 Dec" near the end of this file.
   install (`prod-deps`) instead of Next's traced subset, because the builder
   loads the Agent SDK and its native binary. Compose's builder ran
   `dist/builder.js` with no command, which prints the usage and exits; it runs
-  `work` now. Not tried yet: `compose up` with Postgres, `/dev/kvm` and a
-  real build inside the containers.
+  `work` now.
+- **`compose up` and a real build in containers** (Windows Podman, Hyper-V):
+  is-plain-obj, Sonnet reading the copy, published in 394 s for $2.09, the
+  app's snapshot mount read-only as designed. It needed three things by hand,
+  so compose changed at the root for two of them: data moved to named volumes
+  (Postgres, git's clone and the snapshot writer chmod, which Windows and Mac
+  folders refuse; claudio's compose says the same), and a one-shot `migrate`
+  service (`node dist/builder.js migrate`, Drizzle's migrator) creates the
+  tables before the app and builder start; the image has no drizzle-kit. The
+  third stays: Hyper-V gives the Podman VM no `/dev/kvm`, so compose runs
+  whole only on a Linux host with KVM. The user chose not to set up Podman in
+  WSL or a WSL-backed Podman machine for it; a sandbox-in-container run waits
+  for a real Linux server.
 - **Database wiped** (`pnpm db:reset --yes`, the user's call): only the seed
   course and the demo learner remain.
 - **Later, when the user asks:** lfm3-audio through Ollama's

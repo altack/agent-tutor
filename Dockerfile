@@ -42,8 +42,8 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/dist ./dist
-# Migrations travel with the image so `docker compose exec next pnpm db:migrate`
-# has something to apply.
+# Migrations travel with the image: compose's migrate service applies them
+# (`node dist/builder.js migrate`, Drizzle's migrator) before the app starts.
 COPY --from=build /app/lib/db/migrations ./lib/db/migrations
 # The Anatomy skill, for the builder's figure pass (lib/course/figures.ts). It
 # is mounted read-only into the workshop box, so it travels whole: kit,

@@ -9,6 +9,7 @@
  *
  * Usage:
  *   node dist/builder.js work                  drain build_jobs, forever
+ *   node dist/builder.js migrate               apply lib/db/migrations not yet applied
  *   node dist/builder.js run <jobId> [--sources <dir>]
  *                                              run one job and exit; --sources reads
  *                                              the course's sources from another root
@@ -61,6 +62,9 @@ async function main(): Promise<void> {
     case "narrate":
       await narrate(args);
       break;
+    case "migrate":
+      await migrateDatabase();
+      break;
     case "reap": {
       const removed = await reapOrphanSnapshots();
       console.log(
@@ -76,6 +80,7 @@ async function main(): Promise<void> {
           "AgentTutor builder — the only writer of snapshots/",
           "",
           "  work                     drain queued build jobs, forever",
+          "  migrate                  apply lib/db/migrations that the database hasn't had yet",
           "  run <jobId>              run a single job and exit",
           "  publish <definition.json>  write an immutable snapshot directly",
           "  list [courseId]          show published snapshots",
@@ -94,6 +99,21 @@ async function main(): Promise<void> {
       );
       process.exitCode = command ? 1 : 0;
   }
+}
+
+/**
+ * Brings the database up to `lib/db/migrations`, with Drizzle's own migrator
+ * (a production dependency, unlike drizzle-kit). Migrations already applied
+ * are skipped, so it is safe on every start. Compose runs it once, before the
+ * app and the builder. Development pushes the schema instead (`pnpm db:push`),
+ * so a development database has no migration history to run this against.
+ */
+async function migrateDatabase(): Promise<void> {
+  const path = await import("node:path");
+  const { db } = await import("../lib/db");
+  const { migrate } = await import("drizzle-orm/postgres-js/migrator");
+  await migrate(db, { migrationsFolder: path.resolve("lib/db/migrations") });
+  console.log("database is up to date with lib/db/migrations");
 }
 
 // --- Queue ------------------------------------------------------------------

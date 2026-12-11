@@ -25,8 +25,9 @@ pnpm dev
 ```
 
 `db:push` diffs the live database against the schema and applies the
-difference. `db:generate` plus `db:migrate` are still there for when a change
-needs to be reviewed as a file, but nothing requires them.
+difference. **A schema change still needs `pnpm db:generate`**: the container
+deployment builds its database from the files in `lib/db/migrations`, not from
+the schema.
 
 Sign up at `/login?mode=signup`. Creating a course makes you a creator; no
 separate application step.
@@ -48,17 +49,29 @@ talks to.
 
 ```bash
 podman build --target runner -t agent-tutor .     # or docker build
+podman compose --profile builder up -d            # or docker compose
 ```
 
-One image for both processes: `node server.js` is the app, `node
-dist/builder.js work` the builder; `compose.yaml` runs them with Postgres and
-Ollama. It holds every production package rather than what Next traced,
+One image for every process: `node server.js` is the app, `node
+dist/builder.js work` the builder, and `node dist/builder.js migrate` a
+one-shot step that brings the database up to `lib/db/migrations` (Drizzle's
+migrator) before either starts; `compose.yaml` runs them with Postgres and
+Ollama. Data lives in named volumes (`pgdata`, `snapshots`, `uploads`,
+`checkouts`, `ollama`), not in `./data`: Postgres, git and the snapshot writer
+all chmod, which folders shared from a Windows or Mac host refuse. `compose
+down` keeps them; `down -v` deletes them.
+
+**Compose needs a Linux host with `/dev/kvm`**, which it passes to the app and
+the builder for the sandbox. Podman and Docker Desktop on Windows run a
+Hyper-V VM without it, so `up` stops there at the device. The image holds every production package rather than what Next traced,
 because the builder loads the Claude Agent SDK and its native Claude Code
 binary; git, for repository sources; both skills, the narration renderer and
 the migrations. No `.env` goes in, and the build needs no database: the
 database opens on the first query, not on import. Built with Podman 6.1.4 on
 11 Dec: 1.4 GB, the SDK's binary runs (Claude Code 2.1.341), the server
-starts and serves pages, the builder's loop starts.
+starts and serves pages, the builder's loop starts. A real repository build
+ran in these containers the same evening, Claude reading the copy, to a
+published course in 394 s; that run had the sandbox off, on Windows.
 
 ### Starting over
 

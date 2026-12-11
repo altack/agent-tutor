@@ -226,6 +226,7 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
   const { openReview, closeReview } = await import("../lib/course/review-store");
   const { REVIEW_MODEL } = await import("../lib/course/course-review");
   const { scopeLabel } = await import("../lib/course/audio-jobs");
+  const { CHOSEN_NAME } = await import("../lib/course/goal-check");
 
   const lines: string[] = [];
   const log = (line: string) => {
@@ -249,6 +250,9 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
   try {
     const job = await db.query.buildJobs.findFirst({ where: eq(buildJobs.id, jobId) });
     if (!job) throw new Error(`job ${jobId} not found`);
+    // The app's notes on the sources (what could not be read) stay on top;
+    // anything else is an earlier attempt's progress and starts over.
+    lines.push(...(job.log ?? "").split("\n").filter((l) => l.startsWith("note: ")));
 
     const course = await db.query.courses.findFirst({
       where: eq(courses.id, job.courseId),
@@ -286,6 +290,10 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
       review,
       runtime,
     });
+
+    // A name the creator chose (suggested at Create, kept or changed by them)
+    // stays; a stand-in cut from the goal gives way to the plan's name.
+    if (job.instructions?.includes(CHOSEN_NAME)) built.snapshot.metadata.name = course.name;
 
     const version = nextVersion(await currentVersion(job.courseId));
     log(`publishing v${version}`);

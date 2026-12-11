@@ -101,9 +101,15 @@ pnpm typecheck
 
 ## Creating a course
 
-`/create` → say what you want to learn → add your sources → **Build**. Sources
-come from pasted text, a fetched URL (a page or a PDF), or uploaded files: PDFs,
-pictures, text and code. The figures in them come along: the builder reads each
+`/create` → say what you want to learn (up to 5,000 characters; Claude Haiku
+checks it can be built from, and suggests a title, and a level and pace when the
+goal says) → add your sources → shape it (keep, change or re-suggest the title)
+→ **Build**. Sources
+come from pasted text, up to 20 web pages (each read once, however it's spelt;
+a page can be a PDF), or uploaded files: PDFs,
+pictures, text and code. Pages that pasted text or a markdown file links to are
+read too, one level deep (up to 20), and anything that couldn't be read is
+noted at the top of the build log. The figures in them come along: the builder reads each
 picture, checks what it read, and lessons show the useful ones beside the
 paragraph that uses them (see "Pictures from the sources" below). The owner
 publishes or unpublishes a course from its own page; there is no separate

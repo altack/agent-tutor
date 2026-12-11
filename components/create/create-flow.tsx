@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  ArrowsClockwiseIcon,
   ArrowSquareOutIcon,
   CheckIcon,
   FileTextIcon,
   HeadphonesIcon,
   LinkSimpleIcon,
+  PlusIcon,
   ShieldCheckIcon,
   SparkleIcon,
   TextAlignLeftIcon,
@@ -17,10 +19,11 @@ import {
   WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { createFromGoal, matchGoal, type GoalState } from "@/app/actions/goal";
+import { createFromGoal, matchGoal, reviewGoal, type GoalState } from "@/app/actions/goal";
 import type { CourseCard } from "@/lib/discovery";
 import { courseTheme } from "@/lib/ui/course-theme";
 import { CourseArt } from "@/components/ui/course-art";
+import { MAX_PAGES, pageKey } from "@/lib/course/page-key";
 import { CourseGlyph } from "@/components/ui/glyph";
 import { themeOf } from "@/components/course/course-card";
 
@@ -56,14 +59,9 @@ type Source = "paste" | "link" | "files";
 type Level = (typeof LEVELS)[number]["id"];
 type Pace = (typeof PACES)[number]["id"];
 
-/** The server's placeholder title, mirrored so the preview says the same. */
-function workingTitle(goal: string): string {
-  const clean = goal.replace(/\s+/g, " ").trim().replace(/^(teach me|help me|i want to)\s+/i, "");
-  const short = clean.length > 58 ? `${clean.slice(0, 58).trimEnd()}...` : clean;
-  return short.charAt(0).toUpperCase() + short.slice(1);
-}
-
 const URL_LIKE = /^https?:\/\/[^\s/]+\.[^\s]+$/i;
+
+const GOAL_MAX = 5_000;
 
 /**
  * Making a course.
@@ -81,20 +79,62 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
   const [matches, setMatches] = useState<CourseCard[]>([]);
   const [source, setSource] = useState<Source>("paste");
   const [text, setText] = useState("");
-  const [url, setUrl] = useState("");
+  // Web pages: one box each, up to MAX_PAGES. Ids keep a box's focus and
+  // text in place when one above it is removed.
+  const [pages, setPages] = useState<{ id: number; url: string }[]>([{ id: 0, url: "" }]);
+  const pageId = useRef(1);
+  const pageInputs = useRef(new Map<number, HTMLInputElement>());
+  const focusPage = useRef<number | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const [level, setLevel] = useState<Level>("some");
   const [pace, setPace] = useState<Pace>("weeks");
   const [narrate, setNarrate] = useState(false);
+  // Leaving step 1 checks the goal (Haiku): one that can't be built from
+  // stops there with the reason; a usable one comes back with a title, and a
+  // level and a pace when it says so. The creator's own choices always win.
+  const [checking, setChecking] = useState(false);
+  const [goalProblem, setGoalProblem] = useState<string | null>(null);
+  const checkedFor = useRef("");
+  const [title, setTitle] = useState("");
+  const [titleBy, setTitleBy] = useState<"ai" | "you" | null>(null);
+  const [levelBy, setLevelBy] = useState<"ai" | "you" | null>(null);
+  const [paceBy, setPaceBy] = useState<"ai" | "you" | null>(null);
+  const [naming, setNaming] = useState(false);
+  const [namingFailed, setNamingFailed] = useState(false);
+  const naming_ = useRef(0);
 
   const goalRef = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const headings = useRef<(HTMLHeadingElement | null)[]>([]);
 
   const goalOk = goal.trim().length >= 12;
-  const has = { paste: text.trim().length >= 20, link: URL_LIKE.test(url.trim()), files: files.length > 0 };
-  const sourceCount = Number(has.paste) + Number(has.link) + files.length;
+  // Each box: an address, not one yet, or a page already given above (the
+  // server holds the same rule; a repeat is not submitted).
+  const pageRows = pages.map((p, i) => {
+    const t = p.url.trim();
+    const valid = URL_LIKE.test(t);
+    const key = valid ? pageKey(t) : null;
+    const twice = key !== null && pages.slice(0, i).some((q) => URL_LIKE.test(q.url.trim()) && pageKey(q.url) === key);
+    return { ...p, empty: !t, valid, twice };
+  });
+  const pageCount = pageRows.filter((r) => r.valid && !r.twice).length;
+  const has = { paste: text.trim().length >= 20, link: pageCount > 0, files: files.length > 0 };
+  const sourceCount = Number(has.paste) + pageCount + files.length;
+
+  const addPage = () => {
+    if (pages.length >= MAX_PAGES) return;
+    const id = pageId.current++;
+    focusPage.current = id;
+    setPages((list) => [...list, { id, url: "" }]);
+  };
+  const removePage = (id: number) =>
+    setPages((list) => (list.length > 1 ? list.filter((p) => p.id !== id) : [{ id: pageId.current++, url: "" }]));
+  useEffect(() => {
+    if (focusPage.current === null) return;
+    pageInputs.current.get(focusPage.current)?.focus();
+    focusPage.current = null;
+  }, [pages.length]);
   const materialOk = has.paste || has.link || has.files;
 
   // The preview's colours follow the goal once typing pauses, not per key.
@@ -124,16 +164,83 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
     const el = goalRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 360)}px`;
   }, [goal]);
 
-  const go = (to: number) => {
+  /** "Suggest another": the title only; level and pace stay as they are. */
+  const suggest = (avoid?: string) => {
+    const n = ++naming_.current;
+    setNaming(true);
+    setNamingFailed(false);
+    void reviewGoal(goal.trim(), avoid)
+      .catch(() => null)
+      .then((v) => {
+        if (n !== naming_.current) return;
+        setNaming(false);
+        if (!v?.usable || !v.title) return setNamingFailed(true);
+        setTitle(v.title);
+        setTitleBy("ai");
+      });
+  };
+
+  const show = (to: number) => {
     setStep(to);
     window.setTimeout(() => headings.current[to]?.focus(), 30);
   };
 
+  /** Leave the goal step through the check, unless this goal passed it. */
+  const leaveGoal = async (to: number) => {
+    const asked = goal.trim();
+    if (!goalOk || checking) return;
+    if (checkedFor.current === asked) return show(to);
+    // Also retires a title suggestion still on its way, so its spinner goes.
+    const n = ++naming_.current;
+    setNaming(false);
+    setChecking(true);
+    setGoalProblem(null);
+    const v = await reviewGoal(asked).catch(() => null);
+    setChecking(false);
+    if (n !== naming_.current) return;
+    if (v && !v.usable) {
+      setGoalProblem(v.message);
+      goalRef.current?.focus();
+      return;
+    }
+    // A check that couldn't be made lets the creator on; the server asks again.
+    checkedFor.current = asked;
+    if (v?.usable) {
+      if (v.title && titleBy !== "you") {
+        setTitle(v.title);
+        setTitleBy("ai");
+      }
+      if (v.level && levelBy !== "you") {
+        setLevel(v.level);
+        setLevelBy("ai");
+      }
+      if (v.pace && paceBy !== "you") {
+        setPace(v.pace);
+        setPaceBy("ai");
+      }
+    }
+    show(to);
+  };
+
+  /** An address that isn't one stops the build and is shown, not dropped. */
+  const checkPages = (e: FormEvent<HTMLFormElement>) => {
+    const wrong = pageRows.find((r) => !r.empty && !r.valid);
+    if (!wrong) return;
+    e.preventDefault();
+    setSource("link");
+    show(1);
+    window.setTimeout(() => pageInputs.current.get(wrong.id)?.focus(), 60);
+  };
+
+  const go = (to: number) => {
+    if (step === 0 && to > 0) void leaveGoal(to);
+    else show(to);
+  };
+
   const theme = useMemo(() => courseTheme(settled.trim().toLowerCase() || "new course", [settled]), [settled]);
-  const title = goal.trim().length >= 4 ? workingTitle(goal) : "";
 
   // Files: the input is what submits, so additions and removals rebuild it.
   const setInputFiles = (list: File[]) => {
@@ -181,7 +288,10 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
           })}
         </ol>
 
-        <form action={action} className="make-form">
+        {/* The browser's own checks are off: they would stop the submit over a
+            box on a hidden step and say nothing. A malformed address is
+            caught here and shown instead. */}
+        <form action={action} className="make-form" noValidate onSubmit={checkPages}>
           <input type="hidden" name="level" value={level} />
           <input type="hidden" name="pace" value={pace} />
           <input type="hidden" name="narrate" value={narrate ? "on" : ""} />
@@ -205,11 +315,15 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                 ref={goalRef}
                 name="goal"
                 rows={2}
-                maxLength={600}
+                maxLength={GOAL_MAX}
+                data-long={goal.length > 220 || undefined}
                 autoFocus
                 value={goal}
                 placeholder="Understand row-level security well enough to lock down our multi-tenant app"
-                onChange={(e) => setGoal(e.target.value)}
+                onChange={(e) => {
+                  setGoal(e.target.value);
+                  setGoalProblem(null);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -218,9 +332,18 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                 }}
               />
               <span className="make-count" data-ok={goalOk || undefined}>
-                {goalOk ? `${goal.trim().length}/600` : `${Math.max(0, 12 - goal.trim().length)} more characters`}
+                {goalOk
+                  ? `${goal.trim().length.toLocaleString()}/${GOAL_MAX.toLocaleString()}`
+                  : `${Math.max(0, 12 - goal.trim().length)} more characters`}
               </span>
             </div>
+
+            {goalProblem ? (
+              <p className="make-goal-problem" role="alert">
+                <WarningCircleIcon size={16} weight="fill" />
+                {goalProblem}
+              </p>
+            ) : null}
 
             {!goal.trim() && (
               <div className="make-ideas">
@@ -266,8 +389,16 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               <span className="make-hint">
                 <kbd className="ui-kbd">Enter</kbd> to continue
               </span>
-              <button type="button" className="ui-btn primary lg" disabled={!goalOk} onClick={() => go(1)}>
-                Continue <ArrowRightIcon size={16} weight="bold" />
+              <button type="button" className="ui-btn primary lg" disabled={!goalOk || checking} onClick={() => go(1)}>
+                {checking ? (
+                  <>
+                    <span className="make-spinner" aria-hidden="true" /> Checking your goal
+                  </>
+                ) : (
+                  <>
+                    Continue <ArrowRightIcon size={16} weight="bold" />
+                  </>
+                )}
               </button>
             </div>
           </section>
@@ -303,7 +434,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               {(
                 [
                   ["paste", "Paste text", "Notes, docs, a transcript", TextAlignLeftIcon],
-                  ["link", "A web page", "Its text and its figures", LinkSimpleIcon],
+                  ["link", "Web pages", "Up to 20, text and figures", LinkSimpleIcon],
                   ["files", "Files", "PDFs, pictures, text or code", FileTextIcon],
                 ] as const
               ).map(([id, label, sub, Icon]) => (
@@ -356,9 +487,9 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                 />
                 <span className="ui-hint">
                   {text.trim().length === 0
-                    ? "Paste as much as you have. Long is fine."
+                    ? "Paste as much as you have. Pages it links to are read too."
                     : has.paste
-                      ? `${text.trim().split(/\s+/).length.toLocaleString()} words`
+                      ? `${text.trim().split(/\s+/).length.toLocaleString()} words${linkHint(text)}`
                       : "A little more than that, please."}
                 </span>
               </div>
@@ -366,21 +497,76 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
 
             <div className="make-panel" hidden={source !== "link"}>
               <div className="ui-field">
-                <label className="ui-label" htmlFor="make-url">
-                  Page address
-                </label>
-                <input
-                  id="make-url"
-                  name="url"
-                  className="ui-input"
-                  type="url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
-                />
-                <span className="ui-hint">
-                  Public pages only. Pages that need JavaScript to show text come back empty.
+                <span className="ui-label" id="make-url-label">
+                  Page addresses
                 </span>
+                <ul className="make-urls" aria-labelledby="make-url-label">
+                  {pageRows.map((r, i) => (
+                    <li key={r.id}>
+                      <input
+                        ref={(el) => {
+                          if (el) pageInputs.current.set(r.id, el);
+                          else pageInputs.current.delete(r.id);
+                        }}
+                        // A repeat is not sent: one copy is read.
+                        name={r.twice ? undefined : "url"}
+                        className="ui-input"
+                        type="url"
+                        aria-label={`Page ${i + 1}`}
+                        aria-invalid={r.twice || (!r.empty && !r.valid) || undefined}
+                        aria-describedby={r.twice || (!r.empty && !r.valid) ? `make-url-note-${r.id}` : undefined}
+                        value={r.url}
+                        onChange={(e) => {
+                          const url = e.target.value;
+                          setPages((list) => list.map((p) => (p.id === r.id ? { ...p, url } : p)));
+                        }}
+                        onKeyDown={(e) => {
+                          // Enter adds the next box rather than submitting the form.
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            if (i === pages.length - 1 && r.valid) addPage();
+                            else pageInputs.current.get(pages[i + 1]?.id ?? -1)?.focus();
+                          }
+                        }}
+                        placeholder={i === 0 ? "https://www.postgresql.org/docs/current/ddl-rowsecurity.html" : "https://"}
+                      />
+                      {pages.length > 1 || r.url ? (
+                        <button
+                          type="button"
+                          className="ui-icon-btn plain sm"
+                          aria-label={`Remove page ${i + 1}`}
+                          onClick={() => removePage(r.id)}
+                        >
+                          <XIcon size={14} />
+                        </button>
+                      ) : null}
+                      {r.twice ? (
+                        <span className="make-url-note" id={`make-url-note-${r.id}`}>
+                          Already added above. It&apos;s read once.
+                        </span>
+                      ) : !r.empty && !r.valid ? (
+                        <span className="make-url-note" id={`make-url-note-${r.id}`}>
+                          Start with https:// and give the whole address.
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                <div className="make-urls-foot">
+                  <button
+                    type="button"
+                    className="ui-btn outline sm"
+                    onClick={addPage}
+                    disabled={pages.length >= MAX_PAGES}
+                  >
+                    <PlusIcon size={14} weight="bold" /> Add another page
+                  </button>
+                  <span className="ui-hint">
+                    {pages.length >= MAX_PAGES
+                      ? `That's ${MAX_PAGES}, the most one course takes.`
+                      : `${pageCount} of up to ${MAX_PAGES}. Public pages only; pages that need JavaScript to show text come back empty.`}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -390,7 +576,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                   <UploadSimpleIcon size={22} weight="bold" />
                 </span>
                 <strong>Drop files here</strong>
-                <span>PDFs up to 30 MB, pictures up to 8 MB, text or code up to 2 MB. Figures in them are used in the lessons.</span>
+                <span>PDFs up to 30 MB, pictures up to 8 MB, text or code up to 2 MB. Figures in them are used in the lessons, and pages a markdown file links to are read too.</span>
                 <button type="button" className="ui-btn outline sm" onClick={() => fileInput.current?.click()}>
                   Choose files
                 </button>
@@ -448,8 +634,58 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
             </h2>
             <p className="make-lede">Each answer changes what gets written. The defaults suit most people.</p>
 
+            <div className="make-title">
+              <label className="ui-label" htmlFor="make-title">
+                Course title
+              </label>
+              <div className="make-title-row">
+                <input
+                  id="make-title"
+                  name="title"
+                  className="ui-input"
+                  maxLength={80} /* TITLE_MAX in lib/course/goal-check */
+                  value={title}
+                  placeholder={naming ? "Suggesting a title..." : "Name your course"}
+                  onChange={(e) => {
+                    // Typing wins: a suggestion still on its way is dropped.
+                    naming_.current++;
+                    setNaming(false);
+                    setTitle(e.target.value);
+                    setTitleBy("you");
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ui-btn outline"
+                  disabled={naming || !goalOk}
+                  onClick={() => suggest(title.trim() || undefined)}
+                >
+                  {naming ? (
+                    <span className="make-spinner" aria-hidden="true" />
+                  ) : (
+                    <ArrowsClockwiseIcon size={16} weight="bold" />
+                  )}
+                  {title ? "Suggest another" : "Suggest one"}
+                </button>
+              </div>
+              <span className="ui-hint" aria-live="polite">
+                {naming
+                  ? "Reading your goal for a title."
+                  : namingFailed
+                    ? "Couldn't suggest one just now. Write your own, or try again."
+                    : titleBy === "ai"
+                      ? "Suggested from your goal. Change it if you like."
+                      : titleBy === "you"
+                        ? "Your title. The build keeps it."
+                        : "Left empty, one is suggested when you build."}
+              </span>
+            </div>
+
             <fieldset className="make-choices">
-              <legend>Where are you starting from?</legend>
+              <legend>
+                Where are you starting from?
+                {levelBy === "ai" ? <span className="make-suggested">Suggested from your goal</span> : null}
+              </legend>
               <div>
                 {LEVELS.map((l) => (
                   <button
@@ -457,7 +693,10 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                     type="button"
                     className="make-choice"
                     aria-pressed={level === l.id}
-                    onClick={() => setLevel(l.id)}
+                    onClick={() => {
+                      setLevel(l.id);
+                      setLevelBy("you");
+                    }}
                   >
                     <span className="make-choice-dot" aria-hidden="true" />
                     <strong>{l.title}</strong>
@@ -468,7 +707,10 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
             </fieldset>
 
             <fieldset className="make-choices">
-              <legend>How much time do you have?</legend>
+              <legend>
+                How much time do you have?
+                {paceBy === "ai" ? <span className="make-suggested">Suggested from your goal</span> : null}
+              </legend>
               <div>
                 {PACES.map((p) => (
                   <button
@@ -476,7 +718,10 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
                     type="button"
                     className="make-choice"
                     aria-pressed={pace === p.id}
-                    onClick={() => setPace(p.id)}
+                    onClick={() => {
+                      setPace(p.id);
+                      setPaceBy("you");
+                    }}
                   >
                     <span className="make-choice-dot" aria-hidden="true" />
                     <strong>{p.title}</strong>
@@ -548,7 +793,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               <span className="make-hint">Usually two to four minutes</span>
               <button type="submit" className="ui-btn primary lg" disabled={pending || !goalOk || !materialOk}>
                 {pending ? <span className="make-spinner" aria-hidden="true" /> : <SparkleIcon size={16} weight="fill" />}
-                {pending ? "Starting the build" : "Build this course"}
+                {pending ? "Reading your sources" : "Build this course"}
               </button>
             </div>
           </section>
@@ -564,8 +809,8 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               <CourseGlyph glyph={theme.glyph} />
               <span className="ui-badge">{LEVELS.find((l) => l.id === level)!.badge}</span>
             </span>
-            <strong className="make-card-title" data-empty={!title || undefined}>
-              {title || "Your course"}
+            <strong className="make-card-title" data-empty={!title.trim() || undefined}>
+              {title.trim() || (naming || checking ? "Naming your course..." : "Your course")}
             </strong>
             <span className="make-card-foot">
               <span>
@@ -618,4 +863,11 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
       </aside>
     </div>
   );
+}
+
+/** Roughly what the server will follow: the count shown, not a promise. */
+function linkHint(text: string): string {
+  const n = new Set(text.match(/https?:\/\/[^\s<>()"'`\]]+/g) ?? []).size;
+  if (!n) return "";
+  return n === 1 ? ", 1 linked page to read" : `, ${Math.min(n, 20)} linked pages to read`;
 }

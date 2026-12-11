@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BellIcon,
   CompassIcon,
@@ -142,8 +142,33 @@ function Updates({ notices }: { notices: Notice[] }) {
   const [open, setOpen] = useState(false);
   const [seenAt, setSeenAt] = useState(() => Date.now());
   const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(wrap, open, close);
+
+  // The sidebar scrolls, and a scroll box clips whatever pokes out of it: a
+  // menu placed beside it was opened but never seen. It is fixed to the
+  // window instead, level with the button. The phone drawer keeps it inside.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const b = button.current;
+      const side = b?.closest(".side");
+      if (!b || !side || window.matchMedia("(max-width: 900px)").matches) return setAt(null);
+      setAt({
+        left: side.getBoundingClientRect().right + 10,
+        bottom: Math.max(12, window.innerHeight - b.getBoundingClientRect().bottom),
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     try {
@@ -168,13 +193,18 @@ function Updates({ notices }: { notices: Notice[] }) {
 
   return (
     <div className="side-updates" ref={wrap}>
-      <button type="button" className="side-link" aria-expanded={open} onClick={toggle}>
+      <button ref={button} type="button" className="side-link" aria-expanded={open} onClick={toggle}>
         <BellIcon size={18} />
         <span>Updates</span>
         {unread > 0 ? <span className="side-count">{unread}</span> : null}
       </button>
       {open ? (
-        <div className="ui-menu side-updates-menu" role="dialog" aria-label="Updates">
+        <div
+          className="ui-menu side-updates-menu"
+          role="dialog"
+          aria-label="Updates"
+          style={at ? { position: "fixed", left: at.left, bottom: at.bottom } : undefined}
+        >
           <p className="side-updates-title">Updates</p>
           {notices.length === 0 ? (
             <p className="side-updates-empty">Nothing yet. Builds you start show up here.</p>

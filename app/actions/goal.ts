@@ -7,9 +7,18 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { buildJobs, courses, users } from "@/lib/db/schema";
 import { requireUser } from "@/lib/auth";
-import { IngestError, ingestFile, ingestUrl } from "@/lib/course/ingest";
+import { INGEST_LIMITS, IngestError, ingestFile, pageLinks, readPages, resolveImages } from "@/lib/course/ingest";
+import { MAX_PAGES, pageKey } from "@/lib/course/page-key";
 import { freeSlug } from "@/lib/course/owner";
 import { DuplicateSource, storeSource } from "@/lib/course/store-source";
+import {
+  CHOSEN_NAME,
+  TITLE_MAX,
+  checkGoal,
+  type GoalLevel,
+  type GoalPace,
+  type GoalProblem,
+} from "@/lib/course/goal-check";
 import { matchCourses } from "@/lib/discovery/match";
 import type { CourseCard } from "@/lib/discovery";
 
@@ -32,13 +41,14 @@ const LEVEL = z.enum(["new", "some", "experienced"]);
 const PACE = z.enum(["weekend", "weeks", "ongoing"]);
 
 const Input = z.object({
-  goal: z.string().min(12).max(600),
+  goal: z.string().min(12).max(5_000),
+  /** The creator's title: suggested, edited or their own. Empty asks for one. */
+  title: z.string().max(200).optional(),
   level: LEVEL,
   pace: PACE,
   outcome: z.string().max(400).optional(),
   text: z.string().max(2_000_000).optional(),
   textTitle: z.string().max(200).optional(),
-  url: z.string().max(2_000).optional(),
   /** Record audio for every chapter once the course is published. */
   narrate: z.literal("on").optional(),
 });
@@ -56,12 +66,57 @@ const PACE_LINE: Record<z.infer<typeof PACE>, string> = {
   ongoing: "Depth matters more than length. Cover the material thoroughly.",
 };
 
-/** A placeholder title. The builder renames the course from its own plan on
- *  publish, so this only has to be recognisable in the meantime. */
+/** The last resort for a title, when the creator left it empty and no
+ *  suggestion came back: the start of the goal. */
 function workingTitle(goal: string): string {
   const clean = goal.replace(/\s+/g, " ").trim().replace(/^(teach me|help me|i want to)\s+/i, "");
   const short = clean.length > 58 ? `${clean.slice(0, 58).trimEnd()}...` : clean;
   return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+/** What the creator is told when their goal can't be built from. */
+const GOAL_PROBLEM: Record<GoalProblem, string> = {
+  gibberish: "That doesn't read as a goal yet. Say what you want to learn, in a sentence.",
+  no_subject: "Say what you want to learn: a subject, a skill or some material.",
+  not_learning: "This makes courses. Tell it what you'd like to learn.",
+  declined: "A course can't be built for that goal.",
+};
+
+export type GoalVerdict =
+  | { usable: true; title: string | null; level: GoalLevel | null; pace: GoalPace | null }
+  | { usable: false; message: string }
+  /** The check couldn't be made; the creator goes on and the server asks again. */
+  | null;
+
+/**
+ * Check a goal and name its course (Haiku, a fixed JSON schema). `avoid` is a
+ * title the creator wants replaced.
+ */
+// Checks per creator in a window: each is a paid call. Per server process,
+// which is enough for one app server; the build-time check isn't counted.
+const CHECKS = { max: 40, windowMs: 10 * 60_000 };
+const checksBy = new Map<string, number[]>();
+function underCheckLimit(userId: string): boolean {
+  const now = Date.now();
+  const recent = (checksBy.get(userId) ?? []).filter((t) => now - t < CHECKS.windowMs);
+  if (recent.length >= CHECKS.max) return false;
+  recent.push(now);
+  checksBy.set(userId, recent);
+  return true;
+}
+
+export async function reviewGoal(goal: string, avoid?: string): Promise<GoalVerdict> {
+  const user = await requireUser();
+  const clean = String(goal ?? "").slice(0, 5_000).trim();
+  if (clean.length < 12) return { usable: false, message: GOAL_PROBLEM.no_subject };
+  // Over the limit, no verdict: the page lets the creator on and the server
+  // checks once more when the course is made.
+  if (!underCheckLimit(user.id)) return null;
+  const check = await checkGoal(clean, avoid ? String(avoid).slice(0, 200) : undefined).catch(() => null);
+  if (!check) return null;
+  return check.usable
+    ? { usable: true, title: check.title, level: check.level, pace: check.pace }
+    : { usable: false, message: GOAL_PROBLEM[check.problem ?? "no_subject"] };
 }
 
 /** Close matches already in the catalogue, shown while the goal is typed. */
@@ -83,7 +138,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     outcome: form.get("outcome") ?? undefined,
     text: form.get("text") ?? undefined,
     textTitle: form.get("textTitle") ?? undefined,
-    url: form.get("url") ?? undefined,
+    title: form.get("title") ?? undefined,
   });
   if (!parsed.success) {
     return { error: "Write your goal in a sentence, then pick a level and a pace." };
@@ -92,16 +147,49 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   const { goal, level, pace, outcome } = parsed.data;
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   const pastedText = (parsed.data.text ?? "").trim();
-  const url = (parsed.data.url ?? "").trim();
+  // Web pages: up to MAX_PAGES, each once. The page already hides a repeat;
+  // this is the check that holds.
+  const typed = form
+    .getAll("url")
+    .filter((u): u is string => typeof u === "string")
+    .map((u) => u.trim().slice(0, 2_000))
+    .filter(Boolean);
+  const urls: string[] = [];
+  const twice: string[] = [];
+  const bad: string[] = [];
+  const keys = new Set<string>();
+  for (const u of typed) {
+    const key = pageKey(u);
+    if (!key) bad.push(u);
+    else if (keys.has(key)) twice.push(u);
+    else {
+      keys.add(key);
+      urls.push(u);
+    }
+  }
+  if (urls.length > MAX_PAGES) {
+    return { error: `That's ${urls.length} web pages; a course takes up to ${MAX_PAGES}.` };
+  }
 
-  if (pastedText.length < 20 && !url && files.length === 0) {
+  if (pastedText.length < 20 && urls.length === 0 && files.length === 0) {
+    if (bad.length) return { error: `"${bad[0]!.slice(0, 80)}" isn't a whole web address. Start it with https://.` };
     return {
       error:
         "Add at least one source. The course only learns from what you give it.",
     };
   }
 
-  const title = workingTitle(goal);
+  // The goal is checked here too: the page's check is the creator's browser's
+  // word. A check that can't be made lets the goal through.
+  const check = await checkGoal(goal).catch(() => null);
+  if (check && !check.usable) return { error: GOAL_PROBLEM[check.problem ?? "no_subject"] };
+
+  // The creator's title as typed (spaces tidied: cleaning is for the model's
+  // titles); else the check's. With neither, the start of the goal stands in
+  // and the plan's name replaces it when the build publishes.
+  const own = (parsed.data.title ?? "").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX).trim();
+  const chosen = own || check?.title || "";
+  const title = chosen || workingTitle(goal);
   const slug = await freeSlug(title);
   if (!slug) return { error: "That name is taken. Try rewording your goal." };
 
@@ -125,38 +213,69 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   // Sources. Every failure is reported rather than swallowed, because a build
   // that runs on half the material a learner supplied is worse than one that
   // refuses to start.
-  const problems: string[] = [];
+  const problems: string[] = bad.map((u) => `${u.slice(0, 80)}: not a whole web address (start it with https://)`);
   let stored = 0;
+  // One budget for reading pages, typed and linked, so the request ends in
+  // reasonable time; what the typed pages leave goes to the linked ones.
+  const readBy = Date.now() + 150_000;
+  // Where each stored page landed after redirects: a page reached twice is
+  // kept once, and the copy kept is one that was actually read.
+  const landedAt = new Set<string>();
+  // Pictures linked from a source that couldn't be fetched.
+  const unreached: string[] = [];
+  const countUnreached = (name: string, n: number | undefined) => {
+    if (n) unreached.push(`${name} (${n})`);
+  };
+  // Pages the notes and markdown files link to, read after the rest; a page
+  // already read as a source is not read again.
+  const links: string[] = [];
+  const seen = new Set<string>(keys);
+  const notes: string[] = [];
 
   if (pastedText.length >= 20) {
+    // Pasted markdown brings its pictures, like an uploaded file.
+    const pasted = await resolveImages(pastedText, null);
     await storeSource(course, {
       title: (parsed.data.textTitle ?? "Pasted notes").slice(0, 200) || "Pasted notes",
-      text: pastedText,
+      text: pasted.text,
       type: "text",
+      images: pasted.images,
     });
     stored++;
+    countUnreached("pasted notes", pasted.unreached);
+    links.push(...pageLinks(pastedText));
   }
 
-  if (url) {
-    try {
-      const fetched = await ingestUrl(url);
-      await storeSource(course, {
-        title: `${fetched.title} (${new URL(fetched.finalUrl).hostname})`,
-        text: fetched.text,
-        type: fetched.type,
-        images: fetched.images,
-      });
-      stored++;
-    } catch (err) {
-      problems.push(
-        err instanceof DuplicateSource
-          ? `That page is ${err.message}.`
-          : err instanceof IngestError
-            ? err.message
-            : "Couldn't fetch that page.",
-      );
+  if (urls.length) {
+    const read = await readPages(urls, { limit: MAX_PAGES, deadlineMs: Math.min(120_000, readBy - Date.now()) });
+    for (const { url: page, page: got } of read.pages) {
+      const landed = pageKey(got.finalUrl) ?? pageKey(page);
+      // Two addresses that redirect to one page are one source.
+      if (landed && landedAt.has(landed)) {
+        twice.push(page);
+        continue;
+      }
+      try {
+        await storeSource(course, {
+          title: `${got.title} (${new URL(got.finalUrl).hostname})`.slice(0, 200),
+          text: got.text,
+          type: got.type,
+          images: got.images,
+        });
+        stored++;
+        if (landed) {
+          landedAt.add(landed);
+          seen.add(landed);
+        }
+        countUnreached(shortUrl(page), got.unreached);
+      } catch (err) {
+        problems.push(`${shortUrl(page)}: ${err instanceof DuplicateSource ? err.message : "couldn't be saved"}`);
+      }
     }
+    for (const { url: page, why } of read.skipped) problems.push(`${shortUrl(page)}: ${why}`);
+    if (read.notRead) problems.push(`${read.notRead} page(s) not read in time`);
   }
+  if (twice.length) notes.push(`pages entered twice, read once: ${twice.map(shortUrl).join(", ")}`);
 
   for (const file of files) {
     try {
@@ -168,6 +287,8 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
         images: ingested.images,
       });
       stored++;
+      countUnreached(file.name, ingested.unreached);
+      if (/\.(md|markdown)$/i.test(file.name)) links.push(...pageLinks(ingested.text));
     } catch (err) {
       const why =
         err instanceof DuplicateSource
@@ -179,6 +300,50 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     }
   }
 
+  // One level deep: what the linked pages link to is not followed.
+  // Each linked page once, however it's spelt, and none already read.
+  const linked: string[] = [];
+  for (const l of links) {
+    const key = pageKey(l);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    linked.push(l);
+  }
+  const left = readBy - Date.now();
+  if (linked.length && left < 5_000) {
+    notes.push(`linked pages: none read, out of time (${linked.length} found)`);
+  } else if (linked.length) {
+    const read = await readPages(linked, { deadlineMs: Math.min(INGEST_LIMITS.linkedPagesMs, left) });
+    let added = 0;
+    for (const { url: link, page } of read.pages) {
+      const landed = pageKey(page.finalUrl);
+      if (landed && landedAt.has(landed)) {
+        read.skipped.push({ url: link, why: "same page as another source" });
+        continue;
+      }
+      try {
+        await storeSource(course, {
+          title: `${page.title} (${new URL(page.finalUrl).hostname})`.slice(0, 200),
+          text: page.text,
+          type: page.type,
+          images: page.images,
+        });
+        added++;
+        stored++;
+        if (landed) landedAt.add(landed);
+        countUnreached(shortUrl(link), page.unreached);
+      } catch (err) {
+        read.skipped.push({ url: link, why: err instanceof DuplicateSource ? err.message : "couldn't be saved" });
+      }
+    }
+    notes.push(`linked pages: ${added} of ${linked.length} read`);
+    for (const { url: link, why } of read.skipped) notes.push(`linked page skipped: ${shortUrl(link)} (${why})`);
+    if (read.notRead) {
+      notes.push(`linked pages: ${read.notRead} not read (at most ${INGEST_LIMITS.maxLinkedPages}, within the time left)`);
+    }
+  }
+  if (unreached.length) notes.push(`pictures that couldn't be fetched: ${unreached.join(", ")}`);
+
   if (stored === 0) {
     // Nothing usable landed. Remove the empty shell rather than leaving a
     // sourceless course behind.
@@ -187,6 +352,7 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
   }
 
   const instructions = [
+    chosen ? `The course is called "${title}". ${CHOSEN_NAME}` : null,
     `The learner asked for this: "${goal}"`,
     outcome ? `They said success looks like: "${outcome}"` : null,
     LEVEL_LINE[level],
@@ -196,13 +362,29 @@ export async function createFromGoal(_prev: GoalState, form: FormData): Promise<
     .filter(Boolean)
     .join("\n");
 
+  // What did not make it is said on the build page, in the build's log, as
+  // notes the builder keeps ahead of its own lines. Before this, a source that
+  // failed beside one that worked was dropped without a word.
+  const said = [...problems.map((p) => `source skipped: ${p}`), ...notes].map((l) => `note: ${l}`);
   await db.insert(buildJobs).values({
     courseId: course.id,
     requestedBy: user.id,
-    instructions: instructions.slice(0, 2_000),
+    instructions: instructions.slice(0, 8_000),
     narrate: parsed.data.narrate === "on",
+    log: said.length ? said.join("\n") : null,
   });
 
   revalidatePath("/dashboard");
   redirect(`/build/${course.id}`);
+}
+
+function shortUrl(raw: string): string {
+  let s = raw;
+  try {
+    const u = new URL(raw);
+    s = u.hostname + u.pathname.replace(/\/$/, "");
+  } catch {
+    /* shown as typed */
+  }
+  return s.length > 80 ? `${s.slice(0, 77)}...` : s;
 }

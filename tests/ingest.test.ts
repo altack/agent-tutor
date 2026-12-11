@@ -5,6 +5,8 @@ import {
   ingestUrl,
   isBlockedAddress,
   isSupportedUpload,
+  pageLinks,
+  readPages,
 } from "@/lib/course/ingest";
 
 /**
@@ -156,5 +158,62 @@ describe("upload types", () => {
     for (const f of ["archive.zip", "drawing.svg", "deck.pptx", "noextension"]) {
       expect(isSupportedUpload(f), f).toBe(false);
     }
+  });
+});
+
+describe("pages that notes link to", () => {
+  it("finds markdown links, autolinks and bare URLs, once each and in order", () => {
+    const md = [
+      "Read [the guide](https://example.com/guide#setup) first,",
+      "then <https://example.org/faq>. Also https://example.com/guide.",
+      "See https://en.wikipedia.org/wiki/Queue_(abstract_data_type), and",
+      "[the paper](https://example.net/paper.pdf \"PDF\").",
+    ].join("\n");
+    expect(pageLinks(md)).toEqual([
+      "https://example.com/guide",
+      "https://example.org/faq",
+      "https://en.wikipedia.org/wiki/Queue_(abstract_data_type)",
+      "https://example.net/paper.pdf",
+    ]);
+  });
+
+  it("leaves out pictures, files, code and other schemes", () => {
+    const md = [
+      "![diagram](https://example.com/flow.png) and ![x](source-image:0123456789abcdef)",
+      "[logo](https://example.com/logo.svg) [zip](https://example.com/a.zip)",
+      "`curl https://example.com/api` and mailto:someone@example.com",
+      "```",
+      "fetch('https://example.com/in-code')",
+      "```",
+      "ftp://example.com/file",
+    ].join("\n");
+    expect(pageLinks(md)).toEqual([]);
+  });
+
+  it("refuses private addresses without fetching, and counts what was left unread", async () => {
+    const got = await readPages(
+      ["http://127.0.0.1/admin", "http://10.0.0.5/wiki", "http://192.168.1.1/"],
+      { limit: 2 },
+    );
+    expect(got.pages).toEqual([]);
+    expect(got.skipped.map((s) => s.url)).toEqual(["http://127.0.0.1/admin", "http://10.0.0.5/wiki"]);
+    expect(got.notRead).toBe(1);
+  });
+});
+
+describe("the same page twice", () => {
+  it("treats scheme, www, trailing slash, anchors and host case as the same page", async () => {
+    const { pageKey } = await import("@/lib/course/page-key");
+    const same = [
+      "https://www.Example.com/docs/rls/",
+      "http://example.com/docs/rls",
+      "https://example.com/docs/rls#policies",
+      "  https://example.com/docs/rls  ",
+    ];
+    expect(new Set(same.map(pageKey)).size).toBe(1);
+    expect(pageKey("https://example.com/docs/rls?page=2")).not.toBe(pageKey("https://example.com/docs/rls"));
+    expect(pageKey("https://example.com/docs/other")).not.toBe(pageKey("https://example.com/docs/rls"));
+    expect(pageKey("ftp://example.com/x")).toBeNull();
+    expect(pageKey("not a url")).toBeNull();
   });
 });

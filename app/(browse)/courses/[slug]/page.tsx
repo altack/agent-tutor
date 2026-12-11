@@ -267,6 +267,16 @@ export default async function CoursePage({
               {finished ? "Review course" : done.size ? "Continue" : "Start lesson 1"}{" "}
               <ArrowRightIcon size={16} weight="bold" />
             </Link>
+          ) : isOwner && course.currentVersion ? (
+            // A draft is readable by the one who made it: the learn page
+            // enrols its creator. Read it before deciding to publish.
+            <Link href={`/learn/${course.id}`} className="ui-btn primary lg block">
+              {course.published ? "Start course" : "Read the draft"} <ArrowRightIcon size={16} weight="bold" />
+            </Link>
+          ) : isOwner ? (
+            <Link href={`/build/${course.id}`} className="ui-btn outline lg block">
+              Follow the build <ArrowRightIcon size={16} weight="bold" />
+            </Link>
           ) : course.currentVersion && course.published ? (
             <form action={enroll.bind(null, course.id)}>
               <button type="submit" className="ui-btn primary lg block">

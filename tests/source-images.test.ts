@@ -205,5 +205,15 @@ describe("pictures in web pages and markdown", () => {
     expect(out.text).toContain(`![chart](source-image:${out.images[0]!.id})`);
     expect(out.text).not.toContain("./diagram.png");
     expect(out.text).toContain("![syntax](./example.png)");
+    // A relative path is not a fetch, so nothing was unreached.
+    expect(out.unreached).toBe(0);
+  });
+
+  it("counts pictures whose fetch failed, so the creator hears of them", async () => {
+    const md = "Intro.\n\n![inside](http://127.0.0.1/a.png)\n\n![also](http://10.0.0.5/b.png)\n\nEnd.";
+    const out = await resolveImages(md, null);
+    expect(out.images).toHaveLength(0);
+    expect(out.unreached).toBe(2);
+    expect(out.text).not.toContain("127.0.0.1");
   });
 });

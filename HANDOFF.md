@@ -907,5 +907,85 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
     draft no longer lists it in Explore (the same bug narrate had).
   - The media route answers 200 webp signed in, 401 signed out, 404 for an
     unknown or malformed name. Test course `6496c033-...` (unlisted, v1.0.1)
-    is left in the local DB. **Not yet seen:** the figures in a browser (the
-    extension was disconnected).
+    is left in the local DB. Seen in the browser later: figure, number,
+    caption, credit and Describe all render.
+
+- **Linked pages, pasted pictures, two fixes (11 Dec).**
+  - Pasted text brings its pictures (`resolveImages`), like a markdown file.
+  - Pages that pasted text or uploaded markdown link to are read one level
+    deep (`pageLinks`, `readLinkedPages` in `lib/course/ingest.ts`): markdown
+    links, autolinks and bare URLs; not pictures, files, code or anchors; at
+    most 20, 4 at a time, none started after 90 s. Each becomes a source of
+    its own, pictures and PDFs included. The Create button says "Reading your
+    sources" while it waits.
+  - What could not be read is now said: the Create action writes `note:`
+    lines into the build job's log, and the builder keeps them on top. Before
+    this, a file that failed beside one that worked vanished without a word.
+  - URL fetches refuse a non-text content type on the headers, before
+    downloading up to 30 MB of it.
+  - Updates opened but was never seen: the sidebar scrolls, which clips the
+    menu beside it. It is now fixed to the window (phone drawer unchanged),
+    and the sidebar sits above the page so cards don't cover it. Checked in
+    the browser.
+  - A draft could not be read by its owner (the course page only said
+    "Publish it to start learning"). The owner now gets "Read the draft"
+    (the learn page already enrolled creators), or "Follow the build" while
+    nothing is built yet. Checked in the browser.
+  - Not done: reading lessons while the build is still writing them; a
+    build publishes all lessons at once at the end.
+
+- **Goal up to 5,000 characters, and a goal check by Haiku (11 Dec).** The
+  user's requests: the goal is no longer the title; the same call validates
+  the goal and suggests the title, level and pace.
+  - `lib/course/goal-check.ts`: one call to `claude-haiku-5-5`, adaptive
+    thinking, effort medium, its answer held by structured outputs to
+    `GOAL_CHECK_SCHEMA` (usable, problem, title, level, pace; enums, no extra
+    fields) and read again with zod (`readGoalCheck`, which makes the fields
+    agree). Problems: gibberish, no_subject, not_learning; a refusal is
+    "declined". Level and pace only when the goal says so ("unsaid" otherwise).
+    The goal goes in as data in `<goal>` tags. `GOAL_CHECK_MODEL` overrides.
+  - Create: Continue on step 1 runs the check ("Checking your goal"); a goal
+    that is not usable stays there with a plain reason. A usable one fills the
+    title (step 3, editable, "Suggest another"), and level and pace when said,
+    marked "Suggested from your goal". The creator's own choices are never
+    overwritten. A check that can't be made lets the creator on.
+  - The server checks again on submit (the page's check is the browser's
+    word), before anything is created. The build keeps the creator's title:
+    the planner is told it, and the published metadata takes `courses.name`.
+    Build instructions are capped at 8,000 characters (were 2,000).
+
+- **Up to 20 web pages per course (11 Dec).** The user's request: one box
+  per page, "Add another page" (Enter in a filled last box does the same),
+  a remove button on each, and a check for the same page twice.
+  - `lib/course/page-key.ts` (shared by page and server): http or https,
+    "www.", a trailing slash, an #anchor and host case don't make another
+    page; another path or query string does.
+  - The page flags a repeat ("Already added above. It's read once.") and
+    doesn't submit it; a malformed address is flagged too. The server dedupes
+    again, also when two addresses redirect to one page, and notes repeats in
+    the build log. Pages are read 4 at a time (`readPages`, which
+    `readLinkedPages` became), none started after 120 s; each failure is
+    reported on its own. Linked pages skip anything already read as a page.
+  - Checked in the browser (three boxes, a repeat in another spelling
+    flagged, "2 of up to 20"), then submitted twice with real pages, notes
+    and a PDF (courses deleted after, no build run).
+
+- **Code review of all of the above, and fixes (11 Dec).**
+  - A malformed address made "Build this course" do nothing: the browser's
+    own URL check blocked the submit over a box on a hidden step. The form
+    is `noValidate` now; Build goes back to Sources and focuses the box.
+  - A name cut from the goal (no title, goal check down) was kept for good.
+    Now only a chosen name (typed, or suggested and kept) puts `CHOSEN_NAME`
+    in the instructions, and the builder keeps `courses.name` only then.
+  - The creator's own title is kept as typed (spaces tidied, 80 characters);
+    `cleanTitle` is for the model's titles only.
+  - Redirect repeats count against pages actually stored, so a page isn't
+    lost when its twin fails; linked pages are deduped by `pageKey` and
+    after redirects too.
+  - One 150 s budget for reading typed and linked pages.
+  - A picture whose fetch fails is counted (`unreached`) and noted in the
+    build log ("pictures that couldn't be fetched: pasted notes (1)").
+  - Goal checks are limited to 40 per creator per 10 minutes (in memory).
+  - A title suggestion still on its way when the goal is re-checked no
+    longer leaves the Suggest button spinning.
+  - `readPages` returns skipped pages in input order (a test depended on it).

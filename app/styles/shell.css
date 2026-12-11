@@ -32,6 +32,9 @@
   padding: 24px 16px 18px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
+  /* Sticky makes its own layer; above the page, so the Updates menu that
+     opens beside it is not drawn under the page's cards. */
+  z-index: 20;
 }
 .side-brand { display: inline-flex; padding: 0 10px; margin-bottom: 28px; border-radius: var(--r-sm); }
 .side-profile {
@@ -73,16 +76,19 @@
 }
 
 .side-updates { position: relative; }
+/* Placed by the component, fixed beside the sidebar (which clips overflow). */
 .side-updates-menu {
-  position: absolute; left: calc(100% + 10px); bottom: 0; z-index: 40;
-  width: 300px; transform-origin: bottom left;
+  position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 60;
+  width: 300px; max-height: calc(100dvh - 24px); overflow-y: auto;
+  transform-origin: bottom left;
 }
 .side-updates-title { padding: 8px 10px 6px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
 .side-updates-empty { padding: 6px 10px 12px; font-size: var(--t-sm); color: var(--ink-3); }
 .side-update { align-items: center; min-height: 52px; }
 .side-update-text { display: grid; min-width: 0; }
 .side-update-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-update-text small { color: var(--ink-3); font-size: var(--t-2xs); }
+.side-update-text small { color: var(--ink-3); font-size: var(--t-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-update .ui-badge { flex: none; min-width: 64px; justify-content: center; }
 
 .side-bar-mobile { display: none; }
 .side-scrim { display: none; }

@@ -31,6 +31,10 @@ export const INGEST_LIMITS = {
   maxImageBytes: 8 * 1024 * 1024,
   /** Pictures fetched for one source; the rest are dropped from its text. */
   maxImageFetches: 24,
+  /** Pages that pasted notes or markdown files link to, read one level deep. */
+  maxLinkedPages: 20,
+  /** Time to read them all in; links not started by then are skipped. */
+  linkedPagesMs: 90_000,
 };
 
 export class IngestError extends Error {
@@ -217,6 +221,8 @@ export interface IngestedSource {
   images: SourceImageFile[];
   /** A few words for the creator: "12 pages, 7 figures". */
   summary: string;
+  /** Pictures it links to that couldn't be fetched (error, refused, too big). */
+  unreached?: number;
 }
 
 /** Read at most `maxBytes`, and stop pulling once past it rather than buffering it all. */
@@ -254,7 +260,13 @@ async function readCapped(res: Response, maxBytes: number): Promise<Buffer> {
  */
 async function guardedFetch(
   url: URL,
-  opts: { accept: string; maxBytes: number; timeoutMs?: number },
+  opts: {
+    accept: string;
+    maxBytes: number;
+    timeoutMs?: number;
+    /** Checked on the final response's content type, before its body is read. */
+    allow?: (type: string) => boolean;
+  },
 ): Promise<{ body: Buffer; type: string; finalUrl: URL }> {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new IngestError("only http and https URLs can be fetched");
@@ -291,6 +303,10 @@ async function guardedFetch(
       if (!res.ok) throw new IngestError(`${current.hostname} returned ${res.status}`);
 
       const type = (res.headers.get("content-type") ?? "").toLowerCase();
+      if (opts.allow && !opts.allow(type)) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new IngestError(`unsupported content type: ${type.split(";")[0] || "none"}`);
+      }
       return { body: await readCapped(res, opts.maxBytes), type, finalUrl: current };
     }
     throw new IngestError(`too many redirects (limit ${INGEST_LIMITS.maxRedirects})`);
@@ -313,17 +329,19 @@ const MD_IMAGE = /!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"\n]*")?\s*\)/g;
 /**
  * Fetch the pictures a text links to and swap each link for a token; a
  * picture that cannot be had (private address, too big, not a raster image,
- * an icon) leaves nothing behind. Links inside code fences are text, not
+ * an icon) leaves nothing behind; the ones whose fetch failed are counted in
+ * `unreached`, so the creator hears about them. Links inside code fences are text, not
  * pictures, and stay as written. SVG is skipped: rasterising someone else's
  * SVG means running a renderer on markup a stranger wrote, for little gain.
  */
 export async function resolveImages(
   text: string,
   base: URL | null,
-): Promise<{ text: string; images: SourceImageFile[] }> {
+): Promise<{ text: string; images: SourceImageFile[]; unreached: number }> {
   const images: SourceImageFile[] = [];
   const byUrl = new Map<string, Promise<string | null>>();
   let fetches = 0;
+  let unreached = 0;
 
   const fetchOne = async (raw: string): Promise<string | null> => {
     if (images.length >= IMAGE_LIMITS.perSource) return null;
@@ -349,6 +367,7 @@ export async function resolveImages(
         if (!RASTER.test(got.type)) return null;
         bytes = got.body;
       } catch {
+        unreached++;
         return null;
       }
     }
@@ -377,7 +396,7 @@ export async function resolveImages(
       return id ? imageToken(id, alt) : "";
     });
   }
-  return { text: parts.join("").replace(/\n{3,}/g, "\n\n").trim(), images };
+  return { text: parts.join("").replace(/\n{3,}/g, "\n\n").trim(), images, unreached };
 }
 
 const figures = (n: number) => (n === 1 ? "1 figure" : `${n} figures`);
@@ -393,6 +412,8 @@ export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
   const got = await guardedFetch(url, {
     accept: "text/html,text/markdown,text/plain;q=0.9,application/pdf;q=0.8,*/*;q=0.5",
     maxBytes: PDF_LIMITS.maxBytes,
+    // A zip or a video is refused on its headers, not after 30 MB of it.
+    allow: (t) => !t || /text\/|json|xml|application\/pdf|octet-stream/.test(t),
   });
   const { type, finalUrl } = got;
   const name = finalUrl.pathname.split("/").pop() || finalUrl.hostname;
@@ -432,9 +453,94 @@ export async function ingestUrl(rawUrl: string): Promise<IngestedSource> {
     finalUrl: finalUrl.href,
     bytes: body.length,
     type: "url",
+    unreached: resolved.unreached,
     images: resolved.images,
     summary: resolved.images.length ? figures(resolved.images.length) : "",
   };
+}
+
+// --- Linked pages ------------------------------------------------------------
+
+/** Links that are files rather than pages: pictures come in as pictures. */
+const NOT_A_PAGE = /\.(png|jpe?g|gif|webp|svg|ico|bmp|tiff?|zip|gz|tgz|tar|7z|rar|exe|msi|dmg|pkg|deb|rpm|iso|bin|mp[34]|mov|avi|mkv|webm|wav|ogg|woff2?|ttf|otf|css|js)$/i;
+
+/** A URL found in prose loses the punctuation that ended its sentence. */
+function trimUrl(raw: string): string {
+  let s = raw;
+  const count = (c: string) => s.split(c).length - 1;
+  for (;;) {
+    const last = s.at(-1) ?? "";
+    if (".,;:!?*_'\"".includes(last) && last) s = s.slice(0, -1);
+    else if (last === ")" && count("(") < count(")")) s = s.slice(0, -1);
+    else return s;
+  }
+}
+
+/**
+ * The web pages a text links to, in order and once each: markdown links,
+ * autolinks and bare URLs. Pictures, files, code and in-page anchors are not
+ * pages, and a link's #fragment is dropped.
+ */
+export function pageLinks(text: string): string[] {
+  const prose = text
+    .replace(/^```[\s\S]*?^```[ \t]*$/gm, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(MD_IMAGE, " ");
+  const out: string[] = [];
+  for (const m of prose.matchAll(/https?:\/\/[^\s<>"'`\]]+/gi)) {
+    let url: URL;
+    try {
+      url = new URL(trimUrl(m[0]));
+    } catch {
+      continue;
+    }
+    url.hash = "";
+    if (NOT_A_PAGE.test(url.pathname)) continue;
+    if (!out.includes(url.href)) out.push(url.href);
+  }
+  return out;
+}
+
+/**
+ * Read several pages: the ones the creator typed, or the ones their notes
+ * link to (one level deep: what those pages link to is not followed). A few
+ * at a time, at most `limit`, and none started after the deadline; each one
+ * fails on its own.
+ */
+export async function readPages(
+  urls: string[],
+  opts: { limit?: number; deadlineMs?: number; concurrency?: number } = {},
+): Promise<{
+  pages: { url: string; page: IngestedSource }[];
+  skipped: { url: string; why: string }[];
+  notRead: number;
+}> {
+  const limit = opts.limit ?? INGEST_LIMITS.maxLinkedPages;
+  const until = Date.now() + (opts.deadlineMs ?? INGEST_LIMITS.linkedPagesMs);
+  const todo = urls.slice(0, limit);
+  const pages: { url: string; page: IngestedSource }[] = [];
+  const skipped: { url: string; why: string }[] = [];
+  let next = 0;
+  let late = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const url = todo[next++]!;
+      if (Date.now() > until) {
+        late++;
+        continue;
+      }
+      try {
+        pages.push({ url, page: await ingestUrl(url) });
+      } catch (err) {
+        skipped.push({ url, why: err instanceof IngestError ? err.message : "couldn't be read" });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(opts.concurrency ?? 4, todo.length) }, worker));
+  // Back in link order, so the sources list reads like the notes did.
+  pages.sort((a, b) => todo.indexOf(a.url) - todo.indexOf(b.url));
+  skipped.sort((a, b) => todo.indexOf(a.url) - todo.indexOf(b.url));
+  return { pages, skipped, notRead: urls.length - todo.length + late };
 }
 
 async function readPdfOrExplain(bytes: Buffer) {
@@ -524,7 +630,7 @@ export async function ingestFile(file: File): Promise<IngestedSource> {
   // path points into a folder that was not uploaded, and is dropped.
   const resolved = ["md", "markdown"].includes(ext)
     ? await resolveImages(raw, null)
-    : { text: raw, images: [] };
+    : { text: raw, images: [], unreached: 0 };
 
   return {
     title: name,
@@ -533,6 +639,7 @@ export async function ingestFile(file: File): Promise<IngestedSource> {
     bytes: raw.length,
     type: "markdown",
     images: resolved.images,
+    unreached: resolved.unreached,
     summary: resolved.images.length ? figures(resolved.images.length) : "",
   };
 }

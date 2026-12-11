@@ -11,5 +11,5 @@ export const metadata: Metadata = { title: "New course" };
 export default async function CreatePage({ searchParams }: { searchParams: Promise<{ goal?: string }> }) {
   await requireUser();
   const { goal } = await searchParams;
-  return <CreateFlow initialGoal={(goal ?? "").slice(0, 600)} />;
+  return <CreateFlow initialGoal={(goal ?? "").slice(0, 5_000)} />;
 }

@@ -57,7 +57,7 @@ services:
     build:
       context: .
       target: runner
-    command: ["node", "dist/builder.js"]
+    command: ["node", "dist/builder.js", "work"]
     environment:
       DATABASE_URL: postgres://agenttutor:${PG_PASSWORD}@postgres:5432/agenttutor
       SNAPSHOT_ROOT: /var/agenttutor/snapshots

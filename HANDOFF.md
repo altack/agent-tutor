@@ -1,6 +1,6 @@
 # Handoff
 
-State as of **2026-12-10**. Read `README.md` first for what the thing *is*; this
+State as of **2026-12-11**. Read `README.md` first for what the thing *is*; this
 file is about picking the work back up.
 
 ## Bring the stack up
@@ -74,8 +74,58 @@ invocations, so helper scripts must live under `~`.
 
 ## Where the work stopped
 
-**Latest, 10 Dec (later): rich lessons, a mentor's voice, and the seed course
-rebuilt by the builder.** Uncommitted, on top of everything below. The user
+**Latest, 11 Dec (afternoon and evening): repositories, teaching that research
+backs, a new logo, the container image.** All committed. The morning's work
+(pictures in sources, audio on demand, up to 20 pages, the goal check) is
+under "10 and 11 Dec" near the end of this file.
+
+- **Courses from git repositories** (README "From a repository"; the plan and
+  every measured run in `docs/plans/repositories.md`). Steps 1 to 7 of the
+  plan are built: Create takes an address and a token, the app clones after
+  answering, the builder surveys the copy, an Agent SDK explorer with the
+  `map-repository` skill writes a checked fact sheet, and the course is
+  planned, written and reviewed from it, the reviewer reading the copy
+  (`repo:<path>` evidence is checked against the file). Tried end to end on
+  this repository twice: one lesson published each time, review clean.
+  Steps 8 (freshness) and 9 (a maintainer's measured check) are open.
+- **The explorer's model.** Ollama runs in WSL (0.40.21). Qwen 3.5 9B is the
+  default and too slow on this laptop's 4 GB GPU (about 2.5 tokens a second at
+  19K context), so use `REPO_EXPLORER=anthropic` (Sonnet 5.5, high effort,
+  $0.20 to $0.60 a map) until better hardware. Small models were tried for
+  the wiring and dropped: phi4-mini filled tool arguments with the schema;
+  Qwen3 4B needs about 20 GB of KV cache at 128K (full attention in every
+  layer) and wrote at 0.6 tokens a second at 32K. The reader model's tag
+  carries its window (`reader-<model>:128k`), so a new `REPO_MODEL_CTX` makes
+  a new copy instead of reusing a stale one.
+- **Lessons teach by what research backs** (README "What a lesson is made
+  of"): one idea and at most five new terms per lesson, each explained where
+  it appears, concrete before abstract, a prediction answered on the next
+  screen instead of rhetorical questions, the earlier idea recalled. The
+  review gained a `load` finding. The repository course's first lesson,
+  rebuilt with it: 987 words to 825, six rhetorical questions to one
+  prediction, 10 planned lessons to 14. Both repository reviews made one call
+  and found nothing; whether the reviewer is too lenient is open.
+- **New logo** (`components/ui/brand-mark.tsx`, in the text colour, and
+  `app/icon.svg`, the first tab icon). Three illustration styles to match it
+  were drawn and rejected on quality; the stickers stay as they are.
+- **The container image builds** (see "Container image" in README). It never
+  had: `patches/` wasn't copied, and `lib/db` threw on import without
+  `DATABASE_URL`, which `next build` hits while it reads every route. The
+  database now opens on the first query. The runner takes a full production
+  install (`prod-deps`) instead of Next's traced subset, because the builder
+  loads the Agent SDK and its native binary. Compose's builder ran
+  `dist/builder.js` with no command, which prints the usage and exits; it runs
+  `work` now. Not tried yet: `compose up` with Postgres, `/dev/kvm` and a
+  real build inside the containers.
+- **Database wiped** (`pnpm db:reset --yes`, the user's call): only the seed
+  course and the demo learner remain.
+- **Later, when the user asks:** lfm3-audio through Ollama's
+  `/v1/audio/speech` against Chatterbox in `experiments/tts/`, judged by ear.
+  Its licence bars commercial use above $10M revenue; this is the user's own
+  learning tool for now.
+
+**10 Dec (later): rich lessons, a mentor's voice, and the seed course
+rebuilt by the builder.** Committed as `817d537`. The user
 asked for enjoyable lessons and a tutor that feels like a mentor, and approved
 rebuilding the SignalStore course from scratch as proof.
 
@@ -181,8 +231,8 @@ rebuilding the SignalStore course from scratch as proof.
   to the narrated version in the database by hand; real learners would need
   a new session.
 
-**Latest, 10 Dec: the tutor points at the lesson, widgets that look finished,
-and a state-aware Teach button.** Uncommitted, on top of everything below.
+**10 Dec: the tutor points at the lesson, widgets that look finished,
+and a state-aware Teach button.**
 
 - **showPassage** (README "The tutor can point at the lesson"):
   - It scrolls the lesson on screen to a quoted passage and highlights it.
@@ -246,7 +296,7 @@ and a state-aware Teach button.** Uncommitted, on top of everything below.
   failure loop above. Turns more than 5 minutes apart miss the prompt cache
   and rewrite the whole prefix (~63k tokens, about $0.32 before output).
 
-**Latest, 8 Dec (later): lesson narration, and a copy rewrite.** Uncommitted.
+**8 Dec (later): lesson narration, and a copy rewrite.**
 
 - **Narration is wired end to end** (README "Narration"): a Claude-written
   script, recorded by Chatterbox Multilingual V3 into the snapshot, played from
@@ -642,14 +692,13 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
    browser, submit something wrong, and check the per-test table. It has only
    ever drawn the single-row fallback. Cheap, and the last unverified piece of
    grading.
-2. **Make the builder write graded exercises.** Builder-made courses still get
-   exercises with no `testCode`, pinned to a stock Node image, so their
-   submissions come back `crash`. The builder should write `testCode` and
-   `solutionCode` and run `check:exercises` before publishing: a solution that
-   fails or a starter that passes is a broken exercise. It also needs an image
-   for the course's packages, either by picking a known one or by building from
-   a generated `grader/images/<course>/package.json`. That last part is the real
-   design question: whether image builds happen per course or per stack.
+2. **Grader images for new courses.** The builder writes graded exercises and
+   proves them (`lib/course/exercises.ts`), but only when the course pins an
+   image with its packages, which today means the seed course. A course new
+   from Create gets ungraded exercises. It needs an image for its packages,
+   picked from known ones or built from a generated
+   `grader/images/<course>/package.json`: the design question is whether
+   image builds happen per course or per stack.
 3. **Course refresh.** `courseSources.contentHash` exists to detect changed
    sources; nothing uses it. Re-running a build when sources move is §8.3's
    one-click refresh and is mostly wiring over machinery that already works.
@@ -670,6 +719,11 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
    initial review has closed. Those turns go into the same chain as actor
    `human`. Decide first whether `needs_attention` blocks publishing.
 
+6. **Repositories: steps 8 and 9, then writers that read the copy.** Record
+   the commit in the snapshot and list changed cited files on a rebuild; have
+   a maintainer of a real repository score a built course. Also check the
+   reviewer's leniency: two repository lessons, one call each, no findings.
+
 Full list of known gaps is at the end of `README.md`.
 
 **Other sandboxes, looked at on 8 Dec and not adopted.** qbox is a self-hosted
@@ -684,6 +738,15 @@ names the runtime. Revisit if Boxlite stalls; the test would be
 `measure-harness.ts` against it, plus booting `data/images/` layouts.
 
 ## Traps
+
+**A model on Ollama goes quiet while it writes a tool call.** Ollama sends no
+bytes until the call is done, and Claude Code's stream watchdog cut those
+requests after about 5 minutes and resent them. The explorer sets
+`CLAUDE_STREAM_IDLE_TIMEOUT_MS` to 30 minutes on the Ollama path.
+
+**The WSL copy runs what it was last given.** `up.sh` pulls the committed
+`master`; uncommitted work on Windows reaches WSL with
+`~/.agent-tutor-scripts/sync-src.sh`.
 
 **The widget markup patch drops silently on an `@arrow-js/sandbox` upgrade.**
 `patches/@arrow-js__sandbox@1.0.6.patch` is keyed to that exact version. Bump
@@ -798,6 +861,8 @@ panel. The same flag wasted the first run of `measure-harness.ts`.
 - A session started before 8 Dec still grades with no per-test rows. It is
   pinned to seed v1.0.0, which has no tests and the stock image. Sessions keep
   the version they opened with.
+
+## 10 and 11 Dec: landing, audio, pictures, pages
 
 - **Landing overhaul (10 Dec): "Your curiosity. Your course."** The user's
   direction, with a reference hero of die-cut stickers over square clouds.

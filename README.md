@@ -10,8 +10,9 @@ findings win — the corrections are folded into the code here and each one is
 commented at the point it applies.
 
 Current state: **Phase 0 complete**, plus most of Phase 1 and the Phase 4
-builder (§18). A creator can paste source material and get a taught course out
-of it; a learner can browse, enrol, read, navigate, and be tutored.
+builder (§18). A creator can give notes, web pages, PDFs, pictures or a git
+repository and get a taught course out of it; a learner can browse, enrol,
+read, navigate, and be tutored.
 
 ## Run it
 
@@ -42,6 +43,22 @@ systemctl --user status agent-tutor-postgres
 `compose.yaml` still runs its own `postgres:17` for the container deployment,
 which is a separate thing on its own network and is not what local development
 talks to.
+
+### Container image
+
+```bash
+podman build --target runner -t agent-tutor .     # or docker build
+```
+
+One image for both processes: `node server.js` is the app, `node
+dist/builder.js work` the builder; `compose.yaml` runs them with Postgres and
+Ollama. It holds every production package rather than what Next traced,
+because the builder loads the Claude Agent SDK and its native Claude Code
+binary; git, for repository sources; both skills, the narration renderer and
+the migrations. No `.env` goes in, and the build needs no database: the
+database opens on the first query, not on import. Built with Podman 6.1.4 on
+11 Dec: 1.4 GB, the SDK's binary runs (Claude Code 2.1.341), the server
+starts and serves pages, the builder's loop starts.
 
 ### Starting over
 
@@ -106,7 +123,8 @@ pnpm check:exercises          # every solution passes, every starter fails
 ```
 
 ```bash
-pnpm test                     # 150 unit tests, no database or network needed
+pnpm test                     # about 450 unit tests, no database or network needed
+                              # (tests/grader-harness.test.ts needs Linux)
 pnpm typecheck
 ```
 
@@ -117,8 +135,8 @@ checks it can be built from, and suggests a title, and a level and pace when the
 goal says) → add your sources → shape it (keep, change or re-suggest the title)
 → **Build**. Sources
 come from pasted text, up to 20 web pages (each read once, however it's spelt;
-a page can be a PDF), or uploaded files: PDFs,
-pictures, text and code. Pages that pasted text or a markdown file links to are
+a page can be a PDF), uploaded files (PDFs, pictures, text and code), or a git
+repository (see "From a repository" below). Pages that pasted text or a markdown file links to are
 read too, one level deep (up to 20), and anything that couldn't be read is
 noted at the top of the build log. The figures in them come along: the builder reads each
 picture, checks what it read, and lessons show the useful ones beside the
@@ -164,6 +182,52 @@ values far more than labels. Writers place kept pictures with
 words printed on them, and ask the learner to do one thing with each. The
 reader numbers them, credits the source and page, and offers the checked
 description as text. Design and evidence: `docs/design/images-and-repositories.md`.
+
+Not read yet: scanned PDFs (no OCR), Word and PowerPoint (they need
+LibreOffice).
+
+### From a repository
+
+The creator gives an https address (GitHub, Azure DevOps, Bitbucket or any
+other host) and, for a private repository, a token in a box of its own. Create
+checks the address as it is typed and asks the host whether the repository is
+there. The course is shaped by the creator's goal, not by a fixed
+"onboarding" template: a repository of documents gets a course on what the
+documents say. Plan and evidence: `docs/plans/repositories.md`.
+
+- **The copy** (`lib/course/repo/git.ts`, `copy.ts`) is a plain shallow clone
+  (50 commits, 3 minutes, 500 MB, 50,000 files) made after Create has
+  answered, into `CHECKOUT_ROOT`, one folder per build job, deleted when the
+  build ends. Nothing in the repository runs: no hooks, submodules or LFS.
+- **The token is never saved.** It lives in the memory of the one call that
+  clones, and reaches git as an HTTP header through `GIT_CONFIG_*` variables:
+  never in the database, the job, a URL, argv, `.git/config` or a log. Create
+  notes that analysing a private repository is expected to happen under a
+  Claude Enterprise licence, and that it is the creator's call.
+- **Secrets stay out** (`secrets.ts`): files that exist to hold them (`.env`,
+  keys, certificates, credential stores) are never opened, and secret-looking
+  values elsewhere become `[redacted]` in everything a model sees.
+- **The survey** (`survey.ts`, no model): layout, docs, manifests, tests, CI
+  and recent history, so the model spends its time reading code rather than
+  finding it.
+- **The explorer** (`explorer.ts`) is an agent on the Claude Agent SDK with
+  one skill, `skills/map-repository/SKILL.md`, and only our read-only tools
+  over the copy (`tools.ts`: list, read, search, a file's history, a commit).
+  No shell, no network, an empty home folder of its own, no database settings
+  in its environment. It answers with the fact sheet as structured output;
+  every fact carries a quote from a file line or a commit, and `dossier.ts`
+  drops any whose quote isn't there. What the repository doesn't say comes
+  back as questions for a maintainer, never as guesses.
+- **Who reads it:** `REPO_EXPLORER=ollama` (the default) runs `REPO_MODEL`,
+  Qwen 3.5 9B, through `OLLAMA_URL`; it is downloaded on first start, with
+  progress in Create. `REPO_EXPLORER=anthropic` uses Sonnet 5.5 at high
+  effort. On this repository Sonnet mapped 100 to 114 checked facts (0 or 1
+  dropped) in 2 to 3 minutes for $0.35 to $0.58. A 4 GB laptop GPU runs the
+  9B model at about 2.5 tokens a second: fine for checking the wiring, too slow
+  for a whole map.
+- **Then it is a source like any other.** The fact sheet (`fact-sheet.ts`)
+  goes to the planner and writers (Opus 5.5), and the adversarial review can
+  read the copy itself (see "The adversarial review").
 
 ### What a lesson is made of
 
@@ -537,7 +601,10 @@ lib/
   sandbox/              three ports (grader, builder, figure workshop), one
                         Boxlite adapter
   course/               snapshot manager, publish, builder, figure agent, review,
-                        build-log parser, types
+                        build-log parser, types; pdf-source and image-cards for
+                        pictures in sources
+  course/repo/          repositories: address, clone, secrets, survey, tools,
+                        the explorer and its fact sheet
   brand/cover.ts        deterministic cover artwork
   discovery/            marketplace search and browse queries
   db/                   Drizzle schema + migrations
@@ -545,6 +612,8 @@ lib/
   auth/  progress/  analytics/  notifications/  client/
 builder/index.ts        separate process — the ONLY snapshot writer
 skills/anatomy/         the Anatomy skill, vendored; optional reference for the figure agent
+skills/map-repository/  the explorer's skill: how to map a repository into cited facts
+narration/              the Chatterbox narration renderer (Python, run by the builder)
 grader/
   harness/              grade, run, reporter.mjs → /opt/agenttutor in every image
   images/ngrx-signals/  the NgRx course's packages, preloads and self-test
@@ -558,6 +627,7 @@ scripts/seed-course.ts  the hand-built NgRx course. Not part of setup: it
                         needs ../learn-signal-store, which is not in this repo.
                         Run it directly with tsx when those sources are present.
 scripts/seed-exercises/ its exercise tests and reference solutions
+scripts/repo-course.ts  a course from a local git checkout, for trying repositories
 ```
 
 ## The interface
@@ -854,18 +924,19 @@ than assumed.
 
 Known gaps found while verifying, not yet fixed:
 
-- **PDF and git sources.** `courseSources` models both; `lib/course/ingest.ts`
-  handles pasted text, fetched URLs and uploaded text files. PDF is refused
-  outright rather than half-supported — naive extraction produces gibberish that
-  would poison a course with no visible error.
-- **Only the seed course is graded.** Its two exercises ship `testCode` and
-  `solutionCode` (`scripts/seed-exercises/`) and pin
-  `agent-tutor/grader-ngrx-signals:20`. The builder writes exercises without
-  tests and pins `GRADER_IMAGE`, a stock Node image, so a builder-made course's
-  submissions still come back `crash`, which is a true answer rather than a fake
-  pass. Closing that means the builder writing `testCode` and `solutionCode`,
-  running `check:exercises` before publish, and picking or building an image for
-  the course's packages.
+- **New courses aren't graded.** The builder writes graded exercises, with
+  tests proved against a reference solution (`lib/course/exercises.ts`), only
+  when the course pins a grader image with its packages, which today means a
+  rebuild of the seed course. A course new from Create has none, so its
+  exercises have no tests and say so. Picking or building an image for a
+  course's packages is the open part: per course, or per stack.
+- **Repositories, steps 8 and 9.** The commit a course was built from is kept
+  on its source, but the snapshot doesn't carry it yet, and a rebuild can't
+  list which cited files changed since; and the measured check (a maintainer of a real
+  repository scoring a built course) hasn't been run. Writers don't read the
+  copy themselves yet; only the reviewer does.
+- **Scanned PDFs, Word and PowerPoint** aren't read (see "Pictures from the
+  sources").
 
 Not in this repo: OAuth; Stripe, pricing and payouts; course refresh
 (re-running a build when sources change).

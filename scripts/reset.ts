@@ -123,11 +123,12 @@ async function main(): Promise<void> {
   // 1. Schema. Dropping and recreating takes the drizzle bookkeeping with it,
   //    which `delete from courses` would leave behind pointing at nothing.
   console.log("dropping schema…");
-  const { sql } = await import("../lib/db");
-  // Two calls, not one string: postgres.js sends `unsafe` through the extended
+  const { db } = await import("../lib/db");
+  const { sql } = await import("drizzle-orm");
+  // Two calls, not one string: postgres.js sends a query through the extended
   // protocol, which takes exactly one statement.
-  await sql.unsafe("drop schema public cascade");
-  await sql.unsafe("create schema public");
+  await db.execute(sql.raw("drop schema public cascade"));
+  await db.execute(sql.raw("create schema public"));
   console.log("  schema public recreated");
 
   console.log("applying lib/db/schema.ts…");

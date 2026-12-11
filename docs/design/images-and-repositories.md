@@ -1,11 +1,15 @@
 # Images in sources, and git repositories as a source
 
-Status: accepted 11 Dec 2026. Phase 1 (images) built, not yet run on a real
-build: PDFs read with LiteParse (`lib/course/pdf-source.ts`), pictures from
-pages and markdown, the two-look reader (`lib/course/image-cards.ts`),
-`:::figure` in lessons, snapshots and the reader. Still to do in phase 1:
-the measured check on real PDFs, scanned PDFs, Word and PowerPoint (need
-LibreOffice), and redrawing cluttered diagrams.
+Status: accepted 11 Dec 2026. Phase 1 (images) built and tried on one paid
+build from a generated PDF: PDFs read with LiteParse
+(`lib/course/pdf-source.ts`), pictures from pages and markdown, the two-look
+reader (`lib/course/image-cards.ts`), `:::figure` in lessons, snapshots and
+the reader. Still to do in phase 1: the measured check on real PDFs, scanned
+PDFs, Word and PowerPoint (need LibreOffice), and redrawing cluttered
+diagrams. Repositories are built through step 7 of
+`docs/plans/repositories.md`, which supersedes this document's repository
+design where they differ (a plain shallow clone, an agent with a skill, the
+goal leading).
 
 Two requests:
 

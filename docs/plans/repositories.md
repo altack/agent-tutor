@@ -359,6 +359,28 @@ against the design's twelve rules; their corrections become the first
 maintainer answers. Then cost per build measured against the estimate
 (explorer $1.80 to $5).
 
+### After step 7: lessons that are easier to follow (11 Dec, evening)
+
+The user found the first lesson grounded but hard to follow. The writer's
+style now carries what learning research backs (README "What a lesson is
+made of"), and the review a `load` finding. The same course rebuilt from the
+same commit (`scripts/repo-course.ts --course`): explorer 114 facts kept, 0
+dropped, $0.58 in 189 s; plan 14 lessons in 4 phases (was 10); the first
+lesson 825 words (was 987), one prediction answered on the next screen (was
+six rhetorical questions), and it got a recall check. Spend about $1.10 with
+the review. The stack section still names six technologies at once because
+the plan's objective listed all six; the review, one call and no repository
+reads, didn't flag it. The database was wiped afterwards at the user's
+request, so neither build is kept.
+
+### The container image (11 Dec, evening)
+
+Built with Podman: the image holds the SDK and its Linux binary, which runs.
+It needed two fixes on the way: `patches/` copied into both install stages,
+and `lib/db` opening the database on first use (it threw on import without
+`DATABASE_URL`, which `next build` hits). Compose's builder service now runs
+`work`.
+
 ## Later (phase 4, not this session)
 
 Hands-on first changes graded by the repository's own tests (a grader image

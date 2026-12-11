@@ -9,8 +9,8 @@ import { isSecretPath, redactSecrets } from "./secrets";
  * secrets filtered here rather than asked of the model, every answer capped so
  * one call can't fill the context window.
  *
- * The same tools serve the explorer (Gemma, through Ollama) and, later, the
- * lesson writers.
+ * The same tools serve the explorer (a local model through Ollama, or Claude)
+ * and the adversarial reviewer; later, the lesson writers.
  */
 
 export const TOOL_LIMITS = {

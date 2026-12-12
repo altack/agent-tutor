@@ -86,7 +86,7 @@ The seed is `seed/`, in the repository: the rows (`seed/db.sql`), every
 published version, and the courses' source files with the pictures they use.
 `pnpm seed:save` writes it from the current database. It leaves out sign-in
 tokens and everything learners did (sessions and chats, progress, enrolments,
-submissions, analytics, usage), and it refuses an account whose password is
+submissions, finished checks, analytics, usage), and it refuses an account whose password is
 not the dev one below. Without `seed/`, the reset falls back to the
 hand-built course from `SEED_SOURCE_ROOT`. Either way the demo learner is then
 enrolled in every published course. It refuses any cluster but 5433 unless you pass
@@ -542,8 +542,12 @@ fails).
 
 Nothing moves during a visit: a session stays on its version. When the
 learner next opens the course and it has a newer version, the old session
-ends, their progress is carried through the maps, and a session opens on the
-newest version. A lesson counts as done only if every lesson it came from was
+ends, their progress and finished checks are carried through the maps, and a
+session opens on the newest version with the conversation copied into it, so
+the learner sees it and the tutor remembers it. The copy leaves out thinking
+blocks: each is bound to the system prompt it was written under, which the
+new version changes, and dropping them from the front of a conversation is
+allowed. A lesson counts as done only if every lesson it came from was
 done and it teaches nothing new; when unsure, it is not done. A dialog shows
 the changes once (versions that changed nothing visible, such as audio, are
 left out), the home page marks the course "New version" until then, and a tab
@@ -552,6 +556,18 @@ its lesson ids belong to (`progress.version`).
 
 For versions published before this, `pnpm builder changes <courseId>` records
 their changes, each against the version before it.
+
+## Lesson checks
+
+A lesson's own checks (the course's widgets and the phase checkpoint) are
+kept once finished, in `lesson_checks` (`lib/course/checks.ts`): the answers
+and the check's result, such as `{ score, total }`. A widget runs in a sandbox
+and starts blank on every load, so a check finished on an earlier visit is
+drawn closed, with its score, "Talk it over with your tutor" (until it has
+been) and "Try again". The checkpoint opens on its result. Nothing is sent
+to the tutor unless the learner shares it. Checks move to a newer version
+with their lesson (`carryChecks`: the lesson became exactly one lesson that
+teaches nothing new); others start over.
 
 ## Doing an exercise
 
@@ -1006,12 +1022,6 @@ Known gaps found while verifying, not yet fixed:
 
 Not in this repo: OAuth; Stripe, pricing and payouts; course refresh
 (re-running a build when sources change).
-
-- **`Quiz`, `QuizQuestion` and `quiz_results` are still unused.** They model a
-  quiz the *builder* would freeze into a snapshot, and that is the wrong shape
-  for this platform: a quiz identical for every learner is a document, and the
-  tutor writes better ones per learner through `emitWidget` now that a widget
-  can take an answer. The types stay until something proves it needs them.
 
 - **A course cannot be edited after it is built.** Studio, which let an owner
   edit sources, queue curriculum changes and rebuild, was removed on 8 Dec.

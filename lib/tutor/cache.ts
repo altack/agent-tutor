@@ -92,6 +92,21 @@ export interface StoredMessage {
 }
 
 /**
+ * A stored message, for a conversation that goes on under a new system
+ * prompt: a learner moved to a newer version of the course. A thinking block
+ * is bound to the system prompt it was written under, so the old ones would
+ * be refused or dropped; they all come before any new one, and blocks may be
+ * removed from the front of a conversation. Null when nothing is left.
+ */
+export function withoutThinking(content: unknown): unknown {
+  if (!Array.isArray(content)) return content;
+  const kept = content.filter(
+    (b: { type?: string }) => b?.type !== "thinking" && b?.type !== "redacted_thinking",
+  );
+  return kept.length ? kept : null;
+}
+
+/**
  * Stored rows back into the conversation, exactly as it was sent.
  *
  * Each turn's state message stays where it was sent, right after the learner's

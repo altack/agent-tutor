@@ -254,12 +254,6 @@ export interface QuizQuestion {
   explanation: string;
 }
 
-export interface QuizResultDetail {
-  questionId: string;
-  answer: string;
-  correct: boolean;
-}
-
 export interface SourceManifest {
   sources: SourceEntry[];
   fetchedAt: string;

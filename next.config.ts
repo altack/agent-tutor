@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
   // The Docker image runs `node server.js`, not `next start`.
   output: "standalone",
 
+  // Dev only. The same server opened at 127.0.0.1 has its own cookies, so a
+  // second account can sign in beside the one on localhost. Without this,
+  // Next blocks the page's dev scripts there and nothing hydrates.
+  allowedDevOrigins: ["127.0.0.1"],
+
   // LiteParse is a native addon with PDFium beside it: loaded by Node, never bundled.
   serverExternalPackages: ["postgres", "@boxlite-ai/boxlite", "@llamaindex/liteparse"],
 

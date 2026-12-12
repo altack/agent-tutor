@@ -463,6 +463,9 @@
 .play-island-foot { margin: 0; padding: 0 18px 14px; font-size: var(--t-2xs); color: var(--ink-3); }
 .play-island-share { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .play-island-share > span { font-size: var(--t-xs); color: var(--ink-2); }
+/* A check finished on an earlier visit: closed until asked again. */
+.play-island-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; font-size: var(--t-sm); color: var(--ink-2); }
+.play-island-done-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* The end-of-phase checkpoint (checkpoint.tsx). */
 .play-ck {

@@ -8,6 +8,7 @@ import { track } from "@/lib/analytics";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
+import { markCheckShared, saveCheck } from "@/lib/course/checks";
 
 /**
  * Server Actions are public endpoints with attacker-controlled arguments.
@@ -113,4 +114,44 @@ export async function markUpdateSeen(input: unknown): Promise<void> {
     .update(sessions)
     .set({ updateSeenAt: new Date() })
     .where(and(eq(sessions.id, sessionId), eq(sessions.learnerId, learner.id)));
+}
+
+const CheckKey = z.object({
+  courseId: z.uuid(),
+  lessonId: z.int().min(1).max(10_000),
+  checkId: z.string().min(1).max(255),
+});
+const FinishedCheck = CheckKey.extend({
+  answers: z.array(z.unknown()).max(200),
+  result: z.unknown(),
+});
+
+/**
+ * A lesson check the learner finished: a course widget's answers and result,
+ * or the checkpoint's picks. Filed under the version the learner is studying,
+ * which is their active session's.
+ */
+export async function saveLessonCheck(input: unknown): Promise<void> {
+  const learner = await requireUser();
+  const { courseId, lessonId, checkId, answers, result } = FinishedCheck.parse(input);
+  // The widget writes the answers, so they are bounded here, not trusted.
+  if (JSON.stringify([answers, result ?? null]).length > 64_000) throw new Error("check too large");
+  const session = await db.query.sessions.findFirst({
+    where: and(eq(sessions.learnerId, learner.id), eq(sessions.courseId, courseId), eq(sessions.status, "active")),
+  });
+  if (!session) return;
+  await saveCheck({
+    learnerId: learner.id,
+    courseId,
+    version: session.snapshotVersion,
+    lessonId,
+    checkId,
+    answers,
+    result,
+  });
+}
+
+export async function markLessonCheckShared(input: unknown): Promise<void> {
+  const learner = await requireUser();
+  await markCheckShared({ learnerId: learner.id, ...CheckKey.parse(input) });
 }

@@ -11,6 +11,8 @@ import { publishedVersion } from "@/lib/course/owner";
 import { stripRedundantTitle } from "@/lib/course/lesson-body";
 import { buildWidgetContext } from "@/lib/course/widget-context";
 import { latestSubmission, type LastSubmission } from "@/lib/exercises";
+import { savedChecks } from "@/lib/course/checks";
+import type { SavedCheck } from "@/lib/course/check-result";
 import type { Lesson } from "@/lib/course/types";
 
 const Args = z.object({
@@ -90,6 +92,8 @@ export interface LessonView {
   narration: NarrationView | null;
   /** On the last lesson of a phase that has one: the phase's checkpoint. */
   checkpoint: CheckpointView | null;
+  /** The learner's finished checks in this lesson, by check id. */
+  checks: Record<string, SavedCheck>;
   prevId: number | null;
   nextId: number | null;
 }
@@ -224,6 +228,7 @@ export async function fetchLesson(input: unknown): Promise<LessonView> {
     })),
     narration: await narrationFor(courseId, version, lesson),
     checkpoint: checkpointFor(found),
+    checks: await savedChecks(learner.id, courseId, version, lessonId),
     prevId: i > 0 ? (flat[i - 1] ?? null) : null,
     nextId: i >= 0 && i < flat.length - 1 ? (flat[i + 1] ?? null) : null,
   };

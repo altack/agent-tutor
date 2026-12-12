@@ -118,6 +118,11 @@ through the review and whose review left 2 findings unresolved.
   their sources are content), and the planner names any it finds in the
   course's private teaching rules. Before, the Temporal course carried that
   warning only because its planner happened to write it.
+- **Finished lesson checks are kept, and the chat survives a version move**
+  (12 Dec, late; README "Lesson checks"). Reported by the user: after the move
+  to v1.0.2 their 26 messages were gone and finished checks read as new.
+  `lesson_checks` replaces the unused `quiz_results` (migration `0009`); the
+  move copies the conversation without thinking blocks.
 - **The seed is the database as of 12 Dec** (`seed/`, 19 MB: NgRx SignalStore
   v1.1.0 and the Agentic Software Factory v1.0.0-1.0.2, both accounts, no
   learner activity). `pnpm seed:save` rewrites it; `pnpm db:reset --yes`
@@ -799,7 +804,6 @@ render the source as escaped text, and the browser swaps in sanitized HTML.
    Chromium image so the agent can run the skill's own `capture.mjs` and
    `lines.mjs` checks instead of the librsvg preview, and decide whether the
    builder should also ship course widgets on the same iframe terms.
-   `Quiz`/`QuizQuestion` and `quiz_results` are still unused.
 5. **Human feedback on a closed review.** The next step the user named. A
    creator works through findings with the author agent, but only after the
    initial review has closed. Those turns go into the same chain as actor

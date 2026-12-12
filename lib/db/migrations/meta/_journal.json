@@ -64,6 +64,13 @@
       "when": 1797063665383,
       "tag": "0008_course_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797068279295,
+      "tag": "0009_lesson_checks",
+      "breakpoints": true
     }
   ]
 }

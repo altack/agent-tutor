@@ -8,6 +8,7 @@ import {
   supportsSystemMessages,
   systemBlocks,
   withCacheBreakpoints,
+  withoutThinking,
 } from "@/lib/tutor/cache";
 import { PLATFORM_SYSTEM_PROMPT, buildCourseLayer } from "@/lib/tutor/prompt";
 import type { CourseSnapshot } from "@/lib/course/types";
@@ -269,5 +270,19 @@ describe("usage accounting", () => {
   it("pins the Opus 5 minimum cacheable prefix", () => {
     // Halved from 4.8's 1024. A prefix below this does not cache, silently.
     expect(MIN_CACHEABLE_PREFIX_TOKENS).toBe(512);
+  });
+});
+
+describe("withoutThinking", () => {
+  it("keeps what was said and done, and drops the reasoning bound to the old system prompt", () => {
+    const turn = [
+      { type: "thinking", thinking: "", signature: "sig" },
+      { type: "text", text: "Here is lesson 2." },
+      { type: "redacted_thinking", data: "x" },
+      { type: "tool_use", id: "t1", name: "readLesson", input: { lessonId: 2 } },
+    ];
+    expect(withoutThinking(turn)).toEqual([turn[1], turn[3]]);
+    expect(withoutThinking("plain text")).toBe("plain text");
+    expect(withoutThinking([{ type: "thinking", thinking: "", signature: "s" }])).toBeNull();
   });
 });

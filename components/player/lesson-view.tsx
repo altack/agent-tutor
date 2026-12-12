@@ -24,9 +24,11 @@ import { LessonHero } from "@/components/player/lesson-hero";
 import { SourcePicture } from "./source-picture";
 import { LessonProse, type SlidePlan } from "@/components/player/lesson-prose";
 import { Checkpoint } from "@/components/player/checkpoint";
-import { sharedAnswersMessage } from "@/lib/course/shared-answers";
+import { checkScore, sharedAnswersMessage } from "@/lib/course/shared-answers";
+import { CHECKPOINT } from "@/lib/course/check-result";
+import { markLessonCheckShared, saveLessonCheck } from "@/app/actions/progress";
 import { ExerciseCard, type ExerciseRun } from "@/components/player/exercise-card";
-import { Island } from "@/components/player/island";
+import { FinishedIsland, Island } from "@/components/player/island";
 import { Narrator, type NarratorControl } from "@/components/player/narrator";
 import { fetchLesson, type LessonView as Lesson } from "@/app/actions/course";
 import type { PassagePoint, WidgetMount } from "@/components/session-shell";
@@ -137,6 +139,15 @@ export function LessonView(props: LessonViewProps) {
   // Every answer is kept, so sharing a multi-round check sends what was
   // missed, not only the final score.
   const [held, setHeld] = useState<Record<string, { answers: unknown[]; result?: unknown }>>({});
+  // The same answers, readable at the moment a check finishes: events can
+  // arrive faster than a render, and the save must include the last answer.
+  const answersRef = useRef<Record<string, unknown[]>>({});
+  // A finished check is saved; sharing it afterwards waits for that save.
+  const savesRef = useRef<Record<string, Promise<void>>>({});
+  // Checks finished on an earlier visit, which the learner chose to redo or
+  // talked over with the tutor during this one.
+  const [redo, setRedo] = useState<Set<string>>(() => new Set());
+  const [sharedNow, setSharedNow] = useState<Set<string>>(() => new Set());
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
@@ -245,6 +256,10 @@ export function LessonView(props: LessonViewProps) {
     setSlide(0);
     setPlan(null);
     setHeld({});
+    answersRef.current = {};
+    savesRef.current = {};
+    setRedo(new Set());
+    setSharedNow(new Set());
     scrollRef.current?.scrollTo({ top: 0 });
   }, [lessonId]);
 
@@ -398,7 +413,42 @@ export function LessonView(props: LessonViewProps) {
   });
 
   const placed = lesson ? new Set(placedWidgets(lesson.content)) : new Set<string>();
-  const courseWidget = (w: Lesson["widgets"][number]) => (
+  // The lesson the check belongs to: the one on screen, not one still loading.
+  const checkKey = (checkId: string) => ({ courseId: props.courseId, lessonId: lesson?.id ?? lessonId, checkId });
+  const markShared = (checkId: string) => {
+    setSharedNow((s) => new Set(s).add(checkId));
+    void (savesRef.current[checkId] ?? Promise.resolve())
+      .then(() => markLessonCheckShared(checkKey(checkId)))
+      .catch(() => {});
+  };
+  const finishCheck = (checkId: string, answers: unknown[], result: unknown) => {
+    savesRef.current[checkId] = saveLessonCheck({ ...checkKey(checkId), answers, result }).catch((err) => {
+      console.warn(`could not save check ${checkId}`, err);
+    });
+  };
+
+  const courseWidget = (w: Lesson["widgets"][number]) => {
+    // Finished on an earlier visit. The widget would start blank, so it stays
+    // closed and says so until the learner asks to do it again.
+    const before = lesson?.checks[w.id];
+    if (before && !redo.has(w.id)) {
+      return (
+        <FinishedIsland
+          key={w.id}
+          title={w.title}
+          score={checkScore(before.result)}
+          shared={before.shared || sharedNow.has(w.id)}
+          onAgain={() => setRedo((s) => new Set(s).add(w.id))}
+          onShare={() => {
+            props.onAskTutor(sharedAnswersMessage(w.title, before.answers, before.result));
+            markShared(w.id);
+          }}
+        />
+      );
+    }
+    return courseIsland(w);
+  };
+  const courseIsland = (w: Lesson["widgets"][number]) => (
     <Island
       key={w.id}
       kind="course"
@@ -408,8 +458,10 @@ export function LessonView(props: LessonViewProps) {
       context={w.context}
       onEvent={(e) => {
         if (e.type === "answer") {
+          answersRef.current[w.id] = [...(answersRef.current[w.id] ?? []), e.data];
           setHeld((h) => ({ ...h, [w.id]: { ...h[w.id], answers: [...(h[w.id]?.answers ?? []), e.data] } }));
         } else if (e.type === "complete") {
+          finishCheck(w.id, answersRef.current[w.id] ?? [], e.data);
           setHeld((h) => ({ ...h, [w.id]: { answers: h[w.id]?.answers ?? [], result: e.data } }));
         } else if (e.type === "error") {
           // The course shipped this check; the tutor cannot repair it, so a
@@ -436,6 +488,8 @@ export function LessonView(props: LessonViewProps) {
                 // Sent as what the learner would have typed: a list they can
                 // read in the dock, not the widget's raw payload.
                 props.onAskTutor(sharedAnswersMessage(w.title, answers, result));
+                if (result !== undefined) markShared(w.id);
+                answersRef.current[w.id] = [];
                 setHeld(({ [w.id]: _, ...rest }) => rest);
               }}
             >
@@ -603,7 +657,14 @@ export function LessonView(props: LessonViewProps) {
             )}
 
             {onLast && lesson.checkpoint && (
-              <Checkpoint key={`ck-${lesson.id}`} checkpoint={lesson.checkpoint} onAskTutor={props.onAskTutor} />
+              <Checkpoint
+                key={`ck-${lesson.id}`}
+                checkpoint={lesson.checkpoint}
+                saved={lesson.checks[CHECKPOINT] ?? null}
+                onAskTutor={props.onAskTutor}
+                onFinish={(answers, result) => finishCheck(CHECKPOINT, answers, result)}
+                onShared={() => markShared(CHECKPOINT)}
+              />
             )}
 
             {noting && (

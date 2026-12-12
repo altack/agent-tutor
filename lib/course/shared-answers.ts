@@ -47,12 +47,18 @@ function answerLine(a: unknown, n: number): string {
   return `${n}. ${plain ?? clip(JSON.stringify(a) ?? "")}`;
 }
 
-function scoreLine(result: unknown): string | null {
+/** A check's score, when its result says one in a shape we recognise. */
+export function checkScore(result: unknown): { got: number; of: number } | null {
   if (!result || typeof result !== "object" || Array.isArray(result)) return null;
   const o = result as Record<string, unknown>;
   const got = pick(o, ["score", "correct", "right"]);
   const of = pick(o, ["total", "of", "outOf", "count"]);
-  return typeof got === "number" && typeof of === "number" ? `I got ${got} of ${of}.` : null;
+  return typeof got === "number" && typeof of === "number" ? { got, of } : null;
+}
+
+function scoreLine(result: unknown): string | null {
+  const s = checkScore(result);
+  return s ? `I got ${s.got} of ${s.of}.` : null;
 }
 
 export function sharedAnswersMessage(checkTitle: string, answers: unknown[], result?: unknown): string {

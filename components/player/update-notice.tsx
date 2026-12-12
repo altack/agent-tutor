@@ -57,7 +57,7 @@ export function UpdateNotice({ sessionId, notice }: { sessionId: string; notice:
       ))}
       <p className="upd-carry">
         Your progress came with you: <b>{notice.done}</b> of {notice.total} lessons done. A lesson that is new, or
-        teaches something you haven&apos;t covered, isn&apos;t marked done. Your chat with the tutor starts fresh.
+        teaches something you haven&apos;t covered, isn&apos;t marked done. Your chat and finished checks came along too.
       </p>
       <form method="dialog" className="upd-actions">
         <button type="submit" className="ui-btn primary" autoFocus>

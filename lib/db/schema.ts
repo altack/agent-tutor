@@ -27,7 +27,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { QuizResultDetail, SourceManifest } from "@/lib/course/types";
+import type { SourceManifest } from "@/lib/course/types";
 import type { VersionChanges } from "@/lib/course/changes";
 import type { NarrationProgress, NarrationScope } from "@/lib/course/audio-jobs";
 import type { RepoSourceDetail } from "@/lib/course/repo/url";
@@ -379,22 +379,37 @@ export const progress = pgTable(
   (t) => [uniqueIndex("progress_learner_course_idx").on(t.learnerId, t.courseId)],
 );
 
-// --- Quiz results -----------------------------------------------------------
+// --- Lesson checks ----------------------------------------------------------
 
-export const quizResults = pgTable("quiz_results", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  learnerId: uuid("learner_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  courseId: uuid("course_id")
-    .notNull()
-    .references(() => courses.id, { onDelete: "cascade" }),
-  phase: integer("phase").notNull(),
-  score: integer("score").notNull(),
-  outOf: integer("out_of").notNull(),
-  details: jsonb("details").$type<QuizResultDetail[]>().notNull(),
-  takenAt: timestamp("taken_at").notNull().defaultNow(),
-});
+/**
+ * A learner's finished lesson checks: a course widget (by its id) or the
+ * phase checkpoint (`checkpoint`). Kept so a finished check reads as finished
+ * after a reload; carried to a newer version with its lesson. The tutor sees
+ * none of it unless the learner shares it.
+ */
+export const lessonChecks = pgTable(
+  "lesson_checks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    learnerId: uuid("learner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    /** The version `lessonId` belongs to. */
+    version: varchar("version", { length: 32 }).notNull(),
+    lessonId: integer("lesson_id").notNull(),
+    checkId: varchar("check_id", { length: 255 }).notNull(),
+    /** What the check reported, in order: the widget's answers, or the checkpoint's picks. */
+    answers: jsonb("answers").$type<unknown[]>().notNull(),
+    /** The check's own summary, such as `{ score, total }`. */
+    result: jsonb("result").$type<unknown>(),
+    sharedAt: timestamp("shared_at"),
+    completedAt: timestamp("completed_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("lesson_checks_learner_idx").on(t.learnerId, t.courseId, t.lessonId, t.checkId)],
+);
 
 // --- Exercise submissions ---------------------------------------------------
 

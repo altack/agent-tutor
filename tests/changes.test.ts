@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  carryChecks,
   carryProgress,
   composeLinks,
   describeChanges,
@@ -123,5 +124,19 @@ describe("carryProgress", () => {
     const p = carryProgress({ currentLesson: 1, completedLessons: [], skippedLessons: [5] }, links, order);
     expect(p.skippedLessons).toEqual([5]);
     expect(p.completedLessons).toEqual([]);
+  });
+});
+
+describe("carryChecks", () => {
+  it("moves a check with a lesson that became one lesson and adds nothing new, and drops the rest", () => {
+    const links = [
+      { to: 2, from: [1], newMaterial: false }, // renumbered
+      { to: 3, from: [2, 3], newMaterial: false }, // merged
+      { to: 4, from: [4], newMaterial: true }, // grew new material
+      { to: 5, from: [5], newMaterial: false }, // split in two
+      { to: 6, from: [5], newMaterial: false },
+    ];
+    const rows = [1, 2, 3, 4, 5].map((lessonId) => ({ lessonId, checkId: `c${lessonId}` }));
+    expect(carryChecks(rows, links)).toEqual([{ lessonId: 2, checkId: "c1" }]);
   });
 });

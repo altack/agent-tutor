@@ -9,7 +9,7 @@
  * Left out, on purpose:
  *   - auth_sessions: live sign-in tokens. A copy of one is a way in.
  *   - learner activity: sessions, their messages, progress, enrolments,
- *     exercise submissions, quiz results, analytics and token usage. A seed is
+ *     exercise submissions, finished checks, analytics and token usage. A seed is
  *     where a learner starts, and a chat transcript is someone's own.
  * Users are kept: the seed accounts use the dev password the README gives,
  * and this script refuses to save an account with any other.
@@ -32,7 +32,7 @@ const ACTIVITY = [
   "progress",
   "enrollments",
   "exercise_submissions",
-  "quiz_results",
+  "lesson_checks",
   "analytics_events",
   "turn_usage",
 ];

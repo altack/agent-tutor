@@ -173,3 +173,21 @@ export function carryProgress(p: ProgressPlace, links: LessonLink[], order: numb
   const currentLesson = here ?? order.find((id) => !finished.has(id)) ?? order.at(-1) ?? 1;
   return { currentLesson, completedLessons, skippedLessons };
 }
+
+/**
+ * A learner's finished lesson checks, carried to the newer version. A check
+ * goes with its lesson when that lesson became exactly one new lesson that
+ * teaches nothing new; any other lesson's checks start over.
+ */
+export function carryChecks<T extends { lessonId: number }>(rows: T[], links: LessonLink[]): T[] {
+  const targets = new Map<number, number[]>();
+  for (const k of links) {
+    if (k.newMaterial || k.from.length !== 1) continue;
+    const from = k.from[0]!;
+    targets.set(from, [...(targets.get(from) ?? []), k.to]);
+  }
+  return rows.flatMap((r) => {
+    const to = targets.get(r.lessonId);
+    return to?.length === 1 ? [{ ...r, lessonId: to[0]! }] : [];
+  });
+}

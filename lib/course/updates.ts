@@ -8,11 +8,13 @@
  * session remembers the version they came from, so the changes since are
  * shown once.
  */
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { courseSnapshots, progress, sessions } from "@/lib/db/schema";
+import { courseSnapshots, lessonChecks, progress, sessionMessages, sessions } from "@/lib/db/schema";
+import { withoutThinking } from "@/lib/tutor/cache";
 import type { Session } from "@/lib/db/schema";
 import {
+  carryChecks,
   carryProgress,
   composeLinks,
   describeChanges,
@@ -116,6 +118,13 @@ export async function moveToLatest(
         .update(progress)
         .set({ ...carried, currentPhase: Math.max(0, phase), version: latest })
         .where(eq(progress.id, place.id));
+
+      // Finished checks go with their lessons. Deleted and written back, so a
+      // renumbering never meets the row it is replacing.
+      const mine = and(eq(lessonChecks.learnerId, learnerId), eq(lessonChecks.courseId, courseId));
+      const checks = await tx.delete(lessonChecks).where(mine).returning();
+      const kept = carryChecks(checks, update.links).map(({ id: _, ...c }) => ({ ...c, version: latest }));
+      if (kept.length) await tx.insert(lessonChecks).values(kept);
     } else if (place && !place.version) {
       await tx.update(progress).set({ version: latest }).where(eq(progress.id, place.id));
     }
@@ -132,8 +141,31 @@ export async function moveToLatest(
       })
       .returning();
     if (!row) throw new Error("failed to open session");
+    if (existing) await carryConversation(tx, existing.id, row.id);
     return row;
   });
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * The conversation goes on in the new session: the learner sees it, and the
+ * tutor remembers it. Without the thinking blocks, which belong to the old
+ * version's system prompt (`withoutThinking`).
+ */
+export async function carryConversation(tx: Tx, from: string, to: string): Promise<number> {
+  const rows = await tx.query.sessionMessages.findMany({
+    where: eq(sessionMessages.sessionId, from),
+    orderBy: asc(sessionMessages.seq),
+  });
+  const kept = rows.flatMap((r) => {
+    const content = withoutThinking(r.content);
+    return content === null ? [] : [{ role: r.role, content: content as typeof r.content, createdAt: r.createdAt }];
+  });
+  if (!kept.length) return 0;
+  await tx.insert(sessionMessages).values(kept.map((r, i) => ({ ...r, sessionId: to, seq: i + 1 })));
+  await tx.update(sessions).set({ messageCount: kept.length }).where(eq(sessions.id, to));
+  return kept.length;
 }
 
 /** What the learner is shown once, after being moved. */

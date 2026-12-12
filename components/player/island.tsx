@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { SparkleIcon, PuzzlePieceIcon } from "@phosphor-icons/react/dist/ssr";
+import {
+  ArrowCounterClockwiseIcon,
+  ChalkboardTeacherIcon,
+  CheckCircleIcon,
+  SparkleIcon,
+  PuzzlePieceIcon,
+} from "@phosphor-icons/react/dist/ssr";
 import { ArrowIsland, type WidgetEvent } from "@/components/arrow-island";
 
 const COURSE_BOOT_MS = 12_000;
@@ -75,6 +81,52 @@ export function Island({
         />
       </div>
       {foot && <p className="play-island-foot">{foot}</p>}
+    </section>
+  );
+}
+
+/**
+ * A course check the learner finished on an earlier visit. Its widget would
+ * start blank, so the frame says it is done and opens it again on request.
+ */
+export function FinishedIsland({
+  title,
+  score,
+  shared,
+  onAgain,
+  onShare,
+}: {
+  title: string;
+  score: { got: number; of: number } | null;
+  shared: boolean;
+  onAgain: () => void;
+  onShare: () => void;
+}) {
+  return (
+    <section className="play-island" data-kind="course" data-done="" aria-label={`Finished: ${title}`}>
+      <header className="play-island-head">
+        <span className="play-island-icon" aria-hidden="true">
+          <CheckCircleIcon size={14} weight="fill" />
+        </span>
+        <span className="play-island-title">{title}</span>
+        <span className="play-island-label">Done</span>
+      </header>
+      <div className="play-island-done">
+        <span>
+          {score ? `You got ${score.got} of ${score.of}.` : "You finished this check."}
+          {shared ? " You went over it with your tutor." : ""}
+        </span>
+        <span className="play-island-done-actions">
+          {!shared && (
+            <button type="button" className="ui-btn ghost sm" onClick={onShare}>
+              <ChalkboardTeacherIcon size={14} weight="fill" /> Talk it over with your tutor
+            </button>
+          )}
+          <button type="button" className="ui-btn ghost sm" onClick={onAgain}>
+            <ArrowCounterClockwiseIcon size={14} weight="bold" /> Try again
+          </button>
+        </span>
+      </div>
     </section>
   );
 }

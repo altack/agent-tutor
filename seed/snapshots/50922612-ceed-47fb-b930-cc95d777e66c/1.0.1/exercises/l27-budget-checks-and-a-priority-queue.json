@@ -1,0 +1,12 @@
+{
+  "id": "l27-budget-checks-and-a-priority-queue",
+  "title": "Budget checks and a priority queue",
+  "instructions": "Time to build the two small functions that keep your factory both affordable and responsive. They're tiny, but every agent run in the factory will pass through them, so getting the edge cases right matters.\n\nExport two functions from your module.\n\n**`nextAction(usage, budget)`**\n- `usage` is `{ tokensUsed, retries, running }` and `budget` is `{ maxTokens, maxRetries, maxConcurrent }`, all numbers.\n- If `tokensUsed >= maxTokens`, return `{ action: \"escalate\", reason: \"tokens\" }`.\n- Otherwise, if `retries >= maxRetries`, return `{ action: \"escalate\", reason: \"retries\" }`.\n- Otherwise, if `running >= maxConcurrent`, return `{ action: \"wait\" }`.\n- Otherwise return `{ action: \"proceed\" }`.\n- The checks run in that order, so a ticket that's out of tokens escalates even when a slot is free.\n\n**`pickNext(queue)`**\n- `queue` is an array of `{ id, priority, enqueuedAt }`. A lower `priority` number means more urgent (1 beats 3).\n- Return the item with the lowest `priority`. If two items share a priority, return the one with the smaller `enqueuedAt`.\n- Return `undefined` for an empty queue.\n- Don't change the input array: no sorting it in place, no removing items.",
+  "starterCode": "export function nextAction(usage, budget) {\n  // Check tokens, then retries, then concurrency.\n  return { action: \"proceed\" };\n}\n\nexport function pickNext(queue) {\n  // Lowest priority number wins; ties go to the earliest enqueuedAt.\n  return undefined;\n}\n",
+  "hints": [
+    "For nextAction, write three `if` statements in the order given, each returning early. The order is the whole point.",
+    "For pickNext, loop once over the queue and keep track of the best item so far. Replace it when the current item has a lower priority, or the same priority and an earlier enqueuedAt.",
+    "If you'd rather sort, copy the array first with `[...queue].sort((a, b) => a.priority - b.priority || a.enqueuedAt - b.enqueuedAt)[0]`, so the original stays untouched."
+  ],
+  "timeout": 30000
+}

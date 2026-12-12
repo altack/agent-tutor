@@ -1,0 +1,13 @@
+{
+  "id": 16,
+  "title": "withComputed — derived state",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Add derived signals with withComputed",
+    "Keep derivations pure"
+  ],
+  "content": "## Defining Store Properties\n\nComputed signals can be added to the store using the `withComputed` feature.\nThis feature accepts a factory function as an input argument, which is executed within the injection context.\nThe factory should return a dictionary containing either computed signals or functions that return values (which are automatically wrapped in computed signals), utilizing previously defined state signals, properties, and methods that are accessible through its input argument.\n\n<ngrx-code-example header=\"book-search-store.ts\">\n\n```ts\nimport { computed } from '@angular/core';\nimport { signalStore, withComputed, withState } from '@ngrx/signals';\nimport { Book } from './book';\n\ntype BookSearchState = {\n  /* ... */\n};\n\nconst initialState: BookSearchState = {\n  /* ... */\n};\n\nexport const BookSearchStore = signalStore(\n  withState(initialState),\n  // 👇 Accessing previously defined state signals and properties.\n  withComputed(({ books, filter }) => ({\n    booksCount: computed(() => books().length),\n    // 👇 Adds computed automatically\n    sortedBooks: () => {\n      const direction = filter.order() === 'asc' ? 1 : -1;\n\n      return books().toSorted(\n        (a, b) => direction * a.title.localeCompare(b.title)\n      );\n    },\n  }))\n);\n```\n\n</ngrx-code-example>\n\n<ngrx-docs-alert type=\"help\">\n\nThe `withProps` feature can be used to add static properties, observables, dependencies, and any other custom properties to a SignalStore.\nFor more details, see the [Custom Store Properties](/guide/signals/signal-store/custom-store-properties) guide.\n\n</ngrx-docs-alert>",
+  "sources": [
+    "signal-store/index.md"
+  ]
+}

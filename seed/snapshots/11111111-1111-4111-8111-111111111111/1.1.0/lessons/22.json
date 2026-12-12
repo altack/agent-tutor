@@ -1,0 +1,13 @@
+{
+  "id": 22,
+  "title": "Private store members",
+  "estimatedMinutes": 15,
+  "objectives": [
+    "Mark members private with the _ prefix",
+    "Know what stays visible to the template"
+  ],
+  "content": "# Private Store Members\n\nSignalStore allows defining private members that cannot be accessed from outside the store by using the `_` prefix.\nThis includes root-level state slices, properties, and methods.\n\n<ngrx-code-tabs>\n<ngrx-code-example header=\"counter-store.ts\">\n\n```ts\nimport { computed } from '@angular/core';\nimport { toObservable } from '@angular/core/rxjs-interop';\nimport {\n    patchState,\n    signalStore,\n    withComputed,\n    withMethods,\n    withProps,\n    withState,\n} from '@ngrx/signals';\n\nexport const CounterStore = signalStore(\n    withState({\n        count1: 0,\n        // 👇 private state slice\n        _count2: 0,\n    }),\n    withComputed(({ count1, _count2 }) => ({\n        // 👇 private computed signal\n        _doubleCount1: computed(() => count1() _ 2),\n        doubleCount2: computed(() => _count2() _ 2),\n    })),\n    withProps(({ count2, _doubleCount1 }) => ({\n        // 👇 private property\n        _count2$: toObservable(count2),\n        doubleCount1$: toObservable(_doubleCount1),\n    })),\n    withMethods((store) => ({\n        increment1(): void {\n            patchState(store, { count1: store.count1() + 1 });\n        },\n        // 👇 private method\n        _increment2(): void {\n            patchState(store, { _count2: store._count2() + 1 });\n        },\n    })),\n);\n```\n\n</ngrx-code-example>\n\n<ngrx-code-example header=\"counter.ts\">\n\n```ts\nimport { Component, inject, OnInit } from '@angular/core';\nimport { CounterStore } from './counter-store';\n\n@Component({\n  /* ... */\n  providers: [CounterStore],\n})\nexport class Counter implements OnInit {\n  readonly store = inject(CounterStore);\n\n  ngOnInit(): void {\n    console.log(this.store.count1()); // ✅\n    console.log(this.store._count2()); // ❌\n\n    console.log(this.store._doubleCount1()); // ❌\n    console.log(this.store.doubleCount2()); // ✅\n\n    this.store._count2$.subscribe(console.log); // ❌\n    this.store.doubleCount1$.subscribe(console.log); // ✅\n\n    this.store.increment1(); // ✅\n    this.store._increment2(); // ❌\n  }\n}\n```\n\n</ngrx-code-example>\n</ngrx-code-tabs>",
+  "sources": [
+    "signal-store/private-store-members.md"
+  ]
+}

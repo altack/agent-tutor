@@ -1,0 +1,13 @@
+{
+  "id": 19,
+  "title": "withProps — custom properties and dependency grouping",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Expose non-state properties",
+    "Group injected dependencies"
+  ],
+  "content": "# Custom Store Properties\n\nThe `withProps` feature can be used to add static properties, observables, dependencies, or other custom properties to a SignalStore.\nIt accepts a factory function that returns an object containing additional properties for the store.\nThe factory function receives an object containing state signals, previously defined properties, and methods as its input argument.\n\n## Exposing Observables\n\n`withProps` can be useful for exposing observables from a SignalStore, which can serve as integration points with RxJS-based APIs:\n\n<ngrx-code-example header=\"books-store.ts\">\n\n```ts\nimport { toObservable } from '@angular/core/rxjs-interop';\nimport { signalStore, withProps, withState } from '@ngrx/signals';\nimport { Book } from './book';\n\ntype BooksState = {\n  books: Book[];\n  isLoading: boolean;\n};\n\nexport const BooksStore = signalStore(\n  withState<BooksState>({ books: [], isLoading: false }),\n  withProps(({ isLoading }) => ({\n    isLoading$: toObservable(isLoading),\n  }))\n);\n```\n\n</ngrx-code-example>\n\n## Grouping Dependencies\n\nDependencies required across multiple store features can be grouped using `withProps`:\n\n<ngrx-code-example header=\"books-store.ts\">\n\n```ts\nimport { inject } from '@angular/core';\nimport { signalStore, withProps, withState } from '@ngrx/signals';\nimport { Logger } from './logger';\nimport { BooksService } from './books-service';\nimport { Book } from './book';\n\ntype BooksState = {\n  books: Book[];\n  isLoading: boolean;\n};\n\nexport const BooksStore = signalStore(\n  withState<BooksState>({ books: [], isLoading: false }),\n  withProps(() => ({\n    booksService: inject(BooksService),\n    logger: inject(Logger),\n  })),\n  withMethods(({ booksService, logger, ...store }) => ({\n    async loadBooks(): Promise<void> {\n      logger.debug('Loading books...');\n      patchState(store, { isLoading: true });\n\n      const books = await booksService.getAll();\n      logger.debug('Books loaded successfully', books);\n\n      patchState(store, { books, isLoading: false });\n    },\n  })),\n  withHooks({\n    onInit({ logger }) {\n      logger.debug('BooksStore initialized');\n    },\n  })\n);\n```\n\n</ngrx-code-example>",
+  "sources": [
+    "signal-store/custom-store-properties.md"
+  ]
+}

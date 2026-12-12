@@ -151,12 +151,24 @@ async function main(): Promise<void> {
   await fs.rm(nextDir, { recursive: true, force: true });
   console.log(`  removed ${nextDir}`);
 
-  // 4. Seed. The course first, because seed:db enrols the demo learner in
+  // 4. Seed. The courses first, because seed:db enrols the demo learner in
   //    whatever is published and has nothing to enrol them in otherwise.
+  //    `seed/` (saved by `pnpm seed:save`) wins; without it, the hand-built
+  //    course from SEED_SOURCE_ROOT.
   console.log("seeding…");
   const sourceRoot = process.env.SEED_SOURCE_ROOT;
   let seededCourse = false;
-  if (sourceRoot) {
+  const { restoreSeed } = await import("./seed-restore");
+  const restored = await restoreSeed({
+    seed: path.join(REPO_ROOT, "seed"),
+    databaseUrl: process.env.DATABASE_URL!,
+    snapshotRoot: SNAPSHOT_ROOT,
+    uploadRoot: path.resolve(process.env.UPLOAD_ROOT ?? path.join(REPO_ROOT, "data/uploads")),
+  });
+  if (restored) {
+    console.log("  restored seed/ (rows, snapshots, uploads)");
+    seededCourse = true;
+  } else if (sourceRoot) {
     try {
       await fs.access(sourceRoot);
       run("pnpm", [

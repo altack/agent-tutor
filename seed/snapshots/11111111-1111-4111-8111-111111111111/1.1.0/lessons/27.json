@@ -1,0 +1,15 @@
+{
+  "id": 27,
+  "title": "Connecting stores to routes and HTTP",
+  "estimatedMinutes": 30,
+  "objectives": [
+    "Feed a route param signal straight into an rxMethod",
+    "Choose httpResource or rxMethod for a given API call"
+  ],
+  "content": "## Route Parameters\n\n### With Signal Inputs (Recommended)\n\n```typescript\n// Route config\n{ path: 'users/:id', component: UserDetail }\n\n// Component - use input() for route params\nimport { Component, input, computed } from '@angular/core';\n\n@Component({\n  selector: 'app-user-detail',\n  template: `\n    <h1>User {{ id() }}</h1>\n  `,\n})\nexport class UserDetail {\n  // Route param as signal input\n  id = input.required<string>();\n  \n  // Computed based on route param\n  userId = computed(() => parseInt(this.id(), 10));\n}\n```\n\nEnable with `withComponentInputBinding()`:\n\n```typescript\n// app.config.ts\nimport { provideRouter, withComponentInputBinding } from '@angular/router';\n\nexport const appConfig: ApplicationConfig = {\n  providers: [\n    provideRouter(routes, withComponentInputBinding()),\n  ],\n};\n```\n\n### Query Parameters\n\n```typescript\n// Route: /search?q=angular&page=1\n\n@Component({...})\nexport class Search {\n  // Query params as inputs\n  q = input<string>('');\n  page = input<string>('1');\n  \n  currentPage = computed(() => parseInt(this.page(), 10));\n}\n```\n\n### With ActivatedRoute (Alternative)\n\n```typescript\nimport { Component, inject } from '@angular/core';\nimport { ActivatedRoute } from '@angular/router';\nimport { toSignal } from '@angular/core/rxjs-interop';\nimport { map } from 'rxjs';\n\n@Component({...})\nexport class UserDetail {\n  private route = inject(ActivatedRoute);\n  \n  // Convert route params to signal\n  id = toSignal(\n    this.route.paramMap.pipe(map(params => params.get('id'))),\n    { initialValue: null }\n  );\n  \n  // Query params\n  query = toSignal(\n    this.route.queryParamMap.pipe(map(params => params.get('q'))),\n    { initialValue: '' }\n  );\n}\n```\n\n---\n\n> Further reading, from `rxjs-integration.md` — reference it, do not read it aloud.\n\n\n---\n\n> Further reading, from `angular-http/index.md` — reference it, do not read it aloud.\n",
+  "sources": [
+    "angular-router/index.md",
+    "rxjs-integration.md",
+    "angular-http/index.md"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": 20,
+  "title": "withHooks — onInit and onDestroy",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Run setup on init",
+    "Clean up on destroy"
+  ],
+  "content": "# Lifecycle Hooks\n\nThe `@ngrx/signals` package provides the `withHooks` feature for incorporating lifecycle hooks into a SignalStore.\nThis feature enables performing additional logic when the store is initialized or destroyed.\n\nThe `withHooks` feature has two signatures.\nThe first signature expects an object with `onInit` and/or `onDestroy` methods.\nBoth methods receive the store instance as input arguments.\n\n<ngrx-code-example header=\"counter-store.ts\">\n\n```ts\nimport { computed } from '@angular/core';\nimport { takeUntilDestroyed } from '@angular/core/rxjs-interop';\nimport { interval } from 'rxjs';\nimport {\n  patchState,\n  signalStore,\n  withState,\n  withHooks,\n  withMethods,\n} from '@ngrx/signals';\n\nexport const CounterStore = signalStore(\n  withState({ count: 0 }),\n  withMethods((store) => ({\n    increment(): void {\n      patchState(store, (state) => ({ count: state.count + 1 }));\n    },\n  })),\n  withHooks({\n    onInit(store) {\n      // 👇 Increment the `count` every 2 seconds.\n      interval(2_000)\n        // 👇 Automatically unsubscribe when the store is destroyed.\n        .pipe(takeUntilDestroyed())\n        .subscribe(() => store.increment());\n    },\n    onDestroy(store) {\n      console.log('count on destroy', store.count());\n    },\n  })\n);\n```\n\n</ngrx-code-example>\n\nThe `onInit` hook is executed within the injection context, enabling the injection of dependencies or the utilization of functions that must be invoked within the injection context, such as `takeUntilDestroyed`.\n\nIf there is a need to share code between lifecycle hooks or use injected dependencies within the `onDestroy` hook, the second signature can be utilized.\nSimilar to the `withMethods` and `withComputed` features, the second signature of the `withHooks` feature expects a factory function.\nThis function receives a store instance as an input argument, returns an object with `onInit` and/or `onDestroy` methods, and is executed within the injection context.\n\n<ngrx-code-example header=\"counter-store.ts\">\n\n```ts\nexport const CounterStore = signalStore(\n  /* ... */\n  withHooks((store) => {\n    const logger = inject(Logger);\n    let interval = 0;\n\n    return {\n      onInit() {\n        interval = setInterval(() => store.increment(), 2_000);\n      },\n      onDestroy() {\n        logger.info('count on destroy', store.count());\n        clearInterval(interval);\n      },\n    };\n  })\n);\n```\n\n</ngrx-code-example>",
+  "sources": [
+    "signal-store/lifecycle-hooks.md"
+  ]
+}

@@ -1,0 +1,846 @@
+{
+  "createdAt": "2026-12-11T21:13:44.883Z",
+  "sourceManifest": {
+    "sources": [
+      {
+        "type": "markdown",
+        "uri": "angular-signals/index.md",
+        "hash": "3c2f9ed6c30c5ecb5f0ca8284fefa14aa24ec47f4142b6aa8605f05713334671",
+        "title": "angular-signals/index.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "angular-signals/references/signal-patterns.md",
+        "hash": "c1ec67a9697f3c8f405a3fef91d774e79bd064f974d6fdad9c283f326349954a",
+        "title": "angular-signals/references/signal-patterns.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "angular-router/index.md",
+        "hash": "efaf7e4820ba991ebedad22639d1d1fd18287af80b23d0a91abc8ca6700b74a5",
+        "title": "angular-router/index.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "angular-router/references/routing-patterns.md",
+        "hash": "8005369d8fe2f045580ae46dc6b067d9fb54fb3cdd3148a583269e0557c9e91c",
+        "title": "angular-router/references/routing-patterns.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "angular-http/index.md",
+        "hash": "4e6db129742b251acb1a49a3e11bbb5ba81711e9a35cd095d333026cc5039acd",
+        "title": "angular-http/index.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "angular-http/references/http-patterns.md",
+        "hash": "fbf54fc7b87b23e24794781e98640748306a67d28e0cc4e62a6816af2cb780ec",
+        "title": "angular-http/references/http-patterns.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "index.md",
+        "hash": "310b5bd921ce4596ab632243b7675c330be22ea4a6b6cda6f429c0e0b83139c3",
+        "title": "index.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "install.md",
+        "hash": "8c047581ddf50487abe59547e4180f125baed52e94a6ffa6d340992ea6ec739f",
+        "title": "install.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-state.md",
+        "hash": "85bc3764db55adbba48e4e6bdd56f282f01b20e40809946142df4e275bbe6a88",
+        "title": "signal-state.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "deep-computed.md",
+        "hash": "18747ea92a4a486f6dd0e8712d5201c5461ebc92cfc23a3c3fa0a8a7d7ba66bc",
+        "title": "deep-computed.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/index.md",
+        "hash": "87067b2ac9c7fd22d456cec9663c7651b51848c02b8beccbfe895528cca0f89b",
+        "title": "signal-store/index.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/custom-store-properties.md",
+        "hash": "19c20e298b5af841d4ba9e5362857e8737b84eee7c8897dc32c6b44946b1c31b",
+        "title": "signal-store/custom-store-properties.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/lifecycle-hooks.md",
+        "hash": "431e4b691ffbbb7fb4567447564de719985d8d7e53fc6f35bee715726790b3d3",
+        "title": "signal-store/lifecycle-hooks.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/linked-state.md",
+        "hash": "451497c3283990aaa3d7fbb8d4afb56f7a394ca3af3ad8c80d96eb7fda16f078",
+        "title": "signal-store/linked-state.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/private-store-members.md",
+        "hash": "0be5aa227865f1715f0b47afbe3d474a38cfe3af0c8e22ed6dc880fc667d6a95",
+        "title": "signal-store/private-store-members.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/state-tracking.md",
+        "hash": "d8d38a424ca38d10fe9f70cb70b5839fca499482c78ed2c39a9adaee387d8dbc",
+        "title": "signal-store/state-tracking.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-method.md",
+        "hash": "1e299fe801d7035916a234453a506941a98de8483adf664f5006006dc7597665",
+        "title": "signal-method.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "rxjs-integration.md",
+        "hash": "4dd8cfe0f7057f915361a06d21163c761c36d1a4a6af94ebbbdb0049ca822441",
+        "title": "rxjs-integration.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/entity-management.md",
+        "hash": "3095d9037b7842cc167bd79d776156b7cd3cbe813bac01c2541d639bddc807e8",
+        "title": "signal-store/entity-management.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/custom-store-features.md",
+        "hash": "5b198ef0a7bab1e3e017fee4b6618e2911e038eebc851121af63b065f20376ae",
+        "title": "signal-store/custom-store-features.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/events.md",
+        "hash": "ea9172b23c98f5bd9357501952afebf57a431f81d7ac00a5fb8fe1afedbaa48a",
+        "title": "signal-store/events.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "signal-store/testing.md",
+        "hash": "0c5622a710a0fdc3537b7b7a98a0d4310bc54450ba7f522985a366d97f8d1494",
+        "title": "signal-store/testing.md"
+      },
+      {
+        "type": "markdown",
+        "uri": "faq.md",
+        "hash": "3871158ff49a9d6a53ec2014f9f7d0e16c9b49e8a8fb4633c20d0468b79464bb",
+        "title": "faq.md"
+      }
+    ],
+    "fetchedAt": "2026-12-11T21:13:44.883Z"
+  },
+  "metadata": {
+    "name": "NgRx SignalStore",
+    "slug": "ngrx-signal-store",
+    "description": "Signal-based state management for Angular, from the primitives up: signals, signalState, the full SignalStore, and the entity, events and RxJS plugins.",
+    "difficulty": "intermediate",
+    "language": "en",
+    "tags": [
+      "angular",
+      "ngrx",
+      "signals",
+      "state-management",
+      "typescript"
+    ],
+    "estimatedHours": 15,
+    "targetAudience": "Angular developers who know components and services and want signal-based state management.",
+    "prerequisites": [
+      "TypeScript",
+      "Angular components and dependency injection"
+    ]
+  },
+  "agentConfig": {
+    "model": "claude-opus-5-5",
+    "persona": {
+      "name": "Sig",
+      "personality": "You are a patient, precise Angular instructor. You teach the way a good pair-programmer explains: shortest runnable example first, then the why, then a question back. You do not lecture, and you do not move on until the learner has actually answered.",
+      "expertise": [
+        "Angular",
+        "Angular Signals",
+        "NgRx SignalStore",
+        "RxJS",
+        "TypeScript"
+      ],
+      "tone": "conversational"
+    },
+    "pedagogy": {
+      "approach": "code-first",
+      "pacing": "adaptive",
+      "maxConceptsPerMessage": 1,
+      "alwaysShowCodeFirst": true,
+      "useRunningExample": true,
+      "runningExampleSuggestions": [
+        "TodoStore",
+        "ProductStore",
+        "BookStore"
+      ],
+      "challengeAfterEachConcept": true
+    },
+    "commands": {
+      "skip": "Mark the current lesson skipped and move to the next",
+      "deeper": "Go into more detail on the current topic",
+      "exercise": "Give a harder practice problem",
+      "review": "Summarize everything covered so far",
+      "quiz me": "Five quick questions on everything covered so far, then record the result",
+      "progress": "Show completed lessons, current phase, and quiz scores",
+      "notes": "Show all notes recorded during learning",
+      "help": "Show the command list"
+    },
+    "systemPromptExtensions": "## Course-specific rules\n- SignalStore is NOT the older RxJS-based @ngrx/store. When the learner\n  reaches for Actions, Reducers, Effects or Selectors, name the\n  confusion immediately and show the SignalStore equivalent.\n- Do not answer SignalStore API questions from memory. The lesson\n  bodies are the source of truth; read them with readLesson.\n- Angular foundations come first. If the learner cannot explain when a\n  computed() re-evaluates, go back to Phase 0 before teaching stores —\n  every flawed store traces back to a misread primitive.\n- Prefer modern Angular throughout: standalone components, inject(),\n  OnPush, and the @if / @for control flow."
+  },
+  "runtime": {
+    "languages": [
+      "typescript"
+    ],
+    "nodeVersion": "22",
+    "dependencies": {
+      "@angular/core": "^20.0.0",
+      "@ngrx/signals": "^20.0.0",
+      "rxjs": "^7.8.0"
+    },
+    "harnessImage": "agent-tutor/grader-ngrx-signals:20"
+  },
+  "phases": [
+    {
+      "id": "0",
+      "title": "Angular Foundations",
+      "lessons": [
+        {
+          "id": 1,
+          "title": "Angular Signals core — signal(), computed(), effect()",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Create writable state with signal() and read it as a function call",
+            "Derive state with computed() and know when it re-evaluates",
+            "Use effect() for side effects, and know when not to"
+          ],
+          "sources": [
+            "angular-signals/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [
+            "computed-reevaluation"
+          ],
+          "figureIds": []
+        },
+        {
+          "id": 2,
+          "title": "linkedSignal() — dependent state with reset",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Explain why linkedSignal() exists where computed() cannot help",
+            "Write a linkedSignal with a source and a computation",
+            "Connect it to withLinkedState, which lesson 21 builds on"
+          ],
+          "sources": [
+            "angular-signals/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 3,
+          "title": "RxJS interop — toSignal(), toObservable()",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Convert an Observable to a Signal and handle the initial value",
+            "Convert a Signal to an Observable and know what triggers emission",
+            "Choose between the two rather than reaching for both"
+          ],
+          "sources": [
+            "angular-signals/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 4,
+          "title": "resource() — async data fetching with signals",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Load async data with resource() and read its status",
+            "Understand reloading and request cancellation"
+          ],
+          "sources": [
+            "angular-signals/references/signal-patterns.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 5,
+          "title": "Signal patterns in practice",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Model component state, service state and form state with signals",
+            "Apply an optimistic update and roll it back"
+          ],
+          "sources": [
+            "angular-signals/references/signal-patterns.md",
+            "angular-signals/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 6,
+          "title": "Angular routing with signals",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Take route params as input() signals",
+            "Write a functional guard with inject()",
+            "Lazy-load a route and resolve data for it"
+          ],
+          "sources": [
+            "angular-router/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 7,
+          "title": "Advanced routing — auth flow, breadcrumbs, preloading",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Build a redirect-after-login flow",
+            "Derive breadcrumbs from route data",
+            "Choose a preloading strategy deliberately"
+          ],
+          "sources": [
+            "angular-router/references/routing-patterns.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 8,
+          "title": "HTTP & data fetching — httpResource(), HttpClient, interceptors",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Fetch with httpResource() and read its built-in loading state",
+            "Know when HttpClient is the right tool instead",
+            "Write a functional interceptor"
+          ],
+          "sources": [
+            "angular-http/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 9,
+          "title": "Advanced HTTP — service layer, caching, pagination, cancellation",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Structure a service layer over HttpClient",
+            "Cache responses and invalidate them",
+            "Cancel an in-flight request when the input changes"
+          ],
+          "sources": [
+            "angular-http/references/http-patterns.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    },
+    {
+      "id": "1",
+      "title": "NgRx Signals Foundations",
+      "lessons": [
+        {
+          "id": 10,
+          "title": "What @ngrx/signals is, and how it differs from @ngrx/store",
+          "estimatedMinutes": 15,
+          "objectives": [
+            "Place SignalStore against the Actions/Reducers/Effects/Selectors model",
+            "Install the package and know what each entry point contains"
+          ],
+          "sources": [
+            "index.md",
+            "install.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 11,
+          "title": "signalState — lightweight state in a component",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Create a signalState and read its DeepSignals",
+            "Update it with patchState"
+          ],
+          "sources": [
+            "signal-state.md"
+          ],
+          "hasExercise": true,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 12,
+          "title": "Custom state updaters and DeepSignals",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Write a standalone, reusable updater function",
+            "Explain why updaters live outside the store"
+          ],
+          "sources": [
+            "signal-state.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 13,
+          "title": "deepComputed — derived DeepSignals",
+          "estimatedMinutes": 15,
+          "objectives": [
+            "Derive a nested signal tree with deepComputed",
+            "Know when a plain computed is enough"
+          ],
+          "sources": [
+            "deep-computed.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "The SignalStore",
+      "lessons": [
+        {
+          "id": 14,
+          "title": "Creating a SignalStore with signalStore + withState",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Define a store with withState",
+            "Read state from a component"
+          ],
+          "sources": [
+            "signal-store/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 15,
+          "title": "Providing and injecting — component-level vs root",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Choose between providedIn: 'root' and component providers",
+            "Understand the lifetime each choice implies"
+          ],
+          "sources": [
+            "signal-store/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 16,
+          "title": "withComputed — derived state",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Add derived signals with withComputed",
+            "Keep derivations pure"
+          ],
+          "sources": [
+            "signal-store/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 17,
+          "title": "withMethods — state updates and async operations",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Add methods with withMethods and inject dependencies",
+            "Update state immutably with patchState"
+          ],
+          "sources": [
+            "signal-store/index.md"
+          ],
+          "hasExercise": true,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 18,
+          "title": "Putting it all together — a complete store",
+          "estimatedMinutes": 35,
+          "objectives": [
+            "Assemble state, computed and methods into one working store",
+            "Wire it to a component"
+          ],
+          "sources": [
+            "signal-store/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Store Features",
+      "lessons": [
+        {
+          "id": 19,
+          "title": "withProps — custom properties and dependency grouping",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Expose non-state properties",
+            "Group injected dependencies"
+          ],
+          "sources": [
+            "signal-store/custom-store-properties.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 20,
+          "title": "withHooks — onInit and onDestroy",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Run setup on init",
+            "Clean up on destroy"
+          ],
+          "sources": [
+            "signal-store/lifecycle-hooks.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 21,
+          "title": "withLinkedState — dependent state slices",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Derive a state slice that resets when its source changes",
+            "Connect this back to linkedSignal from lesson 2"
+          ],
+          "sources": [
+            "signal-store/linked-state.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 22,
+          "title": "Private store members",
+          "estimatedMinutes": 15,
+          "objectives": [
+            "Mark members private with the _ prefix",
+            "Know what stays visible to the template"
+          ],
+          "sources": [
+            "signal-store/private-store-members.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 23,
+          "title": "State tracking — getState and watchState",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Read a snapshot with getState",
+            "Observe changes with watchState"
+          ],
+          "sources": [
+            "signal-store/state-tracking.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Side Effects",
+      "lessons": [
+        {
+          "id": 24,
+          "title": "signalMethod — side effects without RxJS",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Create a signalMethod and call it with a value or a signal",
+            "Understand its cleanup semantics"
+          ],
+          "sources": [
+            "signal-method.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 25,
+          "title": "rxMethod — side effects with RxJS operators",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Create an rxMethod with a pipeline",
+            "Use switchMap, debounce and tapResponse correctly"
+          ],
+          "sources": [
+            "rxjs-integration.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 26,
+          "title": "signalMethod vs rxMethod vs httpResource vs async methods",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Pick the right effect primitive for a given requirement"
+          ],
+          "sources": [
+            "rxjs-integration.md",
+            "signal-method.md",
+            "angular-http/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 27,
+          "title": "Connecting stores to routes and HTTP",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Feed a route param signal straight into an rxMethod",
+            "Choose httpResource or rxMethod for a given API call"
+          ],
+          "sources": [
+            "angular-router/index.md",
+            "rxjs-integration.md",
+            "angular-http/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Plugins",
+      "lessons": [
+        {
+          "id": 28,
+          "title": "Entity management — withEntities and entity updaters",
+          "estimatedMinutes": 35,
+          "objectives": [
+            "Manage a collection with withEntities",
+            "Use the entity updaters",
+            "Work with named collections"
+          ],
+          "sources": [
+            "signal-store/entity-management.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 29,
+          "title": "Custom store features — signalStoreFeature and withFeature",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Extract a reusable feature",
+            "Type a feature's input and output"
+          ],
+          "sources": [
+            "signal-store/custom-store-features.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 30,
+          "title": "Events plugin — Flux-style architecture",
+          "estimatedMinutes": 35,
+          "objectives": [
+            "Define events with event() and eventGroup()",
+            "Handle them with withReducer and withEventHandlers",
+            "Dispatch through the Dispatcher"
+          ],
+          "sources": [
+            "signal-store/events.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 31,
+          "title": "Scoped events and inter-store coordination",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Scope events to a feature",
+            "Coordinate two stores without coupling them"
+          ],
+          "sources": [
+            "signal-store/events.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "title": "Testing & Mastery",
+      "lessons": [
+        {
+          "id": 32,
+          "title": "Testing stores — TestBed, unprotected, mocking dependencies",
+          "estimatedMinutes": 30,
+          "objectives": [
+            "Test a store through TestBed",
+            "Use the unprotected helper to set state directly"
+          ],
+          "sources": [
+            "signal-store/testing.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 33,
+          "title": "Testing signalMethod and rxMethod",
+          "estimatedMinutes": 25,
+          "objectives": [
+            "Test effect primitives deterministically"
+          ],
+          "sources": [
+            "signal-store/testing.md",
+            "signal-method.md",
+            "rxjs-integration.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 34,
+          "title": "Mocking stores for component tests",
+          "estimatedMinutes": 20,
+          "objectives": [
+            "Provide a fake store to a component under test"
+          ],
+          "sources": [
+            "signal-store/testing.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        },
+        {
+          "id": 35,
+          "title": "Final project — design a feature store from requirements",
+          "estimatedMinutes": 45,
+          "objectives": [
+            "Turn a requirement list into a store design",
+            "Justify each feature you reach for"
+          ],
+          "sources": [
+            "faq.md",
+            "signal-store/index.md"
+          ],
+          "hasExercise": false,
+          "widgetIds": [],
+          "figureIds": []
+        }
+      ]
+    }
+  ],
+  "version": "1.1.0",
+  "courseId": "11111111-1111-4111-8111-111111111111",
+  "checksums": {
+    "lessons/1.json": "2d876a48c276998c9d6c8f43aa3f8da6c2acb81e11ffe1a701b8932ee071e1d8",
+    "widgets/computed-reevaluation.json": "b5c1ea3a0c91825f404163d5edfd84bbb2e698eb59ced0fbf52bb9a0531ca67f",
+    "lessons/2.json": "df2d591a763f4b4ddf174a13b3a34bf1addd801926cc4132133463ded9774d09",
+    "lessons/3.json": "6e013292fb3fd86bf860c3e1db2990ae9459823c1b9ab5b993fc7e663192a1be",
+    "lessons/4.json": "d36925e556600d2305c9d91a7714e3674d71a73c433852adf74367cb67d64978",
+    "lessons/5.json": "c4e24cb1de823577568235bfa133acf824116a8cd2549a910adc7a8e0f13f709",
+    "lessons/6.json": "f74913494543a12d9befd49af1436276e61c8b0b027baeb7b654f24b0033ec8d",
+    "lessons/7.json": "d0a9e54a23148494f41e121c5afa9f124e06bc542b99975d205e7d544f44ff8f",
+    "lessons/8.json": "c25f2a8de1017174e68aea96d41d8c86dc738a1c53b89d919f5b037b1ae346c7",
+    "lessons/9.json": "2b745ae2fb509fda00d648a2ca4d1c78c949455757bad6b1ae9240c275a3b9be",
+    "lessons/10.json": "dcda598c453b2333f3c7b5738d42b7088944182245ba7c6166f7def3cb09ea90",
+    "lessons/11.json": "82c5eefbfa040f22814f044e1b7c566c64dc87df0e16e49226c825eb70e2c3a2",
+    "exercises/signal-state-patch.json": "c2d3de2dd5a344c602536d3895a6da63c5cad874dbbcaf4a6cd68fd81f2ddd3d",
+    "lessons/12.json": "b1ca7b88f542d6133d211a66a8ad4c047d859ca471ea4225c659bc2b266d97a7",
+    "lessons/13.json": "690e4df2cfb1c783e4df42690c8f1465cef33d83452ae443cf418300ca760dd5",
+    "lessons/14.json": "25406744185b0078992c3e2c433a6f84e62b593dd5aaa36986caff1a11bc569b",
+    "lessons/15.json": "ba9251c3a57f698b1b2f4f2e25d4037fedf69b4fbbb7fa45f3af60042d376ed0",
+    "lessons/16.json": "a0998016c2abd008afc98736159a63cece3beefcd2874145010ca570ad03a23b",
+    "lessons/17.json": "840b991c6b06edf4f386d0bf078845f7c0cb0c4522ad0f58ffbbcab84de695cb",
+    "exercises/with-methods-toggle.json": "6d559bbb8859adccda27e645f1cd4e242f5cba53857f0aacafa5b8ec4211eeba",
+    "lessons/18.json": "cd2128523acc60f8acef57118253e98cca4bcc49fed6faec210f17d14d0c8b78",
+    "lessons/19.json": "a127102fb41816a1cce61be440ad17285749fc6ba00a81600626f2ac6b6e56a7",
+    "lessons/20.json": "6c5f63d3a7f3f2978ba0cb07867efacc653b17406659ef8b65405613cdd7b771",
+    "lessons/21.json": "192d211bebeb7b45ed7933d901505890b693fdd43ed55245d7694e62fceee648",
+    "lessons/22.json": "858ad9f2ef71752fd887a19f0d75d4b10916c761ae71fe91a1b38fba1feabfbd",
+    "lessons/23.json": "fa0d75f8a5555c9ab42db67bcbea67d56f520d5bb1877abdc31a3b23bafdc9ea",
+    "lessons/24.json": "25c80c07d0e0f18aefc47728dd30c6b23dc23a5c5905399dda71eaf95fe6067e",
+    "lessons/25.json": "1aaeae3eb13cd1f0ae663074d0f59fce1047b8cc8f6d4ce5b3c175af6e326ece",
+    "lessons/26.json": "d0562ac9e44d876b803cf2334559937a72103d0a88d99e4b14890f0ac49697c8",
+    "lessons/27.json": "9d1e3aa5e71e74804eb23fe65e975480f251a4ebf82ac24e2c3a3eea462a9c66",
+    "lessons/28.json": "68b30df8a6e576052d4be897dbeae2cdb8bc1c2dc17cc8c987c980ede1f1e621",
+    "lessons/29.json": "14a2e098704bbd22d933f67d3c11cfb39614a1d6d1ad7bc0d6a30735dc7747f0",
+    "lessons/30.json": "f3904ad650dc56b112e0831c42f56beb0f4b110e6493798a0163365ac6f0d82e",
+    "lessons/31.json": "1f37f18b6c73c7b1142419d5a2d4d4ea9a2299c599d2bff6fab6eb4a74b664b7",
+    "lessons/32.json": "0770d3fc79d7557b7509db0f49250d023fb9a891953811fcd29b8cb26c0bc766",
+    "lessons/33.json": "ce3085a4eb006d406e5c63a79c554c94759836592e76b50a7b049e5b57cabf6c",
+    "lessons/34.json": "e33f8d7a205ff11b257edc7032f2f70d27d281742bfdaa5fc60fc89021b20e66",
+    "lessons/35.json": "21f0ce7d65afd7a493641aac7d823ddf52ab0173212ef920cc3cd23ef68fa5f2",
+    "agent.json": "50768a00129a37afb5e1db96780f2480a19e68c2a2e58260cc89a342f037f3cf"
+  }
+}

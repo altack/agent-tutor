@@ -1,0 +1,12 @@
+{
+  "id": "l7-open-the-pr-once-ask-the-owner-once",
+  "title": "Open the PR once, ask the owner once",
+  "instructions": "Our export-reports ticket touches permissions, so the workflow opens a PR and then asks a human owner to approve it. Retries are going to happen. Your job is to make sure they never produce a second PR or a second message.\n\nWrite these exports in `idempotent.ts`:\n\n- `prKey(ticketId: string): string` returns `` `pr:${ticketId}` ``.\n- `notifyKey(ticketId: string, approvalRequestId: string): string` returns `` `notify:${ticketId}:${approvalRequestId}` ``.\n- `openPrOnce(store: Map<string, string>, ticketId: string, openPr: () => Promise<string>): Promise<string>`\n  - If `store` already holds `prKey(ticketId)`, return the stored URL **without** calling `openPr`.\n  - Otherwise call `openPr()`, store the URL it returns under that key, and return it.\n  - If `openPr` throws, don't store anything, and let the error propagate so a retry can try again.\n- `notifyOnce(store: Map<string, string>, key: string, send: () => Promise<void>): Promise<boolean>`\n  - If `key` is already in `store`, return `false` without calling `send`.\n  - Otherwise `await send()`, then set `store.set(key, 'sent')` and return `true`.\n\nThe tests call each function several times with the same key and count how often the side effect runs. They also check that a different `approvalRequestId` does send a new notification.",
+  "starterCode": "export type KeyStore = Map<string, string>;\n\nexport function prKey(ticketId: string): string {\n  // TODO\n  return '';\n}\n\nexport function notifyKey(ticketId: string, approvalRequestId: string): string {\n  // TODO\n  return '';\n}\n\nexport async function openPrOnce(\n  store: KeyStore,\n  ticketId: string,\n  openPr: () => Promise<string>,\n): Promise<string> {\n  // TODO: check the key first, then act, then record\n  return openPr();\n}\n\nexport async function notifyOnce(\n  store: KeyStore,\n  key: string,\n  send: () => Promise<void>,\n): Promise<boolean> {\n  // TODO\n  await send();\n  return true;\n}\n",
+  "hints": [
+    "Every guard follows the same order: work out the key, look it up, and act only if it's missing.",
+    "Record the key after the side effect succeeds, not before. If you store it first and `openPr` throws, the retry will skip a PR that was never opened.",
+    "For openPrOnce: `const key = prKey(ticketId); const existing = store.get(key); if (existing) return existing; const url = await openPr(); store.set(key, url); return url;`"
+  ],
+  "timeout": 30000
+}

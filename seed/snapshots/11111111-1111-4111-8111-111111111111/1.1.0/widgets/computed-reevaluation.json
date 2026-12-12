@@ -1,0 +1,11 @@
+{
+  "id": "computed-reevaluation",
+  "title": "When does computed() re-evaluate?",
+  "source": {
+    "main.ts": "import { html, reactive } from '@arrow-js/core'\nimport { getContext } from 'host-bridge:tutor'\n\nconst state = reactive({ count: 0, learner: '…' })\n\n// PLAIN, not reactive. See the note in scripts/seed-course.ts.\nlet recomputes = 0\n\nvoid (async () => {\n  const ctx = await getContext()\n  state.learner = ctx.courseName || 'this course'\n})()\n\nfunction doubled() {\n  recomputes++\n  return state.count * 2\n}\n\nfunction bump(delta) {\n  state.count += delta\n  output({ type: 'interact', data: { count: state.count, recomputes } })\n  if (state.count >= 5) {\n    output({ type: 'complete', data: { reached: state.count, recomputes } })\n  }\n}\n\nexport default html`\n  <div class=\"w\">\n    <p class=\"who\">${() => state.learner}</p>\n    <div class=\"row\">\n      <button @click=\"${() => bump(-1)}\">−</button>\n      <span class=\"val\">${() => state.count}</span>\n      <button @click=\"${() => bump(1)}\">+</button>\n    </div>\n    <p class=\"out\">doubled() = <b>${() => doubled()}</b></p>\n    <p class=\"hint\">re-evaluated ${() => { void state.count; return recomputes }} times</p>\n  </div>\n`",
+    "main.css": ".who { margin: 0 0 12px; color: var(--w-ink-3); font-size: 12px; }\n.row { display: flex; align-items: center; gap: 12px; }\nbutton { width: 34px; height: 34px; padding: 0; text-align: center; font-size: 16px; }\n.val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; color: var(--w-ink); }\n.out { margin: 14px 0 2px; color: var(--w-ink); }\n.out b { color: var(--w-accent); }\n.hint { margin: 0; color: var(--w-ink-3); font-size: 12px; }"
+  },
+  "contextKeys": [
+    "courseName"
+  ]
+}

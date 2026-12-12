@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head><style data-figure-base>body{--surface:#191816;--surface-2:#211f1d;--surface-3:#2b2926;--line:#322f2b;--line-strong:#47433d;--ink:#f6f3ed;--ink-2:#b4ada2;--ink-3:#857e74;--accent:#4ac08d;--accent-soft:rgba(74, 192, 141, 0.13);--accent-line:rgba(74, 192, 141, 0.3);--on-accent:#06231a;--warn:#e0a542;--warn-soft:rgba(224, 165, 66, 0.12);--danger:#f0776a;--danger-soft:rgba(240, 119, 106, 0.12);--w-blue:#6aa5ee;--w-blue-soft:rgba(106, 165, 238, 0.13);--w-violet:#a98be8;--w-violet-soft:rgba(169, 139, 232, 0.13);--muted-2:#262421;--muted-3:#302d29;--btn-bg:#f6f3ed;--btn-ink:#17150f;--focus:#4ac08d;--ok:#5dcd98;--ok-bg:rgba(93, 205, 152, 0.13);--warn-bg:rgba(224, 165, 66, 0.12);--bad:#f0776a;--bad-bg:rgba(240, 119, 106, 0.12);--lav:#24223a;--lav-ink:#aaa0f6;--sky:#1b283a;--sky-ink:#81b2f6;--peach:#36241b;--peach-ink:#f59a6c;--mint:#192d24;--mint-ink:#5dcd98;--butter:#312b18;--butter-ink:#e2bf57;--rose:#36202a;--rose-ink:#f08dac;--font-mono:ui-monospace,"Cascadia Code",Consolas,monospace;--font-display:ui-sans-serif,system-ui,sans-serif;--ease:cubic-bezier(0.16,1,0.3,1);color-scheme:dark}
+body[data-theme="light"]{--surface:#ffffff;--surface-2:#f4f2ee;--surface-3:#eae7e0;--line:#e3dfd8;--line-strong:#cec8bd;--ink:#17150f;--ink-2:#55504a;--ink-3:#837c72;--accent:#0f6b4a;--accent-soft:rgba(15, 107, 74, 0.09);--accent-line:rgba(15, 107, 74, 0.26);--on-accent:#ffffff;--warn:#8f5d0e;--warn-soft:rgba(143, 93, 14, 0.1);--danger:#ad231a;--danger-soft:rgba(173, 35, 26, 0.09);--w-blue:#1f5fa8;--w-blue-soft:rgba(31, 95, 168, 0.09);--w-violet:#6b4bb3;--w-violet-soft:rgba(107, 75, 179, 0.09);--muted-2:#f1efea;--muted-3:#e9e6df;--btn-bg:#17150f;--btn-ink:#ffffff;--focus:#0f6b4a;--ok:#1f7a4f;--ok-bg:#e2f4ea;--warn-bg:#fdf1dc;--bad:#ad231a;--bad-bg:rgba(173, 35, 26, 0.09);--lav:#e8e6fc;--lav-ink:#6457e0;--sky:#e1eefc;--sky-ink:#357fea;--peach:#fde0cf;--peach-ink:#e8622a;--mint:#ddf2e6;--mint-ink:#1f9a63;--butter:#fbf1cc;--butter-ink:#b98600;--rose:#fce2ea;--rose-ink:#d94b78;color-scheme:light}
+
+body {
+  --w-ink: var(--ink, #1e1e24);
+  --w-ink-2: var(--ink-2, #6e6e78);
+  --w-ink-3: var(--ink-3, #a3a3ac);
+  --w-bg: var(--surface, #ffffff);
+  --w-bg-2: var(--surface-2, #f8f7f4);
+  --w-bg-3: var(--surface-3, #f1efea);
+  --w-fill: var(--muted-2, #f1efea);
+  --w-fill-2: var(--muted-3, #e9e6df);
+  --w-line: var(--line, #efede8);
+  --w-line-strong: var(--line-strong, #e2dfd8);
+  --w-accent: var(--accent, #6457e0);
+  --w-accent-soft: var(--accent-soft, #efedfc);
+  --w-accent-line: var(--accent-line, #d0cbf6);
+  --w-on-accent: var(--on-accent, #ffffff);
+  --w-strong: var(--btn-bg, #25252b);
+  --w-on-strong: var(--btn-ink, #ffffff);
+  --w-focus: var(--focus, #6b5fe3);
+  --w-ok: var(--ok, #1f9a63);
+  --w-ok-soft: var(--ok-bg, #e2f4ea);
+  --w-warn: var(--warn, #c27a00);
+  --w-warn-soft: var(--warn-bg, #fdf1dc);
+  --w-bad: var(--bad, #d9383e);
+  --w-bad-soft: var(--bad-bg, #fde9e9);
+  --w-lav: var(--lav, #e8e6fc);       --w-lav-ink: var(--lav-ink, #6457e0);
+  --w-sky: var(--sky, #e1eefc);       --w-sky-ink: var(--sky-ink, #357fea);
+  --w-peach: var(--peach, #fde0cf);   --w-peach-ink: var(--peach-ink, #e8622a);
+  --w-mint: var(--mint, #ddf2e6);     --w-mint-ink: var(--mint-ink, #1f9a63);
+  --w-butter: var(--butter, #fbf1cc); --w-butter-ink: var(--butter-ink, #b98600);
+  --w-rose: var(--rose, #fce2ea);     --w-rose-ink: var(--rose-ink, #d94b78);
+  --w-mono: var(--font-mono, ui-monospace, Consolas, monospace);
+  --w-display: var(--font-display, ui-sans-serif, system-ui, sans-serif);
+  --w-ease: var(--ease, cubic-bezier(0.16, 1, 0.3, 1));
+  --w-spring: var(--spring, cubic-bezier(0.34, 1.4, 0.64, 1));
+  --w-r: 14px;
+  display: block;
+  color: var(--w-ink);
+  font: inherit;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+p { margin: 0 0 8px; } p:last-child { margin-bottom: 0; }
+h1, h2, h3, h4 { font-family: var(--w-display); margin: 0 0 8px; line-height: 1.25; letter-spacing: -0.01em; }
+h3 { font-size: 1.05rem; } h4 { font-size: 0.95rem; }
+
+/* Controls. Filled and borderless, like the app's own. Every variant sets
+   ink and fill together through --b-*, so no state can leave white on white. */
+button {
+  --b-bg: var(--w-fill); --b-hover: var(--w-fill-2); --b-ink: var(--w-ink); --b-ring: transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 36px; padding: 8px 14px; border: 0; border-radius: 10px;
+  font: inherit; font-size: 0.875rem; font-weight: 500; line-height: 1.25; text-align: center;
+  color: var(--b-ink); background: var(--b-bg); box-shadow: inset 0 0 0 1.5px var(--b-ring);
+  cursor: pointer; user-select: none;
+  transition: background 0.15s, color 0.15s, box-shadow 0.2s, transform 0.12s var(--w-ease), opacity 0.15s;
+}
+button:hover:not(:disabled) { background: var(--b-hover); }
+button:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { --b-bg: var(--w-strong); --b-hover: var(--w-strong); --b-ink: var(--w-on-strong); }
+button.primary:hover:not(:disabled) { box-shadow: 0 2px 4px rgba(0,0,0,0.06), 0 10px 22px -12px rgba(0,0,0,0.45); }
+button.accent { --b-bg: var(--w-accent); --b-hover: var(--w-accent); --b-ink: var(--w-bg); }
+button.ghost { --b-bg: transparent; --b-hover: var(--w-bg-2); --b-ink: var(--w-ink-2); }
+button.outline { --b-bg: var(--w-bg); --b-hover: var(--w-bg-2); --b-ring: var(--w-line-strong); }
+button.sm { min-height: 30px; padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+button.lg { min-height: 44px; padding: 11px 20px; font-size: 0.95rem; border-radius: 12px; }
+button.block { width: 100%; }
+button:is([aria-pressed="true"], [aria-pressed=""], .selected) { --b-bg: var(--w-accent-soft); --b-hover: var(--w-accent-soft); --b-ring: var(--w-accent); }
+button.correct { --b-bg: var(--w-ok-soft); --b-hover: var(--w-ok-soft); --b-ink: var(--w-ok); --b-ring: var(--w-ok); }
+button.wrong { --b-bg: var(--w-bad-soft); --b-hover: var(--w-bad-soft); --b-ink: var(--w-bad); --b-ring: var(--w-bad); }
+input, select, textarea {
+  font: inherit; font-size: 0.9rem; color: var(--w-ink); background: var(--w-bg);
+  border: 0; border-radius: 10px; padding: 8px 12px; box-shadow: inset 0 0 0 1px var(--w-line-strong);
+  transition: box-shadow 0.15s;
+}
+input:focus, select:focus, textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--w-accent), 0 0 0 4px var(--w-accent-soft); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--w-accent); box-shadow: none; }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; padding: 0; background: transparent; box-shadow: none; accent-color: var(--w-accent); }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--w-fill-2); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--w-bg); box-shadow: 0 0 0 2px var(--w-accent), 0 2px 6px rgba(0,0,0,0.2); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--w-fill-2); }
+input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--w-bg); box-shadow: 0 0 0 2px var(--w-accent), 0 2px 6px rgba(0,0,0,0.2); }
+:focus-visible { outline: 2px solid var(--w-focus); outline-offset: 2px; }
+
+/* The thing being asked about: one short sentence, set large on a soft
+   accent wash, with an optional .eyebrow above and a pre below. */
+.prompt {
+  display: grid; gap: 6px; padding: 18px 20px; border-radius: 16px;
+  background: linear-gradient(135deg, var(--w-accent-soft), transparent 65%), var(--w-bg-2);
+  box-shadow: inset 0 0 0 1px var(--w-line);
+  animation: w-rise 0.35s var(--w-ease) both;
+}
+.prompt > :not(.eyebrow, pre, .row, .chip) {
+  margin: 0; font-family: var(--w-display); font-size: 1.12rem; font-weight: 600;
+  line-height: 1.35; letter-spacing: -0.01em; text-wrap: balance;
+}
+.prompt pre { margin: 6px 0 0; background: var(--w-bg); }
+
+/* Answer options. A .choices of button.choice, each with an optional
+   <span class="key">A</span> and <span class="why">…</span> revealed after.
+   .selected while picking; .correct / .wrong once answered (the key turns into
+   a tick or a cross); .dim on the rest. .choices.inline turns them into an
+   even grid of tiles for short labels, each with an optional <small> hint. */
+.choices { display: grid; gap: 8px; }
+.choice {
+  --b-bg: var(--w-bg-2); --b-hover: var(--w-fill); --b-ring: var(--w-line);
+  position: relative; justify-content: flex-start; width: 100%; min-height: 50px;
+  padding: 11px 14px; gap: 12px; border-radius: 14px; text-align: left;
+  transition: background 0.15s, color 0.15s, box-shadow 0.2s, transform 0.2s var(--w-spring), opacity 0.2s;
+}
+.choice:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 0 0 1.5px var(--b-ring), 0 10px 20px -14px rgba(0,0,0,0.55); }
+.choice > span:not(.key) { flex: 1; min-width: 0; }
+.choice small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--w-ink-3); }
+.choice .key {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px;
+  background: var(--w-bg); color: var(--w-ink-2); font-size: 0.72rem; font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--w-line);
+  transition: background 0.2s, color 0.2s, transform 0.3s var(--w-spring);
+}
+.choice[class*="hue-"] .key { background: var(--hue); color: var(--hue-ink); box-shadow: none; }
+.choice .why { display: block; margin-top: 3px; font-size: 0.8rem; font-weight: 400; color: var(--w-ink-2); animation: w-fade 0.3s var(--w-ease) both; }
+.choice:is(.selected, [aria-pressed="true"], [aria-pressed=""]) .key { background: var(--w-accent); color: var(--w-bg); box-shadow: none; }
+.choice:is(.correct, .wrong) .key { font-size: 0; transform: scale(1.08); color: var(--w-bg); box-shadow: none; }
+.choice.correct .key { background: var(--w-ok); } .choice.correct .key::after { content: "\2713"; font-size: 0.8rem; }
+.choice.wrong .key { background: var(--w-bad); } .choice.wrong .key::after { content: "\2715"; font-size: 0.72rem; }
+.choice.wrong { animation: w-shake 0.28s ease-in-out 2; }
+.choice.dim { opacity: 0.45; }
+.choices.inline { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.choices.inline .choice {
+  flex-direction: column; justify-content: center; align-items: center; gap: 6px;
+  min-height: 78px; padding: 14px 12px; text-align: center; font-weight: 600;
+}
+.choices.inline .choice > span:not(.key) { flex: none; }
+/* A tile without a key has nothing to turn into a tick: it wears a badge. */
+.choices.inline .choice:not(:has(.key)):is(.correct, .wrong)::after {
+  position: absolute; top: 8px; right: 8px; display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%; color: var(--w-bg); font-size: 0.7rem; font-weight: 700;
+  animation: w-pop 0.3s var(--w-spring) both;
+}
+.choices.inline .choice.correct:not(:has(.key))::after { content: "\2713"; background: var(--w-ok); }
+.choices.inline .choice.wrong:not(:has(.key))::after { content: "\2715"; background: var(--w-bad); }
+
+/* Feedback after an answer: an icon, a short verdict in <strong>, the why, and
+   optionally the next action as a button at the end of the same strip. The
+   tone is a wash from the left and the verdict's colour, not a slab. */
+.feedback {
+  --tone: var(--w-ink-3); --tone-soft: var(--w-fill);
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
+  background: linear-gradient(90deg, var(--tone-soft), transparent 75%), var(--w-bg-2);
+  box-shadow: inset 0 0 0 1px var(--w-line);
+  color: var(--w-ink); font-size: 0.9rem;
+  animation: w-rise 0.35s var(--w-ease) both;
+}
+.feedback::before {
+  content: "i"; display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  border-radius: 50%; background: var(--tone); color: var(--w-bg); font-size: 0.72rem; font-weight: 700;
+}
+.feedback > span { flex: 1; min-width: 0; color: var(--w-ink-2); }
+.feedback strong { display: block; color: var(--tone); font-weight: 600; }
+.feedback > button { flex: none; }
+.feedback.ok { --tone: var(--w-ok); --tone-soft: var(--w-ok-soft); } .feedback.ok::before { content: "\2713"; }
+.feedback.bad { --tone: var(--w-bad); --tone-soft: var(--w-bad-soft); } .feedback.bad::before { content: "\2715"; }
+.feedback.warn { --tone: var(--w-warn); --tone-soft: var(--w-warn-soft); } .feedback.warn::before { content: "!"; }
+/* .ok/.bad/.warn are also text colours; on these surfaces the tone says it and the text stays ink. */
+:is(.feedback, .callout):is(.ok, .bad, .warn), .card.muted { color: var(--w-ink); }
+
+/* Code. Hand-highlight with .tk-* spans; mark lines with .line (.hl .add .del). */
+code, pre, .mono { font-family: var(--w-mono); font-size: 0.86em; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+code { background: var(--w-bg-2); padding: 0.1em 0.4em; border-radius: 6px; }
+pre { background: var(--w-bg-2); border-radius: 12px; padding: 12px 14px; margin: 0 0 8px; overflow: auto; line-height: 1.6; }
+pre code { background: none; padding: 0; font-size: 1em; }
+.line { display: block; padding: 0 8px; margin: 0 -8px; border-radius: 6px; transition: background 0.25s, box-shadow 0.25s, opacity 0.25s; }
+.line.hl { background: var(--w-accent-soft); box-shadow: inset 2px 0 0 var(--w-accent); border-radius: 0 6px 6px 0; }
+.line.add { background: var(--w-ok-soft); }
+.line.del { background: var(--w-bad-soft); text-decoration: line-through; text-decoration-color: var(--w-bad); }
+.line.dim { opacity: 0.4; }
+.tk-kw { color: var(--w-lav-ink); } .tk-fn { color: var(--w-sky-ink); } .tk-str { color: var(--w-mint-ink); }
+.tk-num { color: var(--w-peach-ink); } .tk-op { color: var(--w-rose-ink); } .tk-com { color: var(--w-ink-3); font-style: italic; }
+.tk-note { color: var(--w-butter-ink); font-weight: 500; padding: 1px 6px; border-radius: 6px; background: var(--w-butter); }
+.tk-type { color: var(--w-butter-ink); } .tk-tag { color: var(--w-rose-ink); } .tk-attr { color: var(--w-butter-ink); }
+.kbd { font: 600 0.72rem var(--w-mono); padding: 1px 6px; border-radius: 6px; background: var(--w-bg); box-shadow: 0 0 0 1px var(--w-line-strong), inset 0 -1px 0 var(--w-line-strong); }
+
+/* Layout. */
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.center { display: grid; place-items: center; text-align: center; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+
+/* Surfaces. */
+.card { background: var(--w-bg); border: 1px solid var(--w-line); border-radius: var(--w-r); padding: 14px 16px; }
+.card.raised { background: var(--w-bg-2); border-color: var(--w-line); box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 14px 30px -18px rgba(0,0,0,0.45); }
+.card.active { border-color: var(--w-accent); box-shadow: 0 0 0 4px var(--w-accent-soft); }
+.card.muted { background: var(--w-bg-2); border-color: transparent; }
+.tile { display: grid; align-content: start; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--w-bg-2); }
+.callout { border-left: 3px solid var(--w-accent); background: var(--w-accent-soft); border-radius: 0 12px 12px 0; padding: 10px 14px; }
+.callout.warn { border-left-color: var(--w-warn); background: var(--w-warn-soft); }
+.callout.bad { border-left-color: var(--w-bad); background: var(--w-bad-soft); }
+.callout.ok { border-left-color: var(--w-ok); background: var(--w-ok-soft); }
+.divider { height: 1px; background: var(--w-line); border: 0; margin: 12px 0; }
+
+/* Hues: six soft colours with an ink each, light and dark. Put .hue-mint (and
+   friends) on a .card, .tile, .chip, .callout, .bucket, .bar, or an SVG
+   .node/.edge/text, to tell categories apart. */
+.hue-lav { --hue: var(--w-lav); --hue-ink: var(--w-lav-ink); }
+.hue-sky { --hue: var(--w-sky); --hue-ink: var(--w-sky-ink); }
+.hue-peach { --hue: var(--w-peach); --hue-ink: var(--w-peach-ink); }
+.hue-mint { --hue: var(--w-mint); --hue-ink: var(--w-mint-ink); }
+.hue-butter { --hue: var(--w-butter); --hue-ink: var(--w-butter-ink); }
+.hue-rose { --hue: var(--w-rose); --hue-ink: var(--w-rose-ink); }
+:is(.card, .tile, .callout, .chip)[class*="hue-"] { background: var(--hue); border-color: transparent; }
+.callout[class*="hue-"] { border-left-color: var(--hue-ink); }
+.chip[class*="hue-"], .eyebrow[class*="hue-"] { color: var(--hue-ink); }
+
+/* Text. */
+.eyebrow { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--w-ink-3); }
+.title { font-family: var(--w-display); font-weight: 600; font-size: 1.05rem; line-height: 1.3; letter-spacing: -0.01em; }
+.big { font-family: var(--w-display); font-size: 2.1rem; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.muted { color: var(--w-ink-2); } .faint { color: var(--w-ink-3); } .small { font-size: 0.82rem; }
+.num { font-variant-numeric: tabular-nums; }
+.ok { color: var(--w-ok); } .bad { color: var(--w-bad); } .warn { color: var(--w-warn); }
+
+/* Chips and badges. */
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 500; background: var(--w-fill); color: var(--w-ink-2); font-variant-numeric: tabular-nums; }
+.chip.ok { background: var(--w-ok-soft); color: var(--w-ok); }
+.chip.bad { background: var(--w-bad-soft); color: var(--w-bad); }
+.chip.warn { background: var(--w-warn-soft); color: var(--w-warn); }
+.chip.accent { background: var(--w-accent-soft); color: var(--w-accent); }
+
+/* Segmented control: a .seg of buttons, the current one .selected or aria-pressed="true". */
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--w-fill); }
+.seg button { --b-bg: transparent; --b-hover: transparent; --b-ink: var(--w-ink-2); --b-ring: transparent; min-height: 30px; padding: 5px 12px; border-radius: 9px; }
+.seg button:hover:not(:disabled) { --b-ink: var(--w-ink); }
+.seg button:is([aria-pressed="true"], [aria-pressed=""], .selected) { --b-bg: var(--w-bg); --b-hover: var(--w-bg); --b-ink: var(--w-ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 1px 1px rgba(0,0,0,0.04); }
+
+/* Tabs: a .tabs of buttons, underlined when .selected. */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--w-line); }
+.tabs button { --b-bg: transparent; --b-hover: transparent; --b-ink: var(--w-ink-2); --b-ring: transparent; border-radius: 0; padding: 8px 10px; box-shadow: inset 0 -2px 0 transparent; }
+.tabs button:is([aria-selected="true"], [aria-pressed="true"], .selected) { --b-ink: var(--w-ink); box-shadow: inset 0 -2px 0 var(--w-ink); }
+
+/* Switch: <button class="switch" role="switch" aria-checked="true|false">Label</button>, or .on. */
+button.switch { --b-bg: transparent; --b-hover: transparent; --b-ring: transparent; min-height: 28px; padding: 2px 0; gap: 10px; }
+.switch::before {
+  content: ""; flex: none; width: 36px; height: 20px; border-radius: 999px;
+  background: radial-gradient(circle, var(--w-bg) 7px, transparent 7.5px) left center / 20px 20px no-repeat, var(--w-fill-2);
+  transition: background-position 0.22s var(--w-ease), background-color 0.2s;
+}
+.switch:is([aria-checked="true"], .on)::before { background-position: right center; background-color: var(--w-accent); }
+
+/* Progress and score. .hud is the top line of a quiz: where you are, how far, the score. */
+.hud { display: flex; align-items: center; gap: 12px; font-size: 0.8rem; color: var(--w-ink-2); font-variant-numeric: tabular-nums; }
+.meter { height: 8px; border-radius: 999px; background: var(--w-fill-2); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--w-accent); border-radius: inherit; transition: width 0.45s var(--w-ease); }
+.dots { display: flex; align-items: center; gap: 6px; }
+.dots > span { width: 8px; height: 8px; border-radius: 999px; background: var(--w-fill-2); transition: background 0.25s, box-shadow 0.25s, width 0.3s var(--w-ease); }
+.dots.wide > span { flex: 1; width: auto; height: 6px; }
+.dots > span.on { background: var(--w-accent); }
+.dots > span.now { background: var(--w-accent); box-shadow: 0 0 0 3px var(--w-accent-soft); }
+.dots:not(.wide) > span.now { width: 18px; }
+.dots > span.ok { background: var(--w-ok); } .dots > span.bad { background: var(--w-bad); }
+.stat { display: grid; gap: 2px; } .stat > small { font-size: 0.75rem; color: var(--w-ink-3); }
+
+/* Bar chart: a .bars of .bar rows: <span>label</span><span class="track"><span style="width: 40%"></span></span><b>4</b>. */
+.bars { display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: minmax(56px, max-content) 1fr minmax(2ch, max-content); align-items: center; gap: 10px; font-size: 0.85rem; }
+.bar > .track { height: 10px; border-radius: 999px; background: var(--w-fill); overflow: hidden; }
+.bar > .track > span { display: block; height: 100%; border-radius: inherit; background: var(--hue-ink, var(--w-accent)); transition: width 0.45s var(--w-ease); }
+.bar { transition: opacity 0.3s; } .bar.dim { opacity: 0.35; }
+.bar > b { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Sorting into buckets: a .buckets of .bucket (add a .hue-*), each a <header>
+   and the .item cards sorted into it so far (.item.wrong for a miss). */
+.buckets { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.bucket { display: grid; align-content: start; gap: 6px; min-height: 64px; padding: 10px; border-radius: 12px; background: var(--hue, var(--w-bg-2)); }
+.bucket > header { display: flex; justify-content: space-between; gap: 6px; font-size: 0.78rem; font-weight: 600; color: var(--hue-ink, var(--w-ink-2)); }
+.bucket .item { padding: 6px 9px; border-radius: 8px; background: var(--w-bg); font-size: 0.78rem; line-height: 1.35; box-shadow: 0 1px 2px rgba(0,0,0,0.06); animation: w-pop 0.38s var(--w-ease) both; }
+.bucket .item.wrong { color: var(--w-ink-2); box-shadow: inset 0 0 0 1.5px var(--w-bad); }
+
+/* A timeline: an ol.timeline of li, .done behind and .on for now. For steppers. */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline > li { position: relative; padding: 0 0 14px 28px; color: var(--w-ink-3); transition: color 0.25s; }
+.timeline > li::before { content: ""; position: absolute; left: 5px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--w-bg); box-shadow: inset 0 0 0 2px var(--w-line-strong); transition: background 0.25s, box-shadow 0.25s; }
+.timeline > li::after { content: ""; position: absolute; left: 10px; top: 22px; bottom: 2px; width: 2px; border-radius: 2px; background: var(--w-line); transition: background 0.25s; }
+.timeline > li:last-child { padding-bottom: 0; } .timeline > li:last-child::after { display: none; }
+.timeline > li.done { color: var(--w-ink-2); } .timeline > li.done::before { background: var(--w-accent); box-shadow: none; } .timeline > li.done::after { background: var(--w-accent-line); }
+.timeline > li.on { color: var(--w-ink); } .timeline > li.on::before { background: var(--w-accent); box-shadow: 0 0 0 4px var(--w-accent-soft); }
+
+/* Diagrams. SVG text and strokes follow the theme; classes on shapes. */
+svg { max-width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--w-ink); font-family: inherit; font-size: 12px; }
+svg .label-muted { fill: var(--w-ink-3); }
+svg .node { fill: var(--w-bg); stroke: var(--w-line-strong); stroke-width: 1.5; transition: fill 0.3s, stroke 0.3s, opacity 0.3s; }
+svg .node[class*="hue-"] { fill: var(--hue); stroke: var(--hue-ink); }
+svg .node.active { fill: var(--w-accent-soft); stroke: var(--w-accent); stroke-width: 2; }
+svg .node.ok { fill: var(--w-ok-soft); stroke: var(--w-ok); } svg .node.bad { fill: var(--w-bad-soft); stroke: var(--w-bad); }
+svg .node.dim, svg .edge.dim { opacity: 0.35; }
+svg .edge { fill: none; stroke: var(--w-ink-3); stroke-width: 1.5; stroke-linecap: round; transition: stroke 0.3s, opacity 0.3s; }
+svg .edge[class*="hue-"] { stroke: var(--hue-ink); }
+svg .edge.active { stroke: var(--w-accent); stroke-width: 2; }
+svg text[class*="hue-"] { fill: var(--hue-ink); }
+svg .arrowhead { fill: var(--w-ink-3); }
+svg .fill-accent { fill: var(--w-accent); } svg .fill-soft { fill: var(--w-accent-soft); }
+svg .stroke-accent { stroke: var(--w-accent); }
+
+/* Motion. Short, eased, and off for anyone who asked for less. Stagger with
+   style="--i: 2" on siblings. An element re-rendered by its expression plays
+   its entrance again, which is how to animate "a new one arrived". */
+@keyframes w-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes w-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes w-pop { 0% { opacity: 0; transform: scale(0.9); } 70% { transform: scale(1.03); } 100% { opacity: 1; transform: none; } }
+@keyframes w-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes w-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes w-flow { to { stroke-dashoffset: -20; } }
+@keyframes w-draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }
+@keyframes w-ping { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes w-flash { from { background-color: var(--w-accent-soft); } to { background-color: transparent; } }
+.fade-in { animation: w-fade 0.35s var(--w-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.rise-in { animation: w-rise 0.45s var(--w-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.pop-in { animation: w-pop 0.4s var(--w-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.pulse { animation: w-pulse 1.4s ease-in-out infinite; }
+.shake { animation: w-shake 0.28s ease-in-out 2; }
+.flash { animation: w-flash 0.9s var(--w-ease); border-radius: 6px; }
+svg .flow { stroke-dasharray: 6 4; animation: w-flow 0.8s linear infinite; }
+svg .draw { stroke-dasharray: var(--len, 400); animation: w-draw 0.9s var(--w-ease) both; }
+svg .ping { transform-box: fill-box; transform-origin: center; animation: w-ping 0.9s var(--w-ease) both; fill: none; stroke: var(--hue-ink, var(--w-accent)); stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+html{background:var(--w-bg)}body{margin:0;padding:16px 18px 14px;background:var(--w-bg);color:var(--w-ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}svg.diagram{display:block;width:100%;height:auto}svg .node[tabindex],svg [role="button"]{cursor:pointer}svg .node[tabindex]:focus-visible,svg [role="button"]:focus-visible{outline:none;stroke:var(--w-accent);stroke-width:2.5}.explain{min-height:3em;margin:10px 0 0}</style>
+<meta charset="utf-8">
+<title>Fig. 13 · The critique loop and its three exits</title>
+<style>
+  svg.diagram .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  svg.diagram .frame { fill: none; stroke: var(--w-line-strong); stroke-dasharray: 5 5; }
+  svg.diagram .ids { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--w-accent); font-weight: 600; }
+  svg.diagram .exit-label { font-weight: 600; }
+  svg.diagram .junction { fill: var(--w-line-strong); }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 8px 0 6px; }
+  .controls .lab { margin-right: 6px; }
+  .explain { min-height: 4.5em; }
+</style>
+</head>
+<body data-theme="light">
+<div class="spread"><span class="eyebrow">Fig. 13 · The critique loop and its three exits</span>
+  <div class="row"><button id="back">Back</button><button id="next" class="primary">Next</button><button id="reset" class="ghost">Reset</button></div></div>
+
+<div class="controls">
+  <div class="row"><span class="small muted lab">Critic returns</span>
+    <div class="seg" id="scen">
+      <button data-v="ticket" aria-pressed="true">o1, o2, o3</button>
+      <button data-v="settles" aria-pressed="false">o1, o2, then none</button>
+      <button data-v="circles" aria-pressed="false">o1, o2 every round</button>
+    </div></div>
+  <div class="row"><span class="small muted lab mono">maxRounds</span>
+    <div class="seg" id="budget">
+      <button data-v="1" aria-pressed="false">1</button>
+      <button data-v="2" aria-pressed="true">2</button>
+      <button data-v="3" aria-pressed="false">3</button>
+    </div></div>
+</div>
+
+<svg class="diagram" viewBox="0 0 640 410" role="img" aria-label="State machine of the critique loop: draft plan, critique, route each objection to a revision, test or decision, planner.revise, then loop back or exit as resolved, needs_human or budget_exhausted.">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0L10 5L0 10z"/></marker></defs>
+
+  <text id="roundText" x="16" y="40" class="code">maxRounds = 2</text>
+
+  <!-- edges -->
+  <path class="edge" data-id="e-draft" d="M120 175H148" marker-end="url(#arrow)"/>
+  <path class="edge" data-id="e-obj" d="M270 175H338" marker-end="url(#arrow)"/>
+  <text id="objText" x="305" y="166" text-anchor="middle" class="code label-muted"></text>
+  <path class="edge" data-id="e-rev" d="M440 168L474 116" marker-end="url(#arrow)"/>
+  <path class="edge" data-id="e-test" d="M440 175H474" marker-end="url(#arrow)"/>
+  <path class="edge" data-id="e-dec" d="M440 182L474 232" marker-end="url(#arrow)"/>
+  <path class="edge" data-id="e-frame" d="M551 276V298" marker-end="url(#arrow)"/>
+  <path class="edge" data-id="e-loop" d="M476 322H210V202" marker-end="url(#arrow)"/>
+  <text x="340" y="314" text-anchor="middle" class="label-muted">next round</text>
+  <text x="218" y="268" class="code label-muted">round &lt; maxRounds</text>
+  <path class="edge" data-id="e-budget" d="M210 322V364" marker-end="url(#arrow)"/>
+  <text x="218" y="350" class="code label-muted">round = maxRounds</text>
+  <circle class="junction" cx="210" cy="322" r="3.5"/>
+  <path class="edge" data-id="e-resolved" d="M210 150V62" marker-end="url(#arrow)"/>
+  <text x="218" y="110" class="label-muted">no objections</text>
+  <path class="edge" data-id="e-human" d="M551 344V364" marker-end="url(#arrow)"/>
+  <text x="540" y="359" text-anchor="end" class="label-muted">any decision</text>
+
+  <!-- states -->
+  <g data-id="draft"><rect class="node" x="16" y="150" width="104" height="50" rx="10"/>
+    <text x="68" y="171" text-anchor="middle">Draft plan</text>
+    <text x="68" y="189" text-anchor="middle" class="label-muted">planner</text></g>
+  <g data-id="critic"><rect class="node" x="150" y="150" width="120" height="50" rx="10"/>
+    <text x="210" y="171" text-anchor="middle">Critique</text>
+    <text x="210" y="189" text-anchor="middle" class="code label-muted">critic(plan)</text></g>
+  <g data-id="route"><rect class="node" x="340" y="150" width="100" height="50" rx="10"/>
+    <text x="390" y="171" text-anchor="middle">Route</text>
+    <text x="390" y="189" text-anchor="middle" class="code label-muted">route(o)</text></g>
+
+  <rect class="frame" x="466" y="80" width="170" height="196" rx="12"/>
+  <text x="551" y="72" text-anchor="middle" class="label-muted">one per objection</text>
+  <g data-id="revision"><rect class="node" x="476" y="92" width="150" height="44" rx="8"/>
+    <text x="486" y="110">revision</text>
+    <text x="486" y="127" class="label-muted">assumption, failure</text>
+    <text x="618" y="110" text-anchor="end" class="ids" data-ids="revision"></text></g>
+  <g data-id="test"><rect class="node" x="476" y="152" width="150" height="44" rx="8"/>
+    <text x="486" y="170">test</text>
+    <text x="486" y="187" class="code label-muted">kind "proof"</text>
+    <text x="618" y="170" text-anchor="end" class="ids" data-ids="test"></text></g>
+  <g data-id="decision"><rect class="node" x="476" y="212" width="150" height="44" rx="8"/>
+    <text x="486" y="230">decision</text>
+    <text x="486" y="247" class="code label-muted">needsHumanJudgment</text>
+    <text x="618" y="230" text-anchor="end" class="ids" data-ids="decision"></text></g>
+  <text x="462" y="256" text-anchor="end" class="label-muted">checked first</text>
+
+  <g data-id="revise"><rect class="node" x="476" y="300" width="150" height="44" rx="10"/>
+    <text x="551" y="318" text-anchor="middle" class="code">planner.revise</text>
+    <text x="551" y="335" text-anchor="middle" class="code label-muted">(plan, resolutions)</text></g>
+
+  <!-- exits -->
+  <g data-id="resolved"><rect class="node" x="150" y="22" width="120" height="38" rx="19"/>
+    <text x="210" y="46" text-anchor="middle" class="code exit-label">resolved</text></g>
+  <g data-id="budget"><rect class="node" x="130" y="366" width="160" height="38" rx="19"/>
+    <text x="210" y="390" text-anchor="middle" class="code exit-label">budget_exhausted</text></g>
+  <g data-id="human"><rect class="node" x="476" y="366" width="150" height="38" rx="19"/>
+    <text x="551" y="390" text-anchor="middle" class="code exit-label">needs_human</text></g>
+</svg>
+
+<div class="spread"><div class="dots" id="dots"></div><span class="small faint" id="stepNo"></span></div>
+<p class="explain" aria-live="polite"></p>
+
+<script>
+  var OBJ = {
+    o1: { kind: "assumption", human: false },
+    o2: { kind: "proof", human: false },
+    o3: { kind: "failure", human: true }
+  };
+  var SCEN = {
+    ticket: function (r) { return ["o1", "o2", "o3"]; },
+    settles: function (r) { return r === 1 ? ["o1", "o2"] : []; },
+    circles: function (r) { return ["o1", "o2"]; }
+  };
+  function route(id) {
+    var o = OBJ[id];
+    if (o.human) return "decision";
+    if (o.kind === "proof") return "test";
+    return "revision";
+  }
+
+  var state = { scen: "ticket", max: 2, at: 0 };
+  var steps = [];
+
+  function build() {
+    var s = state.scen, max = state.max;
+    steps = [{ on: ["draft"], round: 0, objs: null, ids: {},
+      text: "The planner's draft for the \"export reports\" ticket enters the loop. Pick what the critic returns and a maxRounds above, then press Next to step through." }];
+    for (var r = 1; r <= max; r++) {
+      var objs = SCEN[s](r);
+      var into = r === 1 ? ["draft", "e-draft", "critic"] : ["revise", "e-loop", "critic"];
+      var t;
+      if (objs.length === 0) {
+        t = "Round " + r + ": critic(plan) reads the revised plan and returns an empty list.";
+      } else if (s === "circles" && r > 1) {
+        t = "Round " + r + ": round < maxRounds, so the critic reads the revised plan, and o1 and o2 come back again.";
+      } else if (r > 1) {
+        t = "Round " + r + ": critic(plan) reads the revised plan and returns " + objs.join(", ") + ".";
+      } else {
+        t = "Round 1: critic(plan) returns " + objs.join(", ") + ". o1 is an assumption (which role gets the permission), o2 a missing proof (no test that a non-admin is refused)" +
+          (objs.indexOf("o3") >= 0 ? ", o3 a failure question (do roles built on Admin inherit it?)." : ".");
+      }
+      steps.push({ on: into, round: r, objs: objs, ids: {}, text: t });
+      if (objs.length === 0) {
+        steps.push({ on: ["critic", "e-resolved", "resolved"], round: r, objs: objs, ids: {}, exit: true,
+          text: "No objections, so the loop returns resolved after round " + r + " and implementation can start. Resolved means the critic has nothing left to object to, not that the software works: the test added for o2 is what will prove that." });
+        break;
+      }
+      var ids = { revision: [], test: [], decision: [] };
+      objs.forEach(function (id) { ids[route(id)].push(id); });
+      var on = ["critic", "e-obj", "route"];
+      if (ids.revision.length) on.push("e-rev", "revision");
+      if (ids.test.length) on.push("e-test", "test");
+      if (ids.decision.length) on.push("e-dec", "decision");
+      var rt = ids.decision.length
+        ? "route checks needsHumanJudgment first, so o3 becomes a decision request. o2 has kind \"proof\", so it becomes a new test. o1 falls through to a plan revision."
+        : "route finds no objection needing human judgment. o2 has kind \"proof\", so it becomes a new test; o1 falls through to a plan revision.";
+      steps.push({ on: on, round: r, objs: objs, ids: ids, text: rt + " route only labels them: the text is still the critic's complaint." });
+      var on2 = ["revision", "test", "e-frame", "revise"];
+      if (ids.decision.length) on2.push("decision");
+      var vt = (s === "circles" && r > 1)
+        ? "planner.revise reworks the plan for o1 and o2 again. Two agents can talk in circles like this, and every round costs tokens."
+        : "planner.revise writes the concrete steps: the revision \"Add the export permission to the Admin role only\" and the test \"A non-admin who tries to export reports is refused\"." +
+          (ids.decision.length ? " It does not answer o3." : "");
+      steps.push({ on: on2, round: r, objs: objs, ids: ids, text: vt });
+      if (ids.decision.length) {
+        steps.push({ on: ["revise", "e-human", "human"], round: r, objs: objs, ids: ids, exit: true,
+          text: "A resolution has type \"decision\", so the loop stops with needs_human after round " + r + " instead of looping. The plan goes to a person with a specific question: should roles built on Admin also get \"export reports\"?" });
+        break;
+      }
+      if (r === max) {
+        var bt = "Round " + r + " = maxRounds, so the loop ends with budget_exhausted. ";
+        bt += s === "settles"
+          ? "The critic never got to check the revised plan. It is flagged rather than waved through to implementation."
+          : "The plan is flagged rather than waved through. If plans keep running out of rounds, the critic and planner are going in circles, which is worth looking into.";
+        steps.push({ on: ["revise", "e-budget", "budget"], round: r, objs: objs, ids: ids, exit: true, text: bt });
+      }
+    }
+  }
+
+  var explain = document.querySelector(".explain");
+  var parts = document.querySelectorAll("svg.diagram [data-id]");
+  function render() {
+    var st = steps[state.at];
+    parts.forEach(function (el) {
+      var on = st.on.indexOf(el.getAttribute("data-id")) >= 0;
+      var target = el.tagName === "g" ? el.querySelector(".node") : el;
+      target.classList.toggle("active", on);
+      if (el.classList.contains("edge")) el.classList.toggle("flow", on);
+    });
+    document.querySelectorAll("[data-ids]").forEach(function (t) {
+      var k = t.getAttribute("data-ids");
+      t.textContent = st.ids[k] ? st.ids[k].join(" ") : "";
+    });
+    var showObj = st.on.indexOf("e-obj") >= 0;
+    document.getElementById("objText").textContent = showObj ? st.objs.join(" ") : "";
+    document.getElementById("roundText").textContent = st.round
+      ? "round " + st.round + " of maxRounds " + state.max
+      : "maxRounds = " + state.max;
+    explain.textContent = st.text;
+    var dots = document.getElementById("dots");
+    dots.innerHTML = "";
+    steps.forEach(function (_, i) { var d = document.createElement("span"); if (i <= state.at) d.className = "on"; dots.appendChild(d); });
+    document.getElementById("stepNo").textContent = "Step " + (state.at + 1) + " of " + steps.length;
+    document.getElementById("back").disabled = state.at === 0;
+    document.getElementById("next").disabled = state.at === steps.length - 1;
+  }
+
+  function wireSeg(id, key, parse) {
+    var seg = document.getElementById(id);
+    seg.querySelectorAll("button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        seg.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+        state[key] = parse(b.getAttribute("data-v"));
+        state.at = 0; build(); render();
+      });
+    });
+  }
+  wireSeg("scen", "scen", function (v) { return v; });
+  wireSeg("budget", "max", function (v) { return parseInt(v, 10); });
+  document.getElementById("next").addEventListener("click", function () { if (state.at < steps.length - 1) { state.at++; render(); } });
+  document.getElementById("back").addEventListener("click", function () { if (state.at > 0) { state.at--; render(); } });
+  document.getElementById("reset").addEventListener("click", function () { state.at = 0; render(); });
+
+  build(); render();
+</script>
+</body>
+</html>

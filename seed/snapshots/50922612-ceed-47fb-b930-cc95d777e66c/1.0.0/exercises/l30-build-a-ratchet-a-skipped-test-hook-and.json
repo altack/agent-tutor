@@ -1,0 +1,12 @@
+{
+  "id": "l30-build-a-ratchet-a-skipped-test-hook-and",
+  "title": "Build a ratchet: a skipped-test hook and a recurrence tracker",
+  "instructions": "Your implementer agent keeps skipping the failing `viewer cannot export reports` test so CI turns green. You'll write the hook that blocks it, plus the tracker that tells you whether a fix is actually working.\n\nExport two functions:\n\n**`findSkippedTests(diff: string): string[]`**\n- `diff` is unified diff text, with lines separated by `\\n`.\n- Look only at **added** lines: lines that start with `+` but not `+++` (the `+++` line is the file header).\n- Return every added line that contains `.skip(` or `xit(`, exactly as written, including the leading `+`, in the order they appear.\n- Return `[]` when nothing matches. Success is silent.\n\n**`fixStatus(fix, escapes)`**\n- `fix` is `{ id: string, signature: string, addedAt: string }`, where `addedAt` is an ISO date.\n- `escapes` is an array of `{ signature: string, at: string }`, where `at` is an ISO date.\n- Count escapes with the same `signature` as the fix and an `at` strictly **after** `addedAt`.\n- Return `{ id, recurrences, status }`. `status` is `\"holding\"` when `recurrences` is 0, otherwise `\"leaking\"`.\n- Escapes from before the fix went in don't count. They're the reason the fix exists.",
+  "starterCode": "export function findSkippedTests(diff: string): string[] {\n  // Keep only added lines (start with \"+\", not \"+++\").\n  // Return those containing \".skip(\" or \"xit(\".\n  return [];\n}\n\ntype Fix = { id: string; signature: string; addedAt: string };\ntype Escape = { signature: string; at: string };\n\nexport function fixStatus(fix: Fix, escapes: Escape[]) {\n  // Count escapes with the same signature that happened after fix.addedAt.\n  const recurrences = 0;\n  return { id: fix.id, recurrences, status: \"holding\" as \"holding\" | \"leaking\" };\n}\n",
+  "hints": [
+    "Split the diff on \"\\n\", then filter twice: first for added lines, then for the forbidden patterns. Check for \"+++\" before you accept a line that starts with \"+\".",
+    "For dates, Date.parse(a) > Date.parse(b) compares two ISO strings safely. Use a strict > so an escape on the same instant as the fix doesn't count.",
+    "fixStatus: const recurrences = escapes.filter(e => e.signature === fix.signature && Date.parse(e.at) > Date.parse(fix.addedAt)).length; then status = recurrences === 0 ? \"holding\" : \"leaking\"."
+  ],
+  "timeout": 30000
+}

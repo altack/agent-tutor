@@ -1,0 +1,14 @@
+{
+  "id": 3,
+  "title": "RxJS interop — toSignal(), toObservable()",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Convert an Observable to a Signal and handle the initial value",
+    "Convert a Signal to an Observable and know what triggers emission",
+    "Choose between the two rather than reaching for both"
+  ],
+  "content": "## RxJS Interop\n\n### toSignal() - Observable to Signal\n\n```typescript\nimport { toSignal } from '@angular/core/rxjs-interop';\nimport { interval } from 'rxjs';\n\n@Component({...})\nexport class Timer {\n  private http = inject(HttpClient);\n  \n  // From observable - requires initial value or allowUndefined\n  counter = toSignal(interval(1000), { initialValue: 0 });\n  \n  // From HTTP - undefined until loaded\n  users = toSignal(this.http.get<User[]>('/api/users'));\n  \n  // With requireSync for synchronous observables (BehaviorSubject)\n  private user$ = new BehaviorSubject<User | null>(null);\n  currentUser = toSignal(this.user$, { requireSync: true });\n}\n```\n\n### toObservable() - Signal to Observable\n\n```typescript\nimport { toObservable } from '@angular/core/rxjs-interop';\nimport { switchMap, debounceTime } from 'rxjs';\n\n@Component({...})\nexport class Search {\n  query = signal('');\n  \n  private http = inject(HttpClient);\n  \n  // Convert signal to observable for RxJS operators\n  results = toSignal(\n    toObservable(this.query).pipe(\n      debounceTime(300),\n      switchMap(q => this.http.get<Result[]>(`/api/search?q=${q}`))\n    ),\n    { initialValue: [] }\n  );\n}\n```",
+  "sources": [
+    "angular-signals/index.md"
+  ]
+}

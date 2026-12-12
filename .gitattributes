@@ -4,3 +4,6 @@
 grader/** text eol=lf
 # pnpm applies these byte for byte; a CRLF checkout would break the hunks.
 patches/** -text
+# The seed is restored byte for byte: lesson digests and pictures must match
+# what was saved, whatever the checkout's line endings.
+seed/** -text

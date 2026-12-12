@@ -1,0 +1,12 @@
+{
+  "id": "l20-write-a-gate-evaluator-that-can-t-be-foo",
+  "title": "Write a gate evaluator that can't be fooled by a skipped check",
+  "instructions": "Your CI runs several checks on each change. Here you'll write the small piece that turns their results into a decision. What matters most is honesty: a required gate that never reported back should block the change, just like a failing one.\n\nExport a function `evaluateGates(required: string[], results: GateResult[])`, where `GateResult` is `{ name: string; passed: boolean }`.\n\nIt returns `{ decision: \"pass\" | \"block\"; failed: string[]; missing: string[] }`:\n\n- `failed` lists the names of required gates whose result has `passed: false`, in the order they appear in `required`.\n- `missing` lists the names of required gates that have no result at all, also in `required` order.\n- `decision` is `\"pass\"` only when both lists are empty. Otherwise it's `\"block\"`.\n- Ignore results for gates that aren't in `required`.\n\nFor example, with `required = [\"unit\", \"integration\", \"browser\"]` and only `unit` (passed) and `integration` (failed) reported, you return `{ decision: \"block\", failed: [\"integration\"], missing: [\"browser\"] }`.",
+  "starterCode": "export type GateResult = { name: string; passed: boolean };\n\nexport type GateDecision = {\n  decision: \"pass\" | \"block\";\n  failed: string[];\n  missing: string[];\n};\n\nexport function evaluateGates(\n  required: string[],\n  results: GateResult[],\n): GateDecision {\n  // TODO: walk the required gates in order and sort each into failed or missing\n  return { decision: \"pass\", failed: [], missing: [] };\n}\n",
+  "hints": [
+    "Loop over `required`, not `results`. Then the output follows the required order, and any extra results get ignored automatically.",
+    "For each required name, use `results.find((r) => r.name === name)`. If it's `undefined`, the gate is missing. If it's there with `passed === false`, the gate failed.",
+    "Once the loop is done: `decision = failed.length === 0 && missing.length === 0 ? \"pass\" : \"block\"`."
+  ],
+  "timeout": 30000
+}

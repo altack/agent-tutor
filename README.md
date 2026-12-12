@@ -80,7 +80,16 @@ pnpm db:reset --yes
 ```
 
 Drops the schema and rebuilds it, clears `data/snapshots` and `data/uploads`,
-deletes `.next`, and re-seeds. It refuses any cluster but 5433 unless you pass
+deletes `.next`, and re-seeds.
+
+The seed is `seed/`, in the repository: the rows (`seed/db.sql`), every
+published version, and the courses' source files with the pictures they use.
+`pnpm seed:save` writes it from the current database. It leaves out sign-in
+tokens and everything learners did (sessions and chats, progress, enrolments,
+submissions, analytics, usage), and it refuses an account whose password is
+not the dev one below. Without `seed/`, the reset falls back to the
+hand-built course from `SEED_SOURCE_ROOT`. Either way the demo learner is then
+enrolled in every published course. It refuses any cluster but 5433 unless you pass
 `--force-port`, because both are usually up under the same database name and
 deleting from the wrong one looks exactly like a delete that did not stick.
 

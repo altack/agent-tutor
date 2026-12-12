@@ -1,0 +1,12 @@
+{
+  "id": "l25-plan-the-rerun-for-the-export-reports-ti",
+  "title": "Plan the rerun for the export-reports ticket",
+  "instructions": "When a change arrives, your factory needs a clear plan: which checks to rerun, which to keep, and whether the permissions owner has to be asked again. You'll write that planner. Keep the rule from the lesson: evidence is stale if it was checked against an older requirement version, or if any changed file sits under one of its `covers` prefixes.\n\nExport two functions:\n\n- `isStale(ev: Evidence, change: Change): boolean`. Returns `true` when `ev.requirementVersion !== change.requirementVersion`, or when some file in `change.changedFiles` starts with some prefix in `ev.covers`. Otherwise `false`.\n- `planRerun(evidence: Evidence[], change: Change): { rerun: string[]; keep: string[]; needsReapproval: boolean }`.\n  - `rerun`: ids of stale evidence whose `kind` is **not** `\"approval\"`, in input order.\n  - `keep`: ids of evidence that is **not** stale (any kind), in input order.\n  - `needsReapproval`: `true` if any evidence with `kind === \"approval\"` is stale.\n\nA stale approval goes in neither `rerun` nor `keep`. You don't rerun a person, you ask them again. Don't mutate the input array.",
+  "starterCode": "export type Evidence = {\n  id: string;\n  kind: \"unit\" | \"integration\" | \"playwright\" | \"review\" | \"approval\";\n  requirementVersion: number;\n  covers: string[];\n  status: \"passed\" | \"failed\" | \"stale\";\n};\n\nexport type Change = {\n  requirementVersion: number;\n  changedFiles: string[];\n};\n\nexport function isStale(ev: Evidence, change: Change): boolean {\n  // TODO: requirement moved, or a changed file falls under ev.covers\n  return false;\n}\n\nexport function planRerun(\n  evidence: Evidence[],\n  change: Change\n): { rerun: string[]; keep: string[]; needsReapproval: boolean } {\n  // TODO: sort each record into rerun, keep, or a reapproval request\n  return { rerun: [], keep: [], needsReapproval: false };\n}\n",
+  "hints": [
+    "Write `isStale` first. Check the requirement version before anything else, because if it moved, you don't need to look at files.",
+    "For the file check, nest two `some` calls: some changed file where some prefix in `covers` matches with `file.startsWith(prefix)`.",
+    "In `planRerun`, loop once. If the record isn't stale, push it to `keep`. If it is stale and `kind === \"approval\"`, set `needsReapproval = true`. Otherwise push it to `rerun`."
+  ],
+  "timeout": 30000
+}

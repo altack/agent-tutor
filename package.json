@@ -15,6 +15,7 @@
     "db:studio": "drizzle-kit studio",
     "db:reset": "tsx --env-file-if-exists=.env scripts/reset.ts",
     "seed:db": "tsx --env-file-if-exists=.env scripts/seed-db.ts",
+    "seed:save": "tsx --env-file-if-exists=.env scripts/seed-save.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:builder": "esbuild builder/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/builder.js",

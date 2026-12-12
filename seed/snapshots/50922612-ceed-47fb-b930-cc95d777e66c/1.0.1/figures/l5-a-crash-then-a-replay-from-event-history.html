@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head><style data-figure-base>body{--surface:#191816;--surface-2:#211f1d;--surface-3:#2b2926;--line:#322f2b;--line-strong:#47433d;--ink:#f6f3ed;--ink-2:#b4ada2;--ink-3:#857e74;--accent:#4ac08d;--accent-soft:rgba(74, 192, 141, 0.13);--accent-line:rgba(74, 192, 141, 0.3);--on-accent:#06231a;--warn:#e0a542;--warn-soft:rgba(224, 165, 66, 0.12);--danger:#f0776a;--danger-soft:rgba(240, 119, 106, 0.12);--w-blue:#6aa5ee;--w-blue-soft:rgba(106, 165, 238, 0.13);--w-violet:#a98be8;--w-violet-soft:rgba(169, 139, 232, 0.13);--muted-2:#262421;--muted-3:#302d29;--btn-bg:#f6f3ed;--btn-ink:#17150f;--focus:#4ac08d;--ok:#5dcd98;--ok-bg:rgba(93, 205, 152, 0.13);--warn-bg:rgba(224, 165, 66, 0.12);--bad:#f0776a;--bad-bg:rgba(240, 119, 106, 0.12);--lav:#24223a;--lav-ink:#aaa0f6;--sky:#1b283a;--sky-ink:#81b2f6;--peach:#36241b;--peach-ink:#f59a6c;--mint:#192d24;--mint-ink:#5dcd98;--butter:#312b18;--butter-ink:#e2bf57;--rose:#36202a;--rose-ink:#f08dac;--font-mono:ui-monospace,"Cascadia Code",Consolas,monospace;--font-display:ui-sans-serif,system-ui,sans-serif;--ease:cubic-bezier(0.16,1,0.3,1);color-scheme:dark}
+body[data-theme="light"]{--surface:#ffffff;--surface-2:#f4f2ee;--surface-3:#eae7e0;--line:#e3dfd8;--line-strong:#cec8bd;--ink:#17150f;--ink-2:#55504a;--ink-3:#837c72;--accent:#0f6b4a;--accent-soft:rgba(15, 107, 74, 0.09);--accent-line:rgba(15, 107, 74, 0.26);--on-accent:#ffffff;--warn:#8f5d0e;--warn-soft:rgba(143, 93, 14, 0.1);--danger:#ad231a;--danger-soft:rgba(173, 35, 26, 0.09);--w-blue:#1f5fa8;--w-blue-soft:rgba(31, 95, 168, 0.09);--w-violet:#6b4bb3;--w-violet-soft:rgba(107, 75, 179, 0.09);--muted-2:#f1efea;--muted-3:#e9e6df;--btn-bg:#17150f;--btn-ink:#ffffff;--focus:#0f6b4a;--ok:#1f7a4f;--ok-bg:#e2f4ea;--warn-bg:#fdf1dc;--bad:#ad231a;--bad-bg:rgba(173, 35, 26, 0.09);--lav:#e8e6fc;--lav-ink:#6457e0;--sky:#e1eefc;--sky-ink:#357fea;--peach:#fde0cf;--peach-ink:#e8622a;--mint:#ddf2e6;--mint-ink:#1f9a63;--butter:#fbf1cc;--butter-ink:#b98600;--rose:#fce2ea;--rose-ink:#d94b78;color-scheme:light}
+
+body {
+  --w-ink: var(--ink, #1e1e24);
+  --w-ink-2: var(--ink-2, #6e6e78);
+  --w-ink-3: var(--ink-3, #a3a3ac);
+  --w-bg: var(--surface, #ffffff);
+  --w-bg-2: var(--surface-2, #f8f7f4);
+  --w-bg-3: var(--surface-3, #f1efea);
+  --w-fill: var(--muted-2, #f1efea);
+  --w-fill-2: var(--muted-3, #e9e6df);
+  --w-line: var(--line, #efede8);
+  --w-line-strong: var(--line-strong, #e2dfd8);
+  --w-accent: var(--accent, #6457e0);
+  --w-accent-soft: var(--accent-soft, #efedfc);
+  --w-accent-line: var(--accent-line, #d0cbf6);
+  --w-on-accent: var(--on-accent, #ffffff);
+  --w-strong: var(--btn-bg, #25252b);
+  --w-on-strong: var(--btn-ink, #ffffff);
+  --w-focus: var(--focus, #6b5fe3);
+  --w-ok: var(--ok, #1f9a63);
+  --w-ok-soft: var(--ok-bg, #e2f4ea);
+  --w-warn: var(--warn, #c27a00);
+  --w-warn-soft: var(--warn-bg, #fdf1dc);
+  --w-bad: var(--bad, #d9383e);
+  --w-bad-soft: var(--bad-bg, #fde9e9);
+  --w-lav: var(--lav, #e8e6fc);       --w-lav-ink: var(--lav-ink, #6457e0);
+  --w-sky: var(--sky, #e1eefc);       --w-sky-ink: var(--sky-ink, #357fea);
+  --w-peach: var(--peach, #fde0cf);   --w-peach-ink: var(--peach-ink, #e8622a);
+  --w-mint: var(--mint, #ddf2e6);     --w-mint-ink: var(--mint-ink, #1f9a63);
+  --w-butter: var(--butter, #fbf1cc); --w-butter-ink: var(--butter-ink, #b98600);
+  --w-rose: var(--rose, #fce2ea);     --w-rose-ink: var(--rose-ink, #d94b78);
+  --w-mono: var(--font-mono, ui-monospace, Consolas, monospace);
+  --w-display: var(--font-display, ui-sans-serif, system-ui, sans-serif);
+  --w-ease: var(--ease, cubic-bezier(0.16, 1, 0.3, 1));
+  --w-spring: var(--spring, cubic-bezier(0.34, 1.4, 0.64, 1));
+  --w-r: 14px;
+  display: block;
+  color: var(--w-ink);
+  font: inherit;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+p { margin: 0 0 8px; } p:last-child { margin-bottom: 0; }
+h1, h2, h3, h4 { font-family: var(--w-display); margin: 0 0 8px; line-height: 1.25; letter-spacing: -0.01em; }
+h3 { font-size: 1.05rem; } h4 { font-size: 0.95rem; }
+
+/* Controls. Filled and borderless, like the app's own. Every variant sets
+   ink and fill together through --b-*, so no state can leave white on white. */
+button {
+  --b-bg: var(--w-fill); --b-hover: var(--w-fill-2); --b-ink: var(--w-ink); --b-ring: transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 36px; padding: 8px 14px; border: 0; border-radius: 10px;
+  font: inherit; font-size: 0.875rem; font-weight: 500; line-height: 1.25; text-align: center;
+  color: var(--b-ink); background: var(--b-bg); box-shadow: inset 0 0 0 1.5px var(--b-ring);
+  cursor: pointer; user-select: none;
+  transition: background 0.15s, color 0.15s, box-shadow 0.2s, transform 0.12s var(--w-ease), opacity 0.15s;
+}
+button:hover:not(:disabled) { background: var(--b-hover); }
+button:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { --b-bg: var(--w-strong); --b-hover: var(--w-strong); --b-ink: var(--w-on-strong); }
+button.primary:hover:not(:disabled) { box-shadow: 0 2px 4px rgba(0,0,0,0.06), 0 10px 22px -12px rgba(0,0,0,0.45); }
+button.accent { --b-bg: var(--w-accent); --b-hover: var(--w-accent); --b-ink: var(--w-bg); }
+button.ghost { --b-bg: transparent; --b-hover: var(--w-bg-2); --b-ink: var(--w-ink-2); }
+button.outline { --b-bg: var(--w-bg); --b-hover: var(--w-bg-2); --b-ring: var(--w-line-strong); }
+button.sm { min-height: 30px; padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+button.lg { min-height: 44px; padding: 11px 20px; font-size: 0.95rem; border-radius: 12px; }
+button.block { width: 100%; }
+button:is([aria-pressed="true"], [aria-pressed=""], .selected) { --b-bg: var(--w-accent-soft); --b-hover: var(--w-accent-soft); --b-ring: var(--w-accent); }
+button.correct { --b-bg: var(--w-ok-soft); --b-hover: var(--w-ok-soft); --b-ink: var(--w-ok); --b-ring: var(--w-ok); }
+button.wrong { --b-bg: var(--w-bad-soft); --b-hover: var(--w-bad-soft); --b-ink: var(--w-bad); --b-ring: var(--w-bad); }
+input, select, textarea {
+  font: inherit; font-size: 0.9rem; color: var(--w-ink); background: var(--w-bg);
+  border: 0; border-radius: 10px; padding: 8px 12px; box-shadow: inset 0 0 0 1px var(--w-line-strong);
+  transition: box-shadow 0.15s;
+}
+input:focus, select:focus, textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--w-accent), 0 0 0 4px var(--w-accent-soft); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--w-accent); box-shadow: none; }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; padding: 0; background: transparent; box-shadow: none; accent-color: var(--w-accent); }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--w-fill-2); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--w-bg); box-shadow: 0 0 0 2px var(--w-accent), 0 2px 6px rgba(0,0,0,0.2); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--w-fill-2); }
+input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--w-bg); box-shadow: 0 0 0 2px var(--w-accent), 0 2px 6px rgba(0,0,0,0.2); }
+:focus-visible { outline: 2px solid var(--w-focus); outline-offset: 2px; }
+
+/* The thing being asked about: one short sentence, set large on a soft
+   accent wash, with an optional .eyebrow above and a pre below. */
+.prompt {
+  display: grid; gap: 6px; padding: 18px 20px; border-radius: 16px;
+  background: linear-gradient(135deg, var(--w-accent-soft), transparent 65%), var(--w-bg-2);
+  box-shadow: inset 0 0 0 1px var(--w-line);
+  animation: w-rise 0.35s var(--w-ease) both;
+}
+.prompt > :not(.eyebrow, pre, .row, .chip) {
+  margin: 0; font-family: var(--w-display); font-size: 1.12rem; font-weight: 600;
+  line-height: 1.35; letter-spacing: -0.01em; text-wrap: balance;
+}
+.prompt pre { margin: 6px 0 0; background: var(--w-bg); }
+
+/* Answer options. A .choices of button.choice, each with an optional
+   <span class="key">A</span> and <span class="why">…</span> revealed after.
+   .selected while picking; .correct / .wrong once answered (the key turns into
+   a tick or a cross); .dim on the rest. .choices.inline turns them into an
+   even grid of tiles for short labels, each with an optional <small> hint. */
+.choices { display: grid; gap: 8px; }
+.choice {
+  --b-bg: var(--w-bg-2); --b-hover: var(--w-fill); --b-ring: var(--w-line);
+  position: relative; justify-content: flex-start; width: 100%; min-height: 50px;
+  padding: 11px 14px; gap: 12px; border-radius: 14px; text-align: left;
+  transition: background 0.15s, color 0.15s, box-shadow 0.2s, transform 0.2s var(--w-spring), opacity 0.2s;
+}
+.choice:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 0 0 1.5px var(--b-ring), 0 10px 20px -14px rgba(0,0,0,0.55); }
+.choice > span:not(.key) { flex: 1; min-width: 0; }
+.choice small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--w-ink-3); }
+.choice .key {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px;
+  background: var(--w-bg); color: var(--w-ink-2); font-size: 0.72rem; font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--w-line);
+  transition: background 0.2s, color 0.2s, transform 0.3s var(--w-spring);
+}
+.choice[class*="hue-"] .key { background: var(--hue); color: var(--hue-ink); box-shadow: none; }
+.choice .why { display: block; margin-top: 3px; font-size: 0.8rem; font-weight: 400; color: var(--w-ink-2); animation: w-fade 0.3s var(--w-ease) both; }
+.choice:is(.selected, [aria-pressed="true"], [aria-pressed=""]) .key { background: var(--w-accent); color: var(--w-bg); box-shadow: none; }
+.choice:is(.correct, .wrong) .key { font-size: 0; transform: scale(1.08); color: var(--w-bg); box-shadow: none; }
+.choice.correct .key { background: var(--w-ok); } .choice.correct .key::after { content: "\2713"; font-size: 0.8rem; }
+.choice.wrong .key { background: var(--w-bad); } .choice.wrong .key::after { content: "\2715"; font-size: 0.72rem; }
+.choice.wrong { animation: w-shake 0.28s ease-in-out 2; }
+.choice.dim { opacity: 0.45; }
+.choices.inline { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.choices.inline .choice {
+  flex-direction: column; justify-content: center; align-items: center; gap: 6px;
+  min-height: 78px; padding: 14px 12px; text-align: center; font-weight: 600;
+}
+.choices.inline .choice > span:not(.key) { flex: none; }
+/* A tile without a key has nothing to turn into a tick: it wears a badge. */
+.choices.inline .choice:not(:has(.key)):is(.correct, .wrong)::after {
+  position: absolute; top: 8px; right: 8px; display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%; color: var(--w-bg); font-size: 0.7rem; font-weight: 700;
+  animation: w-pop 0.3s var(--w-spring) both;
+}
+.choices.inline .choice.correct:not(:has(.key))::after { content: "\2713"; background: var(--w-ok); }
+.choices.inline .choice.wrong:not(:has(.key))::after { content: "\2715"; background: var(--w-bad); }
+
+/* Feedback after an answer: an icon, a short verdict in <strong>, the why, and
+   optionally the next action as a button at the end of the same strip. The
+   tone is a wash from the left and the verdict's colour, not a slab. */
+.feedback {
+  --tone: var(--w-ink-3); --tone-soft: var(--w-fill);
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
+  background: linear-gradient(90deg, var(--tone-soft), transparent 75%), var(--w-bg-2);
+  box-shadow: inset 0 0 0 1px var(--w-line);
+  color: var(--w-ink); font-size: 0.9rem;
+  animation: w-rise 0.35s var(--w-ease) both;
+}
+.feedback::before {
+  content: "i"; display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  border-radius: 50%; background: var(--tone); color: var(--w-bg); font-size: 0.72rem; font-weight: 700;
+}
+.feedback > span { flex: 1; min-width: 0; color: var(--w-ink-2); }
+.feedback strong { display: block; color: var(--tone); font-weight: 600; }
+.feedback > button { flex: none; }
+.feedback.ok { --tone: var(--w-ok); --tone-soft: var(--w-ok-soft); } .feedback.ok::before { content: "\2713"; }
+.feedback.bad { --tone: var(--w-bad); --tone-soft: var(--w-bad-soft); } .feedback.bad::before { content: "\2715"; }
+.feedback.warn { --tone: var(--w-warn); --tone-soft: var(--w-warn-soft); } .feedback.warn::before { content: "!"; }
+/* .ok/.bad/.warn are also text colours; on these surfaces the tone says it and the text stays ink. */
+:is(.feedback, .callout):is(.ok, .bad, .warn), .card.muted { color: var(--w-ink); }
+
+/* Code. Hand-highlight with .tk-* spans; mark lines with .line (.hl .add .del). */
+code, pre, .mono { font-family: var(--w-mono); font-size: 0.86em; font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+code { background: var(--w-bg-2); padding: 0.1em 0.4em; border-radius: 6px; }
+pre { background: var(--w-bg-2); border-radius: 12px; padding: 12px 14px; margin: 0 0 8px; overflow: auto; line-height: 1.6; }
+pre code { background: none; padding: 0; font-size: 1em; }
+.line { display: block; padding: 0 8px; margin: 0 -8px; border-radius: 6px; transition: background 0.25s, box-shadow 0.25s, opacity 0.25s; }
+.line.hl { background: var(--w-accent-soft); box-shadow: inset 2px 0 0 var(--w-accent); border-radius: 0 6px 6px 0; }
+.line.add { background: var(--w-ok-soft); }
+.line.del { background: var(--w-bad-soft); text-decoration: line-through; text-decoration-color: var(--w-bad); }
+.line.dim { opacity: 0.4; }
+.tk-kw { color: var(--w-lav-ink); } .tk-fn { color: var(--w-sky-ink); } .tk-str { color: var(--w-mint-ink); }
+.tk-num { color: var(--w-peach-ink); } .tk-op { color: var(--w-rose-ink); } .tk-com { color: var(--w-ink-3); font-style: italic; }
+.tk-note { color: var(--w-butter-ink); font-weight: 500; padding: 1px 6px; border-radius: 6px; background: var(--w-butter); }
+.tk-type { color: var(--w-butter-ink); } .tk-tag { color: var(--w-rose-ink); } .tk-attr { color: var(--w-butter-ink); }
+.kbd { font: 600 0.72rem var(--w-mono); padding: 1px 6px; border-radius: 6px; background: var(--w-bg); box-shadow: 0 0 0 1px var(--w-line-strong), inset 0 -1px 0 var(--w-line-strong); }
+
+/* Layout. */
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.center { display: grid; place-items: center; text-align: center; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+
+/* Surfaces. */
+.card { background: var(--w-bg); border: 1px solid var(--w-line); border-radius: var(--w-r); padding: 14px 16px; }
+.card.raised { background: var(--w-bg-2); border-color: var(--w-line); box-shadow: 0 1px 2px rgba(0,0,0,0.05), 0 14px 30px -18px rgba(0,0,0,0.45); }
+.card.active { border-color: var(--w-accent); box-shadow: 0 0 0 4px var(--w-accent-soft); }
+.card.muted { background: var(--w-bg-2); border-color: transparent; }
+.tile { display: grid; align-content: start; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--w-bg-2); }
+.callout { border-left: 3px solid var(--w-accent); background: var(--w-accent-soft); border-radius: 0 12px 12px 0; padding: 10px 14px; }
+.callout.warn { border-left-color: var(--w-warn); background: var(--w-warn-soft); }
+.callout.bad { border-left-color: var(--w-bad); background: var(--w-bad-soft); }
+.callout.ok { border-left-color: var(--w-ok); background: var(--w-ok-soft); }
+.divider { height: 1px; background: var(--w-line); border: 0; margin: 12px 0; }
+
+/* Hues: six soft colours with an ink each, light and dark. Put .hue-mint (and
+   friends) on a .card, .tile, .chip, .callout, .bucket, .bar, or an SVG
+   .node/.edge/text, to tell categories apart. */
+.hue-lav { --hue: var(--w-lav); --hue-ink: var(--w-lav-ink); }
+.hue-sky { --hue: var(--w-sky); --hue-ink: var(--w-sky-ink); }
+.hue-peach { --hue: var(--w-peach); --hue-ink: var(--w-peach-ink); }
+.hue-mint { --hue: var(--w-mint); --hue-ink: var(--w-mint-ink); }
+.hue-butter { --hue: var(--w-butter); --hue-ink: var(--w-butter-ink); }
+.hue-rose { --hue: var(--w-rose); --hue-ink: var(--w-rose-ink); }
+:is(.card, .tile, .callout, .chip)[class*="hue-"] { background: var(--hue); border-color: transparent; }
+.callout[class*="hue-"] { border-left-color: var(--hue-ink); }
+.chip[class*="hue-"], .eyebrow[class*="hue-"] { color: var(--hue-ink); }
+
+/* Text. */
+.eyebrow { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--w-ink-3); }
+.title { font-family: var(--w-display); font-weight: 600; font-size: 1.05rem; line-height: 1.3; letter-spacing: -0.01em; }
+.big { font-family: var(--w-display); font-size: 2.1rem; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.muted { color: var(--w-ink-2); } .faint { color: var(--w-ink-3); } .small { font-size: 0.82rem; }
+.num { font-variant-numeric: tabular-nums; }
+.ok { color: var(--w-ok); } .bad { color: var(--w-bad); } .warn { color: var(--w-warn); }
+
+/* Chips and badges. */
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 500; background: var(--w-fill); color: var(--w-ink-2); font-variant-numeric: tabular-nums; }
+.chip.ok { background: var(--w-ok-soft); color: var(--w-ok); }
+.chip.bad { background: var(--w-bad-soft); color: var(--w-bad); }
+.chip.warn { background: var(--w-warn-soft); color: var(--w-warn); }
+.chip.accent { background: var(--w-accent-soft); color: var(--w-accent); }
+
+/* Segmented control: a .seg of buttons, the current one .selected or aria-pressed="true". */
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--w-fill); }
+.seg button { --b-bg: transparent; --b-hover: transparent; --b-ink: var(--w-ink-2); --b-ring: transparent; min-height: 30px; padding: 5px 12px; border-radius: 9px; }
+.seg button:hover:not(:disabled) { --b-ink: var(--w-ink); }
+.seg button:is([aria-pressed="true"], [aria-pressed=""], .selected) { --b-bg: var(--w-bg); --b-hover: var(--w-bg); --b-ink: var(--w-ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 1px 1px rgba(0,0,0,0.04); }
+
+/* Tabs: a .tabs of buttons, underlined when .selected. */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--w-line); }
+.tabs button { --b-bg: transparent; --b-hover: transparent; --b-ink: var(--w-ink-2); --b-ring: transparent; border-radius: 0; padding: 8px 10px; box-shadow: inset 0 -2px 0 transparent; }
+.tabs button:is([aria-selected="true"], [aria-pressed="true"], .selected) { --b-ink: var(--w-ink); box-shadow: inset 0 -2px 0 var(--w-ink); }
+
+/* Switch: <button class="switch" role="switch" aria-checked="true|false">Label</button>, or .on. */
+button.switch { --b-bg: transparent; --b-hover: transparent; --b-ring: transparent; min-height: 28px; padding: 2px 0; gap: 10px; }
+.switch::before {
+  content: ""; flex: none; width: 36px; height: 20px; border-radius: 999px;
+  background: radial-gradient(circle, var(--w-bg) 7px, transparent 7.5px) left center / 20px 20px no-repeat, var(--w-fill-2);
+  transition: background-position 0.22s var(--w-ease), background-color 0.2s;
+}
+.switch:is([aria-checked="true"], .on)::before { background-position: right center; background-color: var(--w-accent); }
+
+/* Progress and score. .hud is the top line of a quiz: where you are, how far, the score. */
+.hud { display: flex; align-items: center; gap: 12px; font-size: 0.8rem; color: var(--w-ink-2); font-variant-numeric: tabular-nums; }
+.meter { height: 8px; border-radius: 999px; background: var(--w-fill-2); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--w-accent); border-radius: inherit; transition: width 0.45s var(--w-ease); }
+.dots { display: flex; align-items: center; gap: 6px; }
+.dots > span { width: 8px; height: 8px; border-radius: 999px; background: var(--w-fill-2); transition: background 0.25s, box-shadow 0.25s, width 0.3s var(--w-ease); }
+.dots.wide > span { flex: 1; width: auto; height: 6px; }
+.dots > span.on { background: var(--w-accent); }
+.dots > span.now { background: var(--w-accent); box-shadow: 0 0 0 3px var(--w-accent-soft); }
+.dots:not(.wide) > span.now { width: 18px; }
+.dots > span.ok { background: var(--w-ok); } .dots > span.bad { background: var(--w-bad); }
+.stat { display: grid; gap: 2px; } .stat > small { font-size: 0.75rem; color: var(--w-ink-3); }
+
+/* Bar chart: a .bars of .bar rows: <span>label</span><span class="track"><span style="width: 40%"></span></span><b>4</b>. */
+.bars { display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: minmax(56px, max-content) 1fr minmax(2ch, max-content); align-items: center; gap: 10px; font-size: 0.85rem; }
+.bar > .track { height: 10px; border-radius: 999px; background: var(--w-fill); overflow: hidden; }
+.bar > .track > span { display: block; height: 100%; border-radius: inherit; background: var(--hue-ink, var(--w-accent)); transition: width 0.45s var(--w-ease); }
+.bar { transition: opacity 0.3s; } .bar.dim { opacity: 0.35; }
+.bar > b { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Sorting into buckets: a .buckets of .bucket (add a .hue-*), each a <header>
+   and the .item cards sorted into it so far (.item.wrong for a miss). */
+.buckets { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.bucket { display: grid; align-content: start; gap: 6px; min-height: 64px; padding: 10px; border-radius: 12px; background: var(--hue, var(--w-bg-2)); }
+.bucket > header { display: flex; justify-content: space-between; gap: 6px; font-size: 0.78rem; font-weight: 600; color: var(--hue-ink, var(--w-ink-2)); }
+.bucket .item { padding: 6px 9px; border-radius: 8px; background: var(--w-bg); font-size: 0.78rem; line-height: 1.35; box-shadow: 0 1px 2px rgba(0,0,0,0.06); animation: w-pop 0.38s var(--w-ease) both; }
+.bucket .item.wrong { color: var(--w-ink-2); box-shadow: inset 0 0 0 1.5px var(--w-bad); }
+
+/* A timeline: an ol.timeline of li, .done behind and .on for now. For steppers. */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline > li { position: relative; padding: 0 0 14px 28px; color: var(--w-ink-3); transition: color 0.25s; }
+.timeline > li::before { content: ""; position: absolute; left: 5px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--w-bg); box-shadow: inset 0 0 0 2px var(--w-line-strong); transition: background 0.25s, box-shadow 0.25s; }
+.timeline > li::after { content: ""; position: absolute; left: 10px; top: 22px; bottom: 2px; width: 2px; border-radius: 2px; background: var(--w-line); transition: background 0.25s; }
+.timeline > li:last-child { padding-bottom: 0; } .timeline > li:last-child::after { display: none; }
+.timeline > li.done { color: var(--w-ink-2); } .timeline > li.done::before { background: var(--w-accent); box-shadow: none; } .timeline > li.done::after { background: var(--w-accent-line); }
+.timeline > li.on { color: var(--w-ink); } .timeline > li.on::before { background: var(--w-accent); box-shadow: 0 0 0 4px var(--w-accent-soft); }
+
+/* Diagrams. SVG text and strokes follow the theme; classes on shapes. */
+svg { max-width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--w-ink); font-family: inherit; font-size: 12px; }
+svg .label-muted { fill: var(--w-ink-3); }
+svg .node { fill: var(--w-bg); stroke: var(--w-line-strong); stroke-width: 1.5; transition: fill 0.3s, stroke 0.3s, opacity 0.3s; }
+svg .node[class*="hue-"] { fill: var(--hue); stroke: var(--hue-ink); }
+svg .node.active { fill: var(--w-accent-soft); stroke: var(--w-accent); stroke-width: 2; }
+svg .node.ok { fill: var(--w-ok-soft); stroke: var(--w-ok); } svg .node.bad { fill: var(--w-bad-soft); stroke: var(--w-bad); }
+svg .node.dim, svg .edge.dim { opacity: 0.35; }
+svg .edge { fill: none; stroke: var(--w-ink-3); stroke-width: 1.5; stroke-linecap: round; transition: stroke 0.3s, opacity 0.3s; }
+svg .edge[class*="hue-"] { stroke: var(--hue-ink); }
+svg .edge.active { stroke: var(--w-accent); stroke-width: 2; }
+svg text[class*="hue-"] { fill: var(--hue-ink); }
+svg .arrowhead { fill: var(--w-ink-3); }
+svg .fill-accent { fill: var(--w-accent); } svg .fill-soft { fill: var(--w-accent-soft); }
+svg .stroke-accent { stroke: var(--w-accent); }
+
+/* Motion. Short, eased, and off for anyone who asked for less. Stagger with
+   style="--i: 2" on siblings. An element re-rendered by its expression plays
+   its entrance again, which is how to animate "a new one arrived". */
+@keyframes w-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes w-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes w-pop { 0% { opacity: 0; transform: scale(0.9); } 70% { transform: scale(1.03); } 100% { opacity: 1; transform: none; } }
+@keyframes w-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes w-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes w-flow { to { stroke-dashoffset: -20; } }
+@keyframes w-draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }
+@keyframes w-ping { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes w-flash { from { background-color: var(--w-accent-soft); } to { background-color: transparent; } }
+.fade-in { animation: w-fade 0.35s var(--w-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.rise-in { animation: w-rise 0.45s var(--w-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.pop-in { animation: w-pop 0.4s var(--w-ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.pulse { animation: w-pulse 1.4s ease-in-out infinite; }
+.shake { animation: w-shake 0.28s ease-in-out 2; }
+.flash { animation: w-flash 0.9s var(--w-ease); border-radius: 6px; }
+svg .flow { stroke-dasharray: 6 4; animation: w-flow 0.8s linear infinite; }
+svg .draw { stroke-dasharray: var(--len, 400); animation: w-draw 0.9s var(--w-ease) both; }
+svg .ping { transform-box: fill-box; transform-origin: center; animation: w-ping 0.9s var(--w-ease) both; fill: none; stroke: var(--hue-ink, var(--w-accent)); stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+html{background:var(--w-bg)}body{margin:0;padding:16px 18px 14px;background:var(--w-bg);color:var(--w-ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}svg.diagram{display:block;width:100%;height:auto}svg .node[tabindex],svg [role="button"]{cursor:pointer}svg .node[tabindex]:focus-visible,svg [role="button"]:focus-visible{outline:none;stroke:var(--w-accent);stroke-width:2.5}.explain{min-height:3em;margin:10px 0 0}</style>
+<meta charset="utf-8">
+<title>Fig. 5 · A crash, then a replay from Event History</title>
+<style>
+  .slot.empty { stroke-dasharray: 5 4; fill: none; }
+  .slot.filled { fill: var(--w-bg-3); stroke: var(--w-line-strong); }
+  .slot.filled.active { fill: var(--w-accent-soft); stroke: var(--w-accent); }
+  .act.reused { fill: var(--w-blue-soft); stroke: var(--w-blue); stroke-dasharray: 6 4; }
+  .wf.active { fill: var(--w-violet-soft); stroke: var(--w-violet); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .status { font-weight: 600; }
+  .status.bad { fill: var(--w-bad); }
+  .status.reused { fill: var(--w-blue); }
+  .status.real { fill: var(--w-accent); }
+  .crashmark { fill: var(--w-warn); font-weight: 600; opacity: 0; transition: opacity .2s; }
+  .crashmark.on { opacity: 1; }
+  .ptr { transition: transform .35s ease, opacity .25s; }
+  .ptr.off { opacity: 0; }
+  .tag { opacity: .35; transition: opacity .2s; }
+  .tag.on { opacity: 1; }
+  .controls { margin: 8px 0; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body data-theme="dark">
+<div class="spread"><span class="eyebrow">Fig. 5 · A crash, then a replay from Event History</span>
+  <div class="row"><button id="back">Back</button><button id="next" class="primary">Next</button><button id="reset" class="ghost">Reset</button></div></div>
+<div class="row controls">
+  <span class="small muted">Worker crashes during:</span>
+  <div class="seg" role="group" aria-label="Choose where the crash happens">
+    <button data-k="0" aria-pressed="false" class="mono">readTicket</button>
+    <button data-k="1" aria-pressed="false" class="mono">draftPlan</button>
+    <button data-k="2" aria-pressed="true" class="mono">openPullRequest</button>
+  </div>
+  <div class="dots" id="dots" aria-hidden="true"></div>
+</div>
+<svg class="diagram" viewBox="0 0 640 330" role="img" aria-label="exportReportsWorkflow calls three Activities, readTicket, draftPlan and openPullRequest; each finished one is appended to Event History, which a restarted run reads back instead of calling again.">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0L10 5L0 10z"/></marker></defs>
+
+  <rect id="wf" class="node wf" x="20" y="14" width="600" height="46" rx="10"/>
+  <text x="38" y="42" font-weight="600">Workflow</text>
+  <text x="112" y="42" class="mono">exportReportsWorkflow("T-142")</text>
+  <text x="318" y="42" class="label-muted">decides the order</text>
+  <text id="runlabel" x="602" y="42" text-anchor="end" class="label-muted">run 1</text>
+
+  <!--PARTS-->
+  <text id="cm0" x="214" y="86" text-anchor="middle" class="crashmark">⚡ crash here</text>
+  <rect id="ar0" x="142" y="96" width="144" height="76" rx="10" class="node act"/>
+  <text x="214" y="120" text-anchor="middle" class="mono">readTicket</text>
+  <text id="as0" x="214" y="142" text-anchor="middle" class="status idle"></text>
+  <text id="ac0" x="214" y="162" text-anchor="middle" class="label-muted">real calls: 0</text>
+  <path id="ed0" d="M192 174V234" class="edge" marker-end="url(#arrow)"/>
+  <path id="eu0" d="M236 236V176" class="edge" marker-end="url(#arrow)"/>
+  <text id="td0" x="186" y="206" text-anchor="end" class="label-muted tag">append</text>
+  <text id="tu0" x="242" y="206" text-anchor="start" class="label-muted tag">read</text>
+  <rect id="sr0" x="142" y="236" width="144" height="54" rx="8" class="node slot empty"/>
+  <text id="s10" x="214" y="259" text-anchor="middle" class="mono"></text>
+  <text id="s20" x="214" y="279" text-anchor="middle" class="label-muted">empty</text>
+  <text id="cm1" x="384" y="86" text-anchor="middle" class="crashmark">⚡ crash here</text>
+  <rect id="ar1" x="312" y="96" width="144" height="76" rx="10" class="node act"/>
+  <text x="384" y="120" text-anchor="middle" class="mono">draftPlan</text>
+  <text id="as1" x="384" y="142" text-anchor="middle" class="status idle"></text>
+  <text id="ac1" x="384" y="162" text-anchor="middle" class="label-muted">real calls: 0</text>
+  <path id="ed1" d="M362 174V234" class="edge" marker-end="url(#arrow)"/>
+  <path id="eu1" d="M406 236V176" class="edge" marker-end="url(#arrow)"/>
+  <text id="td1" x="356" y="206" text-anchor="end" class="label-muted tag">append</text>
+  <text id="tu1" x="412" y="206" text-anchor="start" class="label-muted tag">read</text>
+  <rect id="sr1" x="312" y="236" width="144" height="54" rx="8" class="node slot empty"/>
+  <text id="s11" x="384" y="259" text-anchor="middle" class="mono"></text>
+  <text id="s21" x="384" y="279" text-anchor="middle" class="label-muted">empty</text>
+  <text id="cm2" x="554" y="86" text-anchor="middle" class="crashmark on">⚡ crash here</text>
+  <rect id="ar2" x="482" y="96" width="144" height="76" rx="10" class="node act"/>
+  <text x="554" y="120" text-anchor="middle" class="mono">openPullRequest</text>
+  <text id="as2" x="554" y="142" text-anchor="middle" class="status idle"></text>
+  <text id="ac2" x="554" y="162" text-anchor="middle" class="label-muted">real calls: 0</text>
+  <path id="ed2" d="M532 174V234" class="edge" marker-end="url(#arrow)"/>
+  <path id="eu2" d="M576 236V176" class="edge" marker-end="url(#arrow)"/>
+  <text id="td2" x="526" y="206" text-anchor="end" class="label-muted tag">append</text>
+  <text id="tu2" x="582" y="206" text-anchor="start" class="label-muted tag">read</text>
+  <rect id="sr2" x="482" y="236" width="144" height="54" rx="8" class="node slot empty"/>
+  <text id="s12" x="554" y="259" text-anchor="middle" class="mono"></text>
+  <text id="s22" x="554" y="279" text-anchor="middle" class="label-muted">empty</text>
+  <!--/PARTS-->
+  <path class="edge" d="M288 134H310" marker-end="url(#arrow)"/>
+  <path class="edge" d="M458 134H480" marker-end="url(#arrow)"/>
+
+  <text x="20" y="258" font-weight="600">Event History</text>
+  <text x="20" y="276" class="label-muted">durable log,</text>
+  <text x="20" y="292" class="label-muted">survives restarts</text>
+  <text x="20" y="130" font-weight="600">Activities</text>
+  <text x="20" y="148" class="label-muted">real work</text>
+
+  <g id="ptr" class="ptr" transform="translate(214 0)">
+    <text x="0" y="314" text-anchor="middle" class="label-muted mono">▲ position = <tspan id="ptrn">0</tspan></text>
+  </g>
+</svg>
+<p class="explain" aria-live="polite">Run 1 starts with an empty Event History, so every runActivity call will have to do the real work. Pick where the Worker crashes, then press Next.</p>
+<script>
+    const names = ["readTicket", "draftPlan", "openPullRequest"];
+  const cx = [214, 384, 554];
+  let crashAt = 2, frames = [], at = 0;
+
+  const A = [0, 1, 2].map(i => ({
+    crash: document.getElementById("cm" + i), rect: document.getElementById("ar" + i),
+    st: document.getElementById("as" + i), calls: document.getElementById("ac" + i),
+    down: document.getElementById("ed" + i), up: document.getElementById("eu" + i),
+    tDown: document.getElementById("td" + i), tUp: document.getElementById("tu" + i) }));
+  const S = [0, 1, 2].map(i => ({ srect: document.getElementById("sr" + i), s1: document.getElementById("s1" + i), s2: document.getElementById("s2" + i) }));
+
+  function build(k) {
+    const f = [];
+    let st = ["idle", "idle", "idle"], calls = [0, 0, 0], hist = 0;
+    const snap = (o) => f.push(Object.assign({ st: st.slice(), calls: calls.slice(), hist, focus: -1, mode: null, wf: false }, o));
+    snap({ run: 1, pos: 0, text: "Run 1 starts with an empty Event History, so every runActivity call will have to do the real work. Pick where the Worker crashes, then press Next." });
+    for (let j = 0; j < k; j++) {
+      st[j] = "real"; calls[j]++; hist = j + 1;
+      snap({ run: 1, pos: j + 1, focus: j, mode: "write", text: `${names[j]} finds no recorded event at position ${j}, so it runs for real. Its result is appended to Event History.` });
+    }
+    st[k] = "crash"; calls[k]++;
+    const list = names.slice(0, k).map(n => n).join(" and ");
+    snap({ run: 1, pos: k, focus: k, mode: null, text: `The process is killed while ${names[k]} is running. Event History holds ${k} event${k === 1 ? "" : "s"}${k ? " (" + list + ")" : ""}. ${names[k]} has no recorded result.` });
+    st = ["idle", "idle", "idle"];
+    snap({ run: 2, pos: 0, wf: true, text: "Restart the same workflow. The Workflow code runs again from its first line, with position back at 0. The process's memory is gone, but Event History survived." });
+    for (let j = 0; j < k; j++) {
+      st[j] = "reused";
+      snap({ run: 2, pos: j + 1, focus: j, mode: "read", text: `${names[j]} finds a recorded event at position ${j}, so it returns the recorded result. No call is made${j === 1 ? ": the planner agent is not called again" : ""}.` });
+    }
+    st[k] = "real"; calls[k]++; hist = k + 1;
+    snap({ run: 2, pos: k + 1, focus: k, mode: "write", text: k === 2
+      ? "openPullRequest has no recorded result, so it runs again for real. If the code host had already created the PR before the crash, this rerun could open a second one. Replay protects only finished, recorded steps."
+      : `${names[k]} has no recorded result, so it runs again for real. That is its second real call. This time it finishes and is appended.` });
+    for (let j = k + 1; j < 3; j++) {
+      st[j] = "real"; calls[j]++; hist = j + 1;
+      snap({ run: 2, pos: j + 1, focus: j, mode: "write", text: `${names[j]} was never reached before the crash, so it runs for real now and is appended.` });
+    }
+    snap({ run: 2, pos: 3, done: true, text: `Run complete. Steps with a recorded result were read back, not repeated. Only ${names[k]}${k < 2 ? " and the steps after it" : ""} ran for real. Durable execution: the code runs to completion even though the process failed.` });
+    return f;
+  }
+
+  const statusText = { idle: "", real: "ran for real", crash: "CRASH", reused: "reused · no call" };
+  function render() {
+    const fr = frames[at];
+    document.getElementById("wf").classList.toggle("active", fr.wf);
+    document.getElementById("runlabel").textContent = fr.run === 1 ? "run 1" : "run 2 · replay";
+    A.forEach((a, i) => {
+      const s = fr.st[i];
+      a.rect.classList.toggle("active", s === "real" && fr.focus === i);
+      a.rect.classList.toggle("bad", s === "crash");
+      a.rect.classList.toggle("reused", s === "reused");
+      a.st.textContent = statusText[s];
+      a.st.setAttribute("class", "status " + (s === "crash" ? "bad" : s));
+      a.calls.textContent = "real calls: " + fr.calls[i];
+      a.crash.classList.toggle("on", i === crashAt);
+      const w = fr.focus === i && fr.mode === "write", r = fr.focus === i && fr.mode === "read";
+      a.down.classList.toggle("active", w); a.down.classList.toggle("flow", w); a.tDown.classList.toggle("on", w);
+      a.up.classList.toggle("active", r); a.up.classList.toggle("flow", r); a.tUp.classList.toggle("on", r);
+      const sl = S[i], filled = i < fr.hist;
+      sl.srect.classList.toggle("empty", !filled);
+      sl.srect.classList.toggle("filled", filled);
+      sl.srect.classList.toggle("active", filled && fr.focus === i && fr.mode !== null);
+      sl.s1.textContent = filled ? `#${i + 1} ${names[i]}` : "";
+      sl.s2.textContent = filled ? "result recorded" : "empty";
+    });
+    const ptr = document.getElementById("ptr");
+    ptr.setAttribute("transform", `translate(${cx[Math.min(fr.pos, 2)]} 0)`);
+    ptr.classList.toggle("off", fr.pos > 2);
+    document.getElementById("ptrn").textContent = fr.pos;
+    document.querySelector(".explain").textContent = fr.text;
+    document.getElementById("back").disabled = at === 0;
+    document.getElementById("next").disabled = at === frames.length - 1;
+    const dots = document.getElementById("dots");
+    dots.innerHTML = frames.map((_, i) => `<span class="${i === at ? "on" : ""}"></span>`).join("");
+    document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.k === crashAt)));
+  }
+  function setCrash(k) { crashAt = k; frames = build(k); at = 0; render(); }
+  document.getElementById("next").addEventListener("click", () => { if (at < frames.length - 1) { at++; render(); } });
+  document.getElementById("back").addEventListener("click", () => { if (at > 0) { at--; render(); } });
+  document.getElementById("reset").addEventListener("click", () => { at = 0; render(); });
+  document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => setCrash(+b.dataset.k)));
+  setCrash(2);
+</script>
+</body>
+</html>

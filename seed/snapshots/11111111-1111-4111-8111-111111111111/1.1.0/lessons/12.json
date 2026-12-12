@@ -1,0 +1,13 @@
+{
+  "id": 12,
+  "title": "Custom state updaters and DeepSignals",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Write a standalone, reusable updater function",
+    "Explain why updaters live outside the store"
+  ],
+  "content": "### Custom State Updaters\n\nInstead of providing partial states or updaters directly to the `patchState` function, it's possible to create custom state updaters.\n\n```ts\nimport { PartialStateUpdater } from '@ngrx/signals';\n\nfunction setFirstName(\n  firstName: string\n): PartialStateUpdater<{ user: User }> {\n  return (state) => ({ user: { ...state.user, firstName } });\n}\n\nconst setAdmin = () => ({ isAdmin: true });\n```\n\nCustom state updaters are easy to test and can be reused across different parts of the application.\n\n```ts\n// Before:\npatchState(userState, (state) => ({\n  user: { ...state.user, firstName: 'Stevie' },\n  isAdmin: true,\n}));\n\n// After:\npatchState(userState, setFirstName('Stevie'), setAdmin());\n```",
+  "sources": [
+    "signal-state.md"
+  ]
+}

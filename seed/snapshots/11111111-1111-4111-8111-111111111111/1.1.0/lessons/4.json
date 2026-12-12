@@ -1,0 +1,13 @@
+{
+  "id": 4,
+  "title": "resource() — async data fetching with signals",
+  "estimatedMinutes": 25,
+  "objectives": [
+    "Load async data with resource() and read its status",
+    "Understand reloading and request cancellation"
+  ],
+  "content": "## Resource API\n\nThe `resource()` API handles async data fetching with signals:\n\n```typescript\nimport { resource, signal, computed } from '@angular/core';\n\n@Component({...})\nexport class UserProfile {\n  userId = signal<string>('');\n  \n  // Resource fetches data when params change\n  userResource = resource({\n    params: () => ({ id: this.userId() }),\n    loader: async ({ params, abortSignal }) => {\n      const response = await fetch(`/api/users/${params.id}`, {\n        signal: abortSignal,\n      });\n      return response.json() as Promise<User>;\n    },\n  });\n  \n  // Access resource state\n  user = computed(() => this.userResource.value());\n  isLoading = computed(() => this.userResource.isLoading());\n  error = computed(() => this.userResource.error());\n}\n```\n\n### Resource Status\n\n```typescript\nconst userResource = resource({...});\n\n// Status signals\nuserResource.value();      // Current value or undefined\nuserResource.hasValue();   // Boolean - has resolved value\nuserResource.error();      // Error or undefined\nuserResource.isLoading();  // Boolean - currently loading\nuserResource.status();     // 'idle' | 'loading' | 'reloading' | 'resolved' | 'error' | 'local'\n\n// Manual reload\nuserResource.reload();\n\n// Local updates\nuserResource.set(newValue);\nuserResource.update(current => ({ ...current, name: 'Updated' }));\n```\n\n### Resource with Default Value\n\n```typescript\nconst todosResource = resource({\n  defaultValue: [] as Todo[],\n  params: () => ({ filter: this.filter() }),\n  loader: async ({ params }) => {\n    const response = await fetch(`/api/todos?filter=${params.filter}`);\n    return response.json();\n  },\n});\n\n// value() returns Todo[] (never undefined due to defaultValue)\n```\n\n### Conditional Loading\n\n```typescript\nconst userId = signal<string | null>(null);\n\nconst userResource = resource({\n  params: () => {\n    const id = userId();\n    // Return undefined to skip loading\n    return id ? { id } : undefined;\n  },\n  loader: async ({ params }) => {\n    return fetch(`/api/users/${params.id}`).then(r => r.json());\n  },\n});\n// Status is 'idle' when params returns undefined\n```",
+  "sources": [
+    "angular-signals/references/signal-patterns.md"
+  ]
+}

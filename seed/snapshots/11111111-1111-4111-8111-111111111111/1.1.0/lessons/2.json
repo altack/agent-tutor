@@ -1,0 +1,14 @@
+{
+  "id": 2,
+  "title": "linkedSignal() — dependent state with reset",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Explain why linkedSignal() exists where computed() cannot help",
+    "Write a linkedSignal with a source and a computation",
+    "Connect it to withLinkedState, which lesson 21 builds on"
+  ],
+  "content": "### linkedSignal() - Dependent State with Reset\n\n```typescript\nimport { signal, linkedSignal } from '@angular/core';\n\nconst options = signal(['A', 'B', 'C']);\n\n// Resets to first option when options change\nconst selected = linkedSignal(() => options()[0]);\n\nconsole.log(selected()); // \"A\"\nselected.set('B');       // User selects B\nconsole.log(selected()); // \"B\"\noptions.set(['X', 'Y']); // Options change\nconsole.log(selected()); // \"X\" - auto-reset to first\n\n// With previous value access\nconst items = signal<Item[]>([]);\n\nconst selectedItem = linkedSignal<Item[], Item | null>({\n  source: () => items(),\n  computation: (newItems, previous) => {\n    // Try to preserve selection if item still exists\n    const prevItem = previous?.value;\n    if (prevItem && newItems.some(i => i.id === prevItem.id)) {\n      return prevItem;\n    }\n    return newItems[0] ?? null;\n  },\n});\n```",
+  "sources": [
+    "angular-signals/index.md"
+  ]
+}

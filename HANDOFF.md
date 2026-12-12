@@ -118,6 +118,11 @@ through the review and whose review left 2 findings unresolved.
   their sources are content), and the planner names any it finds in the
   course's private teaching rules. Before, the Temporal course carried that
   warning only because its planner happened to write it.
+- **The seed is the database as of 12 Dec** (`seed/`, 19 MB: NgRx SignalStore
+  v1.1.0 and the Agentic Software Factory v1.0.0-1.0.2, both accounts, no
+  learner activity). `pnpm seed:save` rewrites it; `pnpm db:reset --yes`
+  restores it. Checked by restoring into a scratch database and reading every
+  lesson back.
 - **Learners follow a course to its newest version** (12 Dec, late; see
   README "When a course changes"). Each publish records its changes and a
   lesson map (`course_snapshots.changes`, migration `0008`); a rebuild's map

@@ -1,0 +1,13 @@
+{
+  "id": 13,
+  "title": "deepComputed — derived DeepSignals",
+  "estimatedMinutes": 15,
+  "objectives": [
+    "Derive a nested signal tree with deepComputed",
+    "Know when a plain computed is enough"
+  ],
+  "content": "# DeepComputed\n\nThe `deepComputed` function creates a `DeepSignal` when a computation result is an object literal.\nIt can be used as a regular computed signal, but it also contains computed signals for each nested property.\n\n<ngrx-code-example>\n\n```ts\nimport { signal } from '@angular/core';\nimport { deepComputed } from '@ngrx/signals';\n\nconst limit = signal(25);\nconst offset = signal(0);\nconst totalItems = signal(100);\n\nconst pagination = deepComputed(() => ({\n  currentPage: Math.floor(offset() / limit()) + 1,\n  pageSize: limit(),\n  totalPages: Math.ceil(totalItems() / limit()),\n}));\n\nconsole.log(pagination()); // logs: { currentPage: 1, pageSize: 25, totalPages: 4 }\nconsole.log(pagination.currentPage()); // logs: 1\nconsole.log(pagination.pageSize()); // logs: 25\nconsole.log(pagination.totalPages()); // logs: 4\n```\n\n</ngrx-code-example>\n\n<ngrx-docs-alert type=\"help\">\n\nFor enhanced performance, deeply nested signals are generated lazily and initialized only upon first access.\n\n</ngrx-docs-alert>",
+  "sources": [
+    "deep-computed.md"
+  ]
+}

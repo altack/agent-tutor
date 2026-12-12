@@ -1,0 +1,13 @@
+{
+  "id": 15,
+  "title": "Providing and injecting — component-level vs root",
+  "estimatedMinutes": 20,
+  "objectives": [
+    "Choose between providedIn: 'root' and component providers",
+    "Understand the lifetime each choice implies"
+  ],
+  "content": "## Providing and Injecting the Store\n\nSignalStore can be provided locally and globally.\nBy default, a SignalStore is not registered with any injectors and must be included in a providers array at the component, route, or root level before injection.\n\n<ngrx-code-example header=\"book-search.ts\">\n\n```ts\nimport { Component, inject } from '@angular/core';\nimport { BookSearchStore } from './book-search-store';\n\n@Component({\n  /* ... */\n  // 👇 Providing `BookSearchStore` at the component level.\n  providers: [BookSearchStore],\n})\nexport class BookSearch {\n  readonly store = inject(BookSearchStore);\n}\n```\n\n</ngrx-code-example>\n\nWhen provided at the component level, the store is tied to the component lifecycle, making it useful for managing local/component state.\nAlternatively, a SignalStore can be globally registered by setting the `providedIn` property to `root` when defining the store.\n\n<ngrx-code-example header=\"book-search-store.ts\">\n\n```ts\nimport { signalStore, withState } from '@ngrx/signals';\nimport { Book } from './book';\n\ntype BookSearchState = {\n  /* ... */\n};\n\nconst initialState: BookSearchState = {\n  /* ... */\n};\n\nexport const BookSearchStore = signalStore(\n  // 👇 Providing `BookSearchStore` at the root level.\n  { providedIn: 'root' },\n  withState(initialState)\n);\n```\n\n</ngrx-code-example>\n\nWhen provided globally, the store is registered with the root injector and becomes accessible anywhere in the application.\nThis is beneficial for managing global state, as it ensures a single shared instance of the store across the entire application.",
+  "sources": [
+    "signal-store/index.md"
+  ]
+}

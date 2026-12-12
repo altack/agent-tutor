@@ -11,12 +11,21 @@ type Db = PostgresJsDatabase<typeof schema>;
  *
  * The pool is kept on globalThis because Next's dev server re-evaluates
  * modules on every hot reload; without that you accumulate a pool per edit
- * until Postgres refuses connections.
+ * until Postgres refuses connections. Only the pool: the Drizzle wrapper is
+ * made per evaluation, from this evaluation's schema. Kept on globalThis too,
+ * it went on reading the schema the server started with, and a column added
+ * since came back from no query until the dev server restarted.
  */
-const globalForDb = globalThis as unknown as { __agentTutorDb?: Db };
+const globalForDb = globalThis as unknown as { __agentTutorPool?: postgres.Sql };
+let instance: Db | undefined;
 
 function open(): Db {
-  if (globalForDb.__agentTutorDb) return globalForDb.__agentTutorDb;
+  if (instance) return instance;
+  return (instance = drizzle(pool(), { schema }));
+}
+
+function pool(): postgres.Sql {
+  if (globalForDb.__agentTutorPool) return globalForDb.__agentTutorPool;
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error(
@@ -32,7 +41,7 @@ function open(): Db {
     idle_timeout: 30,
     connect_timeout: 10,
   });
-  return (globalForDb.__agentTutorDb = drizzle(client, { schema }));
+  return (globalForDb.__agentTutorPool = client);
 }
 
 /** The database. Every property is the real one's, read when it is used. */

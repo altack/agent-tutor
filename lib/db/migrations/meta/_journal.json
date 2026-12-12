@@ -57,6 +57,13 @@
       "when": 1797030032624,
       "tag": "0007_web_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797063665383,
+      "tag": "0008_course_updates",
+      "breakpoints": true
     }
   ]
 }

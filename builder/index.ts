@@ -66,6 +66,9 @@ async function main(): Promise<void> {
     case "migrate":
       await migrateDatabase();
       break;
+    case "changes":
+      await recordChanges(args[0]);
+      break;
     case "reap": {
       const removed = await reapOrphanSnapshots();
       console.log(
@@ -97,6 +100,8 @@ async function main(): Promise<void> {
           "                           record voice-overs for lessons without a current one (or 1,4,7)",
           "                           and publish them as a new version; --plain reads the prose as",
           "                           written, with no model call; --force records them again",
+          "  changes <courseId>       record what changed in each version published without it,",
+          "                           so learners on an older version are moved along with a changelog",
         ].join("\n"),
       );
       process.exitCode = command ? 1 : 0;
@@ -307,6 +312,8 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
   const { scopeLabel } = await import("../lib/course/audio-jobs");
   const { CHOSEN_NAME } = await import("../lib/course/goal-check");
   const { isReviewPage } = await import("../lib/course/review-pages");
+  const { briefVersion, describeRebuild } = await import("../lib/course/changes-build");
+  const { briefLessons } = await import("../lib/course/changes");
 
   const lines: string[] = [];
   const log = (line: string) => {
@@ -385,13 +392,26 @@ async function execute(jobId: string, sourceRoot?: string): Promise<void> {
     if (job.instructions?.includes(CHOSEN_NAME)) built.snapshot.metadata.name = course.name;
 
     const version = nextVersion(await currentVersion(job.courseId));
-    log(`publishing v${version}`);
 
+    // Learners part-way through the version they're served move to this one
+    // on their next visit: what to tell them, and where their progress goes.
+    const served = course.currentVersion;
+    const changes = served
+      ? await briefVersion(job.courseId, served)
+          .then((prev) => describeRebuild(served, prev, briefLessons(built.snapshot.phases), log))
+          .catch((err: unknown) => {
+            log(`changes: none recorded (${err instanceof Error ? err.message.slice(0, 160) : "failed"})`);
+            return null;
+          })
+      : null;
+
+    log(`publishing v${version}`);
     const result = await publishSnapshot({
       courseId: job.courseId,
       creatorId: course.creatorId,
       version,
       snapshot: built.snapshot,
+      changes,
     });
 
     if (review) {
@@ -898,6 +918,48 @@ async function narrate(argv: string[]): Promise<void> {
 function nextPatch(current: string): string {
   const [maj = 1, min = 0, patch = 0] = current.replace(/^v/, "").split(".").map(Number);
   return `${maj}.${min}.${patch + 1}`;
+}
+
+// --- Changes ----------------------------------------------------------------
+
+/**
+ * Record changes for the versions of a course that were published without
+ * them, each against the version before it: a new minor or major version as a
+ * rebuild (lessons mapped by the model), a patch as an update. Versions that
+ * have changes are left alone.
+ */
+async function recordChanges(courseId: string | undefined): Promise<void> {
+  if (!courseId) throw new Error("usage: changes <courseId>");
+  const { db } = await import("../lib/db");
+  const { courseSnapshots } = await import("../lib/db/schema");
+  const { and, eq } = await import("drizzle-orm");
+  const { briefVersion, describeRebuild, describeUpdate } = await import("../lib/course/changes-build");
+
+  const rows = await db.query.courseSnapshots.findMany({ where: eq(courseSnapshots.courseId, courseId) });
+  const part = (v: string) => v.replace(/^v/, "").split(".").map(Number);
+  const order = (a: string, b: string) => {
+    const [x, y] = [part(a), part(b)];
+    for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+    return 0;
+  };
+  const versions = rows.map((r) => r.version).sort(order);
+  for (let i = 1; i < versions.length; i++) {
+    const [from, to] = [versions[i - 1]!, versions[i]!];
+    if (rows.find((r) => r.version === to)?.changes) continue;
+    const [prev, next] = await Promise.all([briefVersion(courseId, from), briefVersion(courseId, to)]);
+    const rebuild = part(to)[0] !== part(from)[0] || part(to)[1] !== part(from)[1];
+    const changes = rebuild
+      ? await describeRebuild(from, prev, next, (line) => console.log(`  ${line}`))
+      : await describeUpdate(from, prev, next);
+    await db
+      .update(courseSnapshots)
+      .set({ changes })
+      .where(and(eq(courseSnapshots.courseId, courseId), eq(courseSnapshots.version, to)));
+    console.log(
+      `v${to} from v${from} (${changes.kind}): ${changes.added.length} new, ${changes.removed.length} removed, ` +
+        `${changes.changed.length} changed`,
+    );
+  }
 }
 
 // --- Direct publish ---------------------------------------------------------

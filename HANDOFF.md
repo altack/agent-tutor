@@ -118,6 +118,28 @@ through the review and whose review left 2 findings unresolved.
   their sources are content), and the planner names any it finds in the
   course's private teaching rules. Before, the Temporal course carried that
   warning only because its planner happened to write it.
+- **Learners follow a course to its newest version** (12 Dec, late; see
+  README "When a course changes"). Each publish records its changes and a
+  lesson map (`course_snapshots.changes`, migration `0008`); a rebuild's map
+  comes from the model. On the next visit the learner is moved, progress
+  carried (done only if every source lesson was done and nothing is new), a
+  dialog shows the changes once, the home card says "New version", and an old
+  tab's turns get a 409 with "reload". `builder changes <courseId>` backfills;
+  run for the Agentic Software Factory course (v1.0.1 lists lessons 6 and 27
+  as corrected). Checked on the seed learner: moved 1.0.0 → 1.0.2 with lessons
+  1-8 done and on lesson 9; the dialog renders. Not checked in a browser: the
+  dialog opening on its own and Continue marking it seen (the dev server
+  serves its scripts to `localhost` only, and `localhost` holds the creator's
+  sign-in).
+- **The dev server's database client kept the schema it started with**
+  (`lib/db/index.ts`): only the pool stays on globalThis now, so a new column
+  is read after a hot reload instead of after a restart.
+- **The API spend limit was reached on 12 Dec** (until 1 Jan 2027, or until
+  it is raised in the Console). The rebuild with 3 claude.dev pages failed at
+  lesson 13 of 25; the database was restored from
+  `~/agent-tutor-backups/agenttutor-2026-12-12-before-rebuild.dump` (WSL), and
+  the course is still v1.0.2. The pages' files remain in `data/uploads`. Up to
+  40 web pages per course now (`MAX_PAGES`).
 - **A failed snapshot write removes its `.tmp-` folder**, and `currentVersion`
   counts only version names: a leftover folder had become the "newest
   version" and broke `loadDefinition` for the course.

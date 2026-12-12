@@ -122,6 +122,7 @@ export function HomeView({
                       foot={
                         <>
                           <span>
+                            {c.updated ? "New version · " : ""}
                             {c.done >= c.totalLessons && c.totalLessons > 0
                               ? "Finished"
                               : c.done === 0

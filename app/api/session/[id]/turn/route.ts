@@ -35,6 +35,9 @@ export async function POST(
     if (err instanceof SessionNotFoundError) return new Response("not found", { status: 404 });
     throw err;
   }
+  // A tab left open on a version the learner has since moved off: its
+  // session ended when another visit opened the newer one.
+  if (!session.active) return new Response("session ended", { status: 409 });
 
   const body: unknown = await req.json();
   const parsed = TurnInputSchema.safeParse(body);

@@ -392,7 +392,7 @@ repositories only (private checkouts are deleted).
 ## Carried over from 11 Dec
 
 - **Reading sources happens inside the Create request.** Goal check, up to
-  20 pages and up to 20 linked pages share a 150 s budget now, but a proxy
+  40 pages and up to 20 linked pages share a 150 s budget now, but a proxy
   with a shorter timeout would cut the request and leave a course with
   sources and no build job. Repositories make this worse (a clone takes
   longer), which is one more reason for decision 1: if the clone moves to

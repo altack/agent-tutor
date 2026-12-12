@@ -888,7 +888,9 @@ button.play-upnext:hover .play-upnext-go { transform: translateX(4px); }
 .play-bubble .prose > * + * { margin-top: 0.5em; }
 .play-bubble .prose code { background: color-mix(in srgb, var(--btn-ink) 16%, transparent); color: inherit; }
 .play-msg.assistant .play-tutor-avatar { width: 28px; height: 28px; margin-top: 1px; }
-.play-msg.assistant .play-tutor-avatar svg { width: 12px; height: 12px; }
+.play-msg.assistant .play-tutor-avatar svg { width: 20px; height: 20px; }
+/* The logo, drawn in the avatar's ink rather than the page's. */
+.play-tutor-avatar .ui-brand { color: inherit; }
 .play-msg-body { flex: 1; min-width: 0; padding-top: 3px; }
 .play-msg-text .prose { font-size: var(--t-sm); line-height: 1.68; }
 .play-msg-text .prose > * { margin: 0 0 0.7em; }
@@ -1154,3 +1156,18 @@ button.play-upnext:hover .play-upnext-go { transform: translateX(4px); }
 .widget-failed > svg { color: var(--bad); margin-top: 2px; }
 .widget-failed b { font-size: var(--t-sm); font-weight: 600; color: var(--bad); }
 .widget-failed p { margin-top: 4px; font-size: var(--t-xs); line-height: 1.5; color: var(--ink-2); }
+
+/* -- Course updated -------------------------------------------------------- */
+
+.upd { padding: var(--sp-6) var(--sp-6) var(--sp-5); overflow-y: auto; }
+.upd-kicker { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
+.upd h2 { margin: 0 0 var(--sp-3); font-size: var(--t-h2); }
+.upd-step + .upd-step { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.upd-step h3 { margin: 0 0 6px; font-size: var(--t-sm); color: var(--ink-2); }
+.upd-summary { margin: 0 0 var(--sp-3); font-size: var(--t-body); line-height: 1.55; }
+.upd-list { margin: 0 0 var(--sp-3); }
+.upd-list p { margin: 0 0 4px; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
+.upd-list ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: var(--t-sm); }
+.upd-more { list-style: none; margin-left: -18px; color: var(--ink-3); }
+.upd-carry { margin: var(--sp-4) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--muted); font-size: var(--t-sm); line-height: 1.5; }
+.upd-actions { display: flex; justify-content: flex-end; margin-top: var(--sp-5); }

@@ -27,6 +27,7 @@ import { sessions, sessionMessages } from "@/lib/db/schema";
 import type { Session } from "@/lib/db/schema";
 import { findLesson, loadSnapshot } from "@/lib/course/snapshot";
 import { publishedVersion } from "@/lib/course/owner";
+import { moveToLatest } from "@/lib/course/updates";
 import type { CourseSnapshot } from "@/lib/course/types";
 import { getOrCreateProgress, noteSessionStart } from "@/lib/progress";
 import { recordTurnUsage, track } from "@/lib/analytics";
@@ -87,9 +88,25 @@ export class TutorSession {
   get course(): CourseSnapshot {
     return this.snapshot;
   }
+  /** What the update notice needs: where the learner came from, and whether they've seen it. */
+  get update(): Pick<Session, "courseId" | "snapshotVersion" | "updatedFrom" | "updateSeenAt"> {
+    const { courseId, snapshotVersion, updatedFrom, updateSeenAt } = this.row;
+    return { courseId, snapshotVersion, updatedFrom, updateSeenAt };
+  }
+  /** False once the learner moved to a newer version (or the session ended). */
+  get active(): boolean {
+    return this.row.status === "active";
+  }
 
-  /** Create a new session, or resume the learner's existing active one. */
-  static async open(learnerId: string, courseId: string): Promise<TutorSession> {
+  /**
+   * Resume the learner's active session, or open one on the newest version.
+   *
+   * This runs when a visit starts (the learn page loads). A session on an
+   * older version ends here and the learner moves to the newest one, their
+   * progress carried over (lib/course/updates). Within a visit nothing moves:
+   * turns load the session by id, pinned to its version.
+   */
+  static async open(learnerId: string, courseId: string, moved = false): Promise<TutorSession> {
     const existing = await db.query.sessions.findFirst({
       where: and(
         eq(sessions.learnerId, learnerId),
@@ -98,33 +115,30 @@ export class TutorSession {
       ),
     });
 
-    if (existing) {
-      // Resume against the SAME snapshot version and SAME model the session
-      // started with. Both are pinned on the row; re-resolving "current" here
-      // would swap layer 2 under the learner mid-course.
+    // The version the DATABASE calls current. Resolving it from the newest
+    // directory on disk would open sessions against snapshots whose course
+    // rows are gone.
+    const version = await publishedVersion(courseId);
+
+    if (existing && (!version || existing.snapshotVersion === version)) {
+      // Same snapshot version and same model as it started with: both are
+      // pinned on the row, and swapping either invalidates the prompt cache.
       const snapshot = await loadSnapshot(courseId, existing.snapshotVersion);
       return new TutorSession(existing, snapshot, buildCourseLayer(snapshot));
     }
-
-    // A new session pins the version the DATABASE calls current. Resolving it
-    // from the newest directory on disk would open sessions against snapshots
-    // whose course rows are gone.
-    const version = await publishedVersion(courseId);
     if (!version) throw new Error(`course ${courseId} has no published version`);
 
     const snapshot = await loadSnapshot(courseId, version);
-    const [row] = await db
-      .insert(sessions)
-      .values({
-        learnerId,
-        courseId,
-        snapshotVersion: snapshot.version,
-        model: snapshot.agentConfig.model ?? "claude-opus-5-5",
-        status: "active",
-      })
-      .returning();
-
-    if (!row) throw new Error("failed to open session");
+    const row = await moveToLatest(learnerId, courseId, snapshot, existing);
+    if (!row) {
+      // Another request moved this learner first; take the session it opened.
+      if (moved) throw new Error("failed to open session");
+      return TutorSession.open(learnerId, courseId, true);
+    }
+    if (existing) {
+      await graderSandbox.release(existing.id).catch(() => {});
+      await track({ courseId, learnerId, sessionId: existing.id, eventType: "session_ended" });
+    }
 
     await noteSessionStart(learnerId, courseId);
     await track({

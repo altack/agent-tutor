@@ -10,6 +10,7 @@ import { getOrCreateProgress } from "@/lib/progress";
 import { exerciseLessonIds } from "@/lib/course/snapshot";
 import { SessionShell } from "@/components/session-shell";
 import { PLAYER_LAYOUT_COOKIE, parsePlayerLayout } from "@/lib/ui/player-layout";
+import { updateNotice } from "@/lib/course/updates";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,10 @@ export default async function LearnPage({
   // first paint.
   if (messages.length === 0) void session.prewarm();
 
+  // Shown once after the learner was moved to a newer version of the course.
+  const lessonCount = session.course.phases.reduce((n, p) => n + p.lessons.length, 0);
+  const update = await updateNotice(session.update, learnerProgress.completedLessons.length, lessonCount);
+
   return (
     <SessionShell
       sessionId={session.id}
@@ -106,6 +111,7 @@ export default async function LearnPage({
       courseTags={course.tags}
       initialLayout={layout}
       snapshotVersion={session.course.version}
+      update={update}
       phases={session.course.phases.map((p) => ({
         id: p.id,
         title: p.title,

@@ -21,6 +21,7 @@ import {
 import { Markdown } from "@/components/markdown";
 import { describeTranscript } from "@/lib/tutor/turn-display";
 import type { ChatMessage, RunView } from "@/components/session-shell";
+import { BrandMark } from "@/components/ui/brand-mark";
 
 export interface TutorCommand {
   name: string;
@@ -327,7 +328,7 @@ function WidgetCard({
 function TutorAvatar({ live = false }: { live?: boolean }) {
   return (
     <span className="play-tutor-avatar" data-live={live || undefined} aria-hidden="true">
-      <SparkleIcon size={14} weight="fill" />
+      <BrandMark size={24} name={false} />
     </span>
   );
 }

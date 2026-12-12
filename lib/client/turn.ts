@@ -8,6 +8,14 @@
  */
 import type { TurnInput, TurnPlace, TutorEvent } from "@/lib/tutor/events";
 
+/** A turn the server refused; `status` says why (409: the session has ended). */
+export class TurnError extends Error {
+  constructor(public status: number) {
+    super(`Turn failed: ${status}`);
+    this.name = "TurnError";
+  }
+}
+
 export async function* sendTurn(
   sessionId: string,
   input: TurnInput,
@@ -21,7 +29,7 @@ export async function* sendTurn(
     signal,
   });
 
-  if (!res.ok || !res.body) throw new Error(`Turn failed: ${res.status}`);
+  if (!res.ok || !res.body) throw new TurnError(res.status);
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";

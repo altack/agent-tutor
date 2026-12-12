@@ -28,6 +28,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { QuizResultDetail, SourceManifest } from "@/lib/course/types";
+import type { VersionChanges } from "@/lib/course/changes";
 import type { NarrationProgress, NarrationScope } from "@/lib/course/audio-jobs";
 import type { RepoSourceDetail } from "@/lib/course/repo/url";
 import type { Dossier } from "@/lib/course/repo/dossier";
@@ -185,6 +186,10 @@ export const courseSnapshots = pgTable(
     lessonCount: integer("lesson_count").notNull(),
     phaseCount: integer("phase_count").notNull(),
     sourceManifest: jsonb("source_manifest").$type<SourceManifest>().notNull(),
+    // What changed since the version learners were served before this one,
+    // and where each lesson came from (lib/course/changes). Null for a first
+    // version or a draft.
+    changes: jsonb("changes").$type<VersionChanges>(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("course_snapshots_version_idx").on(t.courseId, t.version)],
@@ -362,6 +367,9 @@ export const progress = pgTable(
       .notNull()
       .default([]),
     runningExample: varchar("running_example", { length: 255 }),
+    // The course version the lesson ids above belong to. A newer version may
+    // number its lessons differently, so they are carried over, not reused.
+    version: varchar("version", { length: 32 }),
     notes: jsonb("notes").$type<string[]>().notNull().default([]),
     totalSessions: integer("total_sessions").notNull().default(0),
     totalMinutes: integer("total_minutes").notNull().default(0),
@@ -440,6 +448,10 @@ export const sessions = pgTable(
     destroyedAt: timestamp("destroyed_at"),
     tokenCount: integer("token_count").notNull().default(0),
     messageCount: integer("message_count").notNull().default(0),
+    // Set when the session was opened to move the learner off an older
+    // version: what they had, so the changes since can be shown once.
+    updatedFrom: varchar("updated_from", { length: 32 }),
+    updateSeenAt: timestamp("update_seen_at"),
   },
   (t) => [
     // Actor addressing, replaced (§9.0). Partial unique: a learner has at most

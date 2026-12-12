@@ -15,6 +15,8 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { courses, courseSnapshots, courseSources } from "@/lib/db/schema";
 import { chmodTreeWritable, writeSnapshot } from "./snapshot";
+import { briefLessons, type VersionChanges } from "./changes";
+import { briefVersion, describeUpdate } from "./changes-build";
 import type { CourseSnapshot, SourceEntry } from "./types";
 
 export interface PublishInput {
@@ -43,6 +45,12 @@ export interface PublishInput {
    * script and `builder publish <definition.json>` — say so explicitly.
    */
   create?: boolean;
+  /**
+   * What changed since the version learners were served, for those part-way
+   * through it (./changes). A rebuild passes its own, mapped by a model; left
+   * out, the lessons are matched by title, which is right for an update.
+   */
+  changes?: VersionChanges | null;
 }
 
 export interface PublishResult {
@@ -62,22 +70,33 @@ export async function publishSnapshot(input: PublishInput): Promise<PublishResul
   // Before anything is written. A publish for a course that no longer exists
   // is either a stale job or a resurrection, and neither should leave a
   // directory behind for `currentVersion` to find.
-  if (!input.create) {
-    const existing = await db.query.courses.findFirst({
-      where: eq(courses.id, courseId),
-    });
-    if (!existing) {
-      throw new PublishError(
-        `course ${courseId} does not exist — refusing to publish. ` +
-          "Pass create: true to publish a course that has no row yet.",
-      );
-    }
+  const existing = await db.query.courses.findFirst({
+    where: eq(courses.id, courseId),
+  });
+  if (!input.create && !existing) {
+    throw new PublishError(
+      `course ${courseId} does not exist — refusing to publish. ` +
+        "Pass create: true to publish a course that has no row yet.",
+    );
+  }
+
+  // Measured from what learners are served now. A draft is not served, so it
+  // records none; nor does a first version, which has nothing to differ from.
+  let changes = input.changes ?? null;
+  const served = existing?.currentVersion;
+  if (input.changes === undefined && !input.draft && served && served !== version) {
+    changes = await briefVersion(courseId, served)
+      .then((prev) => describeUpdate(served, prev, briefLessons(snapshot.phases)))
+      .catch((err: unknown) => {
+        console.error(`[publish] no changes recorded against v${served}`, err);
+        return null;
+      });
   }
 
   const written = await writeSnapshot({ courseId, version, snapshot });
 
   try {
-    await recordSnapshot(input, written);
+    await recordSnapshot({ ...input, changes }, written);
   } catch (err) {
     // The directory landed but nothing references it. Left in place it would
     // be picked up by `currentVersion()` — a half-published course served to
@@ -152,6 +171,7 @@ async function recordSnapshot(
         lessonCount: written.lessonCount,
         phaseCount: written.phaseCount,
         sourceManifest: snapshot.sourceManifest,
+        changes: input.changes ?? null,
       })
       .onConflictDoNothing();
 

@@ -263,8 +263,9 @@ export function BuildView({
         <p className="bld-close">
           <CheckIcon size={16} weight="bold" />
           <span>
-            This version is frozen{progress.version ? ` as v${progress.version}` : ""}. A rebuild makes a new one,
-            and anyone mid-course stays on theirs. You can unpublish it from{" "}
+            This version is frozen{progress.version ? ` as v${progress.version}` : ""}. A rebuild makes a new one;
+            anyone mid-course moves to it on their next visit, with their progress and a note on what changed.
+            You can unpublish it from{" "}
             <Link href={`/courses/${courseSlug}`}>its page</Link> any time.
           </span>
         </p>

@@ -10,7 +10,9 @@ import {
   CornersOutIcon,
   SidebarSimpleIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { sendTurn } from "@/lib/client/turn";
+import { TurnError, sendTurn } from "@/lib/client/turn";
+import { UpdateNotice } from "@/components/player/update-notice";
+import type { UpdateNotice as UpdateNoticeData } from "@/lib/course/updates";
 import type { TurnInput, TutorEvent } from "@/lib/tutor/events";
 import type { WidgetEvent } from "@/components/arrow-island";
 import type { ExerciseRun } from "@/components/player/exercise-card";
@@ -111,6 +113,8 @@ export interface SessionShellProps {
   /** Pane sizes from the layout cookie, if the learner has arranged them. */
   initialLayout?: Record<string, number>;
   snapshotVersion: string;
+  /** What changed since the version the learner was moved from; shown once. */
+  update?: UpdateNoticeData | null;
   phases: OutlinePhase[];
   commands: TutorCommand[];
   initialMessages: ChatMessage[];
@@ -413,7 +417,10 @@ export function SessionShell(props: SessionShellProps) {
         // is in Postgres, so reloading resumes exactly where this left off.
         dispatch({
           type: "fail",
-          message: "Connection lost. Reload to pick up where you left off.",
+          message:
+            err instanceof TurnError && err.status === 409
+              ? "This course has a newer version, opened in another tab. Reload to continue there."
+              : "Connection lost. Reload to pick up where you left off.",
         });
       }
     },
@@ -619,6 +626,7 @@ export function SessionShell(props: SessionShellProps) {
   );
 
   return (
+    <>
     <PlayerLayout
       ref={player}
       className={`tone-${theme.tone}`}
@@ -750,5 +758,7 @@ export function SessionShell(props: SessionShellProps) {
         />
       )}
     />
+    {props.update && <UpdateNotice sessionId={props.sessionId} notice={props.update} />}
+    </>
   );
 }

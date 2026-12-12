@@ -147,7 +147,7 @@ pnpm typecheck
 checks it can be built from, and suggests a title, and a level and pace when the
 goal says) → add your sources → shape it (keep, change or re-suggest the title)
 → **Build**. Sources
-come from pasted text, up to 20 web pages (each read once, however it's spelt;
+come from pasted text, up to 40 web pages (each read once, however it's spelt;
 a page can be a PDF), uploaded files (PDFs, pictures, text and code), or a git
 repository (see "From a repository" below). Pages that pasted text or a markdown file links to are
 read too, one level deep (up to 20), and anything that couldn't be read is
@@ -519,6 +519,30 @@ allows official docs as above. The build page's review line counts each lesson
 from its latest review, so lessons reviewed again this way stop showing as
 unresolved once they are settled. `BUILDER_REVIEW=0` turns the pass off for
 builds.
+
+### When a course changes
+
+Learners follow a course to its newest version (`lib/course/changes.ts`,
+`lib/course/updates.ts`). Every publish records what changed against the
+version learners were served, in `course_snapshots.changes`: lessons added,
+removed and changed, and a map saying which old lessons each new one came
+from. An update (a review fix, a figure, audio) keeps its lessons and is
+matched by title; a rebuild may re-plan the course, so the model maps the
+lessons and writes a sentence on what is new (title matching if that call
+fails).
+
+Nothing moves during a visit: a session stays on its version. When the
+learner next opens the course and it has a newer version, the old session
+ends, their progress is carried through the maps, and a session opens on the
+newest version. A lesson counts as done only if every lesson it came from was
+done and it teaches nothing new; when unsure, it is not done. A dialog shows
+the changes once (versions that changed nothing visible, such as audio, are
+left out), the home page marks the course "New version" until then, and a tab
+still open on the old version is told to reload. Progress records the version
+its lesson ids belong to (`progress.version`).
+
+For versions published before this, `pnpm builder changes <courseId>` records
+their changes, each against the version before it.
 
 ## Doing an exercise
 
@@ -980,7 +1004,7 @@ Not in this repo: OAuth; Stripe, pricing and payouts; course refresh
   tutor writes better ones per learner through `emitWidget` now that a widget
   can take an answer. The types stay until something proves it needs them.
 
-- **A course cannot be changed after it is built.** Studio, which let an owner
+- **A course cannot be edited after it is built.** Studio, which let an owner
   edit sources, queue curriculum changes and rebuild, was removed on 8 Dec.
   Changing a course now means starting again in Create. Snapshots are immutable
   and only the builder writes them, so any future editor collects changes for

@@ -21,4 +21,4 @@ export function pageKey(raw: string): string | null {
 }
 
 /** The most pages one course takes as sources. */
-export const MAX_PAGES = 20;
+export const MAX_PAGES = 40;

@@ -1,6 +1,6 @@
 import { and, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { courses, enrollments, progress, users } from "@/lib/db/schema";
+import { courses, enrollments, progress, sessions, users } from "@/lib/db/schema";
 
 /**
  * Discovery queries.
@@ -120,6 +120,8 @@ export interface ResumeCard extends CourseCard {
   currentLesson: number;
   runningExample: string | null;
   lastSessionAt: string;
+  /** The course has a newer version than the one the learner was on: they move to it on their next visit. */
+  updated: boolean;
 }
 
 /** Courses the learner is enrolled in, most recently touched first. */
@@ -131,6 +133,9 @@ export async function continueLearning(userId: string, limit = 6): Promise<Resum
       currentLesson: progress.currentLesson,
       runningExample: progress.runningExample,
       lastSessionAt: progress.lastSessionAt,
+      latest: courses.currentVersion,
+      progressVersion: progress.version,
+      sessionVersion: sessions.snapshotVersion,
     })
     .from(enrollments)
     .innerJoin(courses, eq(courses.id, enrollments.courseId))
@@ -138,6 +143,10 @@ export async function continueLearning(userId: string, limit = 6): Promise<Resum
     .leftJoin(
       progress,
       and(eq(progress.courseId, enrollments.courseId), eq(progress.learnerId, userId)),
+    )
+    .leftJoin(
+      sessions,
+      and(eq(sessions.courseId, enrollments.courseId), eq(sessions.learnerId, userId), eq(sessions.status, "active")),
     )
     .where(and(eq(enrollments.learnerId, userId), eq(enrollments.status, "active")))
     .orderBy(desc(progress.lastSessionAt))
@@ -149,6 +158,7 @@ export async function continueLearning(userId: string, limit = 6): Promise<Resum
     currentLesson: r.currentLesson ?? 1,
     runningExample: r.runningExample ?? null,
     lastSessionAt: (r.lastSessionAt ?? new Date(0)).toISOString(),
+    updated: Boolean(r.latest && (r.sessionVersion ?? r.progressVersion) && (r.sessionVersion ?? r.progressVersion) !== r.latest),
   }));
 }
 

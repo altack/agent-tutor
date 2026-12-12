@@ -509,7 +509,7 @@ export function CreateFlow({ initialGoal }: { initialGoal: string }) {
               {(
                 [
                   ["paste", "Paste text", "Notes, docs, a transcript", TextAlignLeftIcon],
-                  ["link", "Web pages", "Up to 20, text and figures", LinkSimpleIcon],
+                  ["link", "Web pages", `Up to ${MAX_PAGES}, text and figures`, LinkSimpleIcon],
                   ["files", "Files", "PDFs, pictures, text or code", FileTextIcon],
                   ["repo", "Repository", "Code or documents in git", GitBranchIcon],
                 ] as const

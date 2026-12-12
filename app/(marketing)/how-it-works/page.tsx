@@ -91,11 +91,11 @@ const SECTIONS = [
   },
   {
     id: "versions",
-    nav: "Why versions stay put",
-    heading: "No surprises mid-course",
+    nav: "When a course changes",
+    heading: "No surprises mid-lesson",
     paras: [
-      "Every build makes a new version that never changes. Your session sticks to the version you started.",
-      "If the course is rebuilt while you're halfway through, your lessons stay put. You get the new version next time you start fresh.",
+      "Every build makes a new version that never changes. While you're studying, nothing moves under you.",
+      "If the course is updated, you move to the new version the next time you open it, with your progress and a short note on what changed. A lesson that is new, or teaches something you haven't covered, isn't marked done.",
     ],
   },
 ] as const;

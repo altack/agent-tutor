@@ -5,6 +5,9 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { applyProgress, getOrCreateProgress, removeNote } from "@/lib/progress";
 import { track } from "@/lib/analytics";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { sessions } from "@/lib/db/schema";
 
 /**
  * Server Actions are public endpoints with attacker-controlled arguments.
@@ -98,4 +101,16 @@ export async function deleteNote(input: unknown): Promise<string[]> {
   const notes = await removeNote(learner.id, courseId, note);
   revalidatePath(`/learn/${courseId}`);
   return notes;
+}
+
+const SeenUpdate = z.object({ sessionId: z.uuid() });
+
+/** The learner has read what changed in the course's new version. */
+export async function markUpdateSeen(input: unknown): Promise<void> {
+  const learner = await requireUser();
+  const { sessionId } = SeenUpdate.parse(input);
+  await db
+    .update(sessions)
+    .set({ updateSeenAt: new Date() })
+    .where(and(eq(sessions.id, sessionId), eq(sessions.learnerId, learner.id)));
 }
